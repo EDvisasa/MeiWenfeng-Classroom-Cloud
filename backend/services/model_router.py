@@ -54,7 +54,7 @@ def stream_chat(
     """
     model_info = get_active_model()
     base_url = model_info["base_url"]
-    api_key = model_info["api_key"] or "sk-antigravity"
+    api_key = model_info["api_key"] or "sk-local-gateway"
     model_name = model_info["name"]
     selected_model_id = model_info.get("selected_model_id")
 

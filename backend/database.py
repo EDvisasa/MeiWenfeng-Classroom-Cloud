@@ -303,10 +303,10 @@ def init_db():
 
     # 初始化默认模型 (统一指向 LiteLLM 本地网关)
     default_models = [
-        ("DeepSeek (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-antigravity", 1, "deepseek-chat"),
-        ("Gemini-Pro (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-antigravity", 0, "gemini-3.1-pro-preview"),
-        ("Qwen-Local (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-antigravity", 0, "qwen-local"),
-        ("Claude-Sonnet (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-antigravity", 0, "claude-3-sonnet")
+        ("DeepSeek (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 1, "deepseek-chat"),
+        ("Gemini-Pro (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 0, "gemini-3.1-pro-preview"),
+        ("Qwen-Local (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 0, "qwen-local"),
+        ("Claude-Sonnet (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 0, "claude-3-sonnet")
     ]
     for name, protocol, base_url, api_key, is_active, selected_model_id in default_models:
         try:
