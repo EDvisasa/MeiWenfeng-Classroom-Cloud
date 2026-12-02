@@ -344,4 +344,40 @@ describe('StatusPanel Behavior Tests (ISSUE-56 Phase 1)', () => {
     expect(onRunSlashCommand).toHaveBeenCalledTimes(2);
   });
 
+  it('行为13：支持点击大纲课时直接切换上课，无冗余下一讲按钮且保持零 Emoji', () => {
+    const onRunSlashCommand = vi.fn();
+    const onSelectLesson = vi.fn();
+    const lessons = [
+      { id: 101, lesson_no: 1, phase: '第一阶段', topic: '版本源流导览', status: 'active' },
+      { id: 102, lesson_no: 2, phase: '第一阶段', topic: '天干通神论', status: 'pending' },
+      { id: 103, lesson_no: 3, phase: '第二阶段', topic: '地支精微论', status: 'completed' },
+    ];
+
+    const { container } = render(
+      <StatusPanel
+        {...defaultProps}
+        selectedCourseId="ditiansui_bazi"
+        isInLesson={true}
+        activeCourseId="ditiansui_bazi"
+        courseProgress={lessons}
+        onSelectLesson={onSelectLesson}
+        onRunSlashCommand={onRunSlashCommand}
+      />
+    );
+
+    // Header keeps only /plan 调整 without a redundant 下一讲 button
+    expect(screen.queryByRole('button', { name: '下一讲' })).not.toBeInTheDocument();
+
+    // Clicking a pending/completed lesson calls onSelectLesson with that row
+    fireEvent.click(screen.getByText(/课时 2 · 天干通神论/));
+    expect(onSelectLesson).toHaveBeenCalledTimes(1);
+    expect(onSelectLesson).toHaveBeenCalledWith(lessons[1]);
+
+    // Clicking the already active lesson while in class does not trigger duplicate switch
+    fireEvent.click(screen.getByText(/课时 1 · 版本源流导览/));
+    expect(onSelectLesson).toHaveBeenCalledTimes(1);
+
+    expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
+  });
+
 });

@@ -408,3 +408,176 @@ def test_status_endpoint_returns_course_progress(clean_and_reset_env):
         ("课时B", "pending"),
     ]
 
+
+def test_activate_lesson_switches_target_and_advance_follows_lesson_no(clean_and_reset_env):
+    """Verify clicking/activating any lesson moves active status cleanly and advance_course_progress follows subsequent lessons."""
+    from backend.services.course_manager import (
+        activate_lesson,
+        advance_course_progress_with_details,
+        list_course_progress,
+    )
+
+    test_db, test_materials = clean_and_reset_env
+    course_id = "switch_test"
+    MaterialsManager.create_course(course_id, "课时切换测试")
+    for idx, topic in enumerate(["第一讲", "第二讲", "第三讲", "第四讲"], start=1):
+        append_to_syllabus("第一阶段", topic, course_id=course_id, lesson_no=idx)
+
+    # Activate lesson 1, complete it -> lesson 2 active, then jump to lesson 4 directly
+    activate_lesson(course_id=course_id, lesson_no=1)
+    comp1, next1 = advance_course_progress_with_details(course_id)
+    assert comp1["lesson_no"] == 1
+    assert next1["lesson_no"] == 2
+
+    # Jump straight to lesson 3 while lesson 2 was active (uncompleted) -> lesson 1 remains green, lesson 2 reverts to gray, lesson 3 is blue
+    switched = activate_lesson(course_id=course_id, lesson_no=3)
+    assert switched["lesson_no"] == 3
+    rows_after_jump = list_course_progress(course_id)
+    assert [(r["lesson_no"], r["status"]) for r in rows_after_jump] == [
+        (1, "completed"),
+        (2, "pending"),
+        (3, "active"),
+        (4, "pending"),
+    ]
+
+    # Advancing from lesson 3 activates lesson 4 (does NOT revert backward to skipped lesson 2)
+    comp3, next3 = advance_course_progress_with_details(course_id)
+    assert comp3["lesson_no"] == 3
+    assert next3["lesson_no"] == 4
+    rows_after_adv = list_course_progress(course_id)
+    assert [(r["lesson_no"], r["status"]) for r in rows_after_adv] == [
+        (1, "completed"),
+        (2, "pending"),
+        (3, "completed"),
+        (4, "active"),
+    ]
+
+
+def test_system_pass_bare_and_self_closing_tags_advance_and_emit_sse_hint(clean_and_reset_env):
+    """Verify both <system_pass /> and un-slashed <system_pass> trigger progression and emit SSE system_hint."""
+    from backend.services.course_manager import ensure_active_lesson, list_course_progress
+    from backend.services.response_pipeline import ResponsePipeline
+
+    course_id = "sse_pass_course"
+    MaterialsManager.create_course(course_id, "流式通关测试")
+    append_to_syllabus("阶段一", "天干总论", course_id=course_id, lesson_no=1)
+    append_to_syllabus("阶段一", "地支总论", course_id=course_id, lesson_no=2)
+    append_to_syllabus("阶段一", "五行生克", course_id=course_id, lesson_no=3)
+    ensure_active_lesson(course_id)
+    set_active_course_id(course_id)
+
+    # 1. Self-closing <system_pass />
+    pipeline1 = ResponsePipeline(registry=action_registry, session_id="test-sse-pass-1")
+    sse_events_1 = list(
+        pipeline1.process_stream(
+            iter([
+                "这一讲你掌握得很扎实！<system_pass />",
+                "<monologue>表现不错</monologue>",
+                '<property_update affection_delta="0" />',
+            ])
+        )
+    )
+    parsed_1 = []
+    for raw in sse_events_1:
+        if raw.startswith("data: "):
+            try:
+                parsed_1.append(json.loads(raw[6:].strip()))
+            except Exception:
+                pass
+    hint_1 = [ev for ev in parsed_1 if ev.get("type") == "system_hint"]
+    assert len(hint_1) == 1
+    assert hint_1[0]["icon"] == "check"
+    assert "天干总论" in hint_1[0]["text"]
+    assert "地支总论" in hint_1[0]["text"]
+    assert [(r["lesson_no"], r["status"]) for r in list_course_progress(course_id)] == [
+        (1, "completed"),
+        (2, "active"),
+        (3, "pending"),
+    ]
+
+    # 2. Un-slashed <system_pass> (e.g. if LLM mimics bare tag name without '/')
+    pipeline2 = ResponsePipeline(registry=action_registry, session_id="test-sse-pass-2")
+    sse_events_2 = list(
+        pipeline2.process_stream(
+            iter([
+                "第二讲也过关了。<system_pass><monologue>继续加油</monologue>",
+            ])
+        )
+    )
+    parsed_2 = [json.loads(raw[6:].strip()) for raw in sse_events_2 if raw.startswith("data: ")]
+    hint_2 = [ev for ev in parsed_2 if ev.get("type") == "system_hint"]
+    assert len(hint_2) == 1
+    assert "地支总论" in hint_2[0]["text"]
+    assert "五行生克" in hint_2[0]["text"]
+    assert [(r["lesson_no"], r["status"]) for r in list_course_progress(course_id)] == [
+        (1, "completed"),
+        (2, "completed"),
+        (3, "active"),
+    ]
+
+
+def test_next_command_strategy_and_progression_prompts(clean_and_reset_env):
+    """Verify /next advances syllabus + locks course + handles completion, and active lesson context injects progression rules."""
+    from backend.services.context_manager import build_base_system_prompt
+    from backend.services.course_manager import ensure_active_lesson, exit_lesson_lock, list_course_progress
+
+    course_id = "next_cmd_course"
+    MaterialsManager.create_course(course_id, "下一讲指令测试")
+    append_to_syllabus("第一阶段", "第1讲内容", course_id=course_id, lesson_no=1)
+    append_to_syllabus("第一阶段", "第2讲内容", course_id=course_id, lesson_no=2)
+    ensure_active_lesson(course_id)
+    from backend.services.course_manager import enter_lesson_lock
+    enter_lesson_lock(course_id)
+
+    # Normal chat context during lesson must carry Current Active Lesson + two-step <system_pass /> contract
+    bundle, _, _ = build_base_system_prompt(last_user_msg="我都明白了", atmosphere_mode="study")
+    assert "<active_lesson_context>" in bundle
+    assert "Two-Step Progression Contract" in bundle
+    assert "DO NOT ADVANCE YET" in bundle
+    assert "第1讲内容" in bundle
+    assert "第2讲内容" in bundle
+    assert "<system_pass />" in bundle
+
+    with patch("backend.services.slash_handler._stream_normal_chat_with_injection") as mock_stream:
+        mock_stream.return_value = MagicMock()
+        handle_slash_command("/next", DummyPayload(session_id="sess_next"), "/next", [])
+
+        assert mock_stream.called
+        sys_inj = mock_stream.call_args[0][3]
+        prelude = mock_stream.call_args.kwargs["prelude_hint"]
+        assert prelude["icon"] == "check"
+        assert "第1讲内容" in prelude["text"]
+        assert "第2讲内容" in prelude["text"]
+        assert "第2讲内容" in sys_inj
+        assert [(r["lesson_no"], r["status"]) for r in list_course_progress(course_id)] == [
+            (1, "completed"),
+            (2, "active"),
+        ]
+
+        # Calling /next on final lesson completes stage
+        mock_stream.reset_mock()
+        handle_slash_command("/next", DummyPayload(session_id="sess_next"), "/next", [])
+        sys_inj_done = mock_stream.call_args[0][3]
+        prelude_done = mock_stream.call_args.kwargs["prelude_hint"]
+        extra_hints_done = mock_stream.call_args.kwargs.get("extra_hints")
+        assert 'mode="lesson_completed"' in sys_inj_done
+        assert "第2讲内容" in prelude_done["text"]
+        assert extra_hints_done and extra_hints_done[0]["hint_kind"] == "plan_suggestion"
+
+        # Verify /lesson_continue & /submit enforce two-step transition (do NOT emit <system_pass /> prematurely before confirmation)
+        mock_stream.reset_mock()
+        handle_slash_command(
+            "/lesson_continue",
+            DummyPayload(session_id="sess_next"),
+            '<submit_quiz_result is_correct="true" />',
+            [],
+        )
+        cont_inj = mock_stream.call_args[0][3]
+        assert "Do NOT emit `<system_pass />` yet" in cont_inj
+
+        mock_stream.reset_mock()
+        handle_slash_command("/submit", DummyPayload(session_id="sess_next"), "/submit", [])
+        submit_inj = mock_stream.call_args[0][3]
+        assert "Do NOT emit `<system_pass />` on the initial verification/praise turn" in submit_inj
+    exit_lesson_lock()
+

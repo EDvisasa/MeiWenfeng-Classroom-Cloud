@@ -270,6 +270,43 @@ def build_base_system_prompt(
         )
         dynamic_parts.append(cooldown_injection)
 
+    # 4.3 授课进度与自动推进上下文 (Active Lesson Context) — 仅在上课锁定状态下注入，避免影响生活模式 KV 缓存
+    try:
+        from backend.services.course_manager import (
+            get_active_course,
+            get_active_course_id,
+            get_next_pending_lesson,
+            is_in_lesson,
+        )
+
+        if is_in_lesson():
+            active_cid = get_active_course_id()
+            active_lesson = get_active_course(active_cid)
+            if active_lesson:
+                next_pending = get_next_pending_lesson(active_cid, after_lesson=active_lesson)
+                next_line = (
+                    f"课时 {next_pending['lesson_no']} - {next_pending['topic']}"
+                    if next_pending and next_pending.get("lesson_no")
+                    else (next_pending["topic"] if next_pending else "暂无后续未修课时（本阶段即将结课）")
+                )
+                dynamic_parts.append(
+                    "<active_lesson_context>\n"
+                    f"Course ID: {active_cid}\n"
+                    f"Current Active Lesson: 课时 {active_lesson.get('lesson_no') or 1} - {active_lesson.get('topic', '')} "
+                    f"(ZPD: {active_lesson.get('zpd_coefficient', 1.0)})\n"
+                    f"Next Lesson in Queue: {next_line}\n"
+                    "Two-Step Progression Contract:\n"
+                    "1. Verification / Wrap-up Turn (DO NOT ADVANCE YET): Even when the student passes a quiz, sandbox check, or active recall for the current lesson, "
+                    "do NOT emit `<system_pass />` on this turn. Summarize key takeaways and explicitly ask whether they want to explore deeper on the current lesson "
+                    "OR confirm entering `Next Lesson in Queue` (they can reply directly in chat, or click any lesson in the syllabus panel anytime), keeping the current lesson highlighted.\n"
+                    "2. Student Confirmation -> Start Next Lesson (ADVANCE NOW): ONLY when the student explicitly confirms entering the next lesson "
+                    "(e.g., '进下一讲', '进入下一课', '开始下一讲', '下一讲吧') and you transition into teaching it, emit `<system_pass />` right before `<monologue>` "
+                    "to complete the current lesson and advance the syllabus indicator, AND immediately begin teaching `Next Lesson in Queue` concretely in this same response.\n"
+                    "</active_lesson_context>"
+                )
+    except Exception as e:
+        logger.debug(f"Failed to inject active lesson context: {e}")
+
     # 5. 额外临时注入
     if extra_system_injection:
         dynamic_parts.append(extra_system_injection)

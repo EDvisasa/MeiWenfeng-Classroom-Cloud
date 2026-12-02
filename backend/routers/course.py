@@ -106,6 +106,33 @@ def switch_active_course(payload: Dict[str, Any] = Body(...)):
     set_active_course_id(course_id)
     return {"status": "success", "active_course_id": course_id}
 
+
+@router.post("/course/lesson/select")
+def select_course_lesson(payload: Dict[str, Any] = Body(...)):
+    """切换当前课题下的指定课时为 active（点击哪个上哪个），并同步 syllabus.md。"""
+    from backend.services.course_manager import activate_lesson, get_course_state
+
+    state = get_course_state()
+    requested_cid = payload.get("course_id")
+    if state["is_in_lesson"] and requested_cid and requested_cid != state["active_course_id"]:
+        raise HTTPException(
+            status_code=409,
+            detail="当前正在上课锁定中，请先输入 /end_lesson 下课解锁后再切换其他课题的课时",
+        )
+
+    target_cid = requested_cid or (state["active_course_id"] if state["is_in_lesson"] else state["selected_course_id"])
+    lesson_id = payload.get("lesson_id")
+    lesson_no = payload.get("lesson_no")
+    if lesson_id is None and lesson_no is None:
+        raise HTTPException(status_code=400, detail="Missing lesson_id or lesson_no")
+
+    activated = activate_lesson(course_id=target_cid, lesson_id=lesson_id, lesson_no=lesson_no)
+    if not activated:
+        raise HTTPException(status_code=404, detail="未找到对应的课程课时")
+
+    updated_state = get_course_state()
+    return {"status": "success", "course_id": target_cid, "lesson": activated, **updated_state}
+
 @router.get("/materials/courses")
 def list_courses():
     """获取所有可用课程项目列表（包含全局基础课程与独立课程项目）"""

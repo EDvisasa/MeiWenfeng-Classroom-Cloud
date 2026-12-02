@@ -551,5 +551,115 @@ describe('App Component Top-Level Integration (TDD)', () => {
       expect(sentTexts).toContain('/plan');
     });
   });
+
+  it('switches to clicked lesson immediately and updates green/blue dots when AI advances on user confirmation', async () => {
+    const encoder = new TextEncoder();
+    const sentTexts = [];
+    const lessonSelectBodies = [];
+    const baseFetch = global.fetch;
+
+    const serverProgress = [
+      { id: 10, lesson_no: 1, phase: '第一阶段', topic: '版本源流', status: 'active' },
+      { id: 11, lesson_no: 2, phase: '第一阶段', topic: '通神天道', status: 'pending' },
+      { id: 12, lesson_no: 3, phase: '第一阶段', topic: '地支六冲', status: 'pending' },
+    ];
+    let inLessonState = true;
+
+    global.fetch = vi.fn((url, options = {}) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            affection: 80,
+            active_model: 'Gemini Pro',
+            selected_course_id: 'ditiansui_bazi',
+            active_course_id: inLessonState ? 'ditiansui_bazi' : 'default',
+            is_in_lesson: inLessonState,
+            courses: [
+              { id: 'default', name: '全局日常记录文件（通用）', is_default: true },
+              { id: 'ditiansui_bazi', name: '滴天髓研读', is_default: false },
+            ],
+            course_progress: serverProgress.map((item) => ({ ...item })),
+            mission: { current_mission: '研读滴天髓', parsed_goal: '研读滴天髓', is_drafting: false },
+            knowledge_tree: [],
+          }),
+        });
+      }
+      if (urlStr.includes('/api/chat/course/lesson/select')) {
+        const body = JSON.parse(options.body);
+        lessonSelectBodies.push(body);
+        serverProgress.forEach((item) => {
+          if (item.id === body.lesson_id || item.lesson_no === body.lesson_no) {
+            item.status = 'active';
+          } else if (item.status === 'active') {
+            item.status = 'pending';
+          }
+        });
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ status: 'success', course_id: body.course_id }),
+        });
+      }
+      if (urlStr.includes('/api/chat/send')) {
+        const body = JSON.parse(options.body);
+        const text = body.messages[body.messages.length - 1]?.content;
+        sentTexts.push(text);
+        const isConfirmingAdvance = text === '好，我们进入下一讲';
+        if (isConfirmingAdvance) {
+          const activeIdx = serverProgress.findIndex((i) => i.status === 'active');
+          if (activeIdx >= 0) {
+            serverProgress[activeIdx].status = 'completed';
+            if (serverProgress[activeIdx + 1]) {
+              serverProgress[activeIdx + 1].status = 'active';
+            }
+          }
+        }
+        const sse = isConfirmingAdvance
+          ? 'data: {"type": "text", "text": "好，那我们开始第3讲。"}\n\ndata: {"type": "system_hint", "icon": "check", "in_lesson": true, "text": "已完成「课时 2 · 通神天道」，进度已推进至「课时 3 · 地支六冲」。"}\n\ndata: [DONE]\n\n'
+          : 'data: {"type": "system_hint", "icon": "zpd", "in_lesson": true, "text": "课题：ditiansui_bazi | 课时 2：通神天道"}\n\ndata: {"type": "text", "text": "好，我们直接来看第2讲。"}\n\ndata: [DONE]\n\n';
+        return Promise.resolve({
+          ok: true,
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(sse));
+              controller.close();
+            },
+          }),
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    localStorage.setItem('atmosphere_mode', 'study');
+    const { container } = render(<App />);
+
+    // Wait for status timeline load
+    const lesson2Item = await screen.findByText(/课时 2 · 通神天道/, {}, { timeout: 3500 });
+    expect(screen.queryByRole('button', { name: '下一讲' })).not.toBeInTheDocument();
+    fireEvent.click(lesson2Item);
+
+    // Verify lesson/select POST + UI dot flipped to lesson 2 + /lesson sent
+    await waitFor(() => {
+      expect(lessonSelectBodies).toHaveLength(1);
+      expect(lessonSelectBodies[0].lesson_no).toBe(2);
+      expect(sentTexts).toContain('/lesson');
+    });
+    expect(screen.getByText(/课时 2 · 通神天道/).closest('button')).toHaveClass('active');
+
+    // User confirms advancing in normal dialogue -> AI SSE emits system_hint -> Lesson 2 turns green (completed), Lesson 3 turns blue (active)
+    const textarea = screen.getByPlaceholderText(/Chat with tutor/i);
+    fireEvent.change(textarea, { target: { value: '好，我们进入下一讲' } });
+    fireEvent.click(screen.getByTitle('发送消息'));
+
+    await waitFor(() => {
+      expect(sentTexts).toContain('好，我们进入下一讲');
+      expect(screen.getByText(/已完成「课时 2 · 通神天道」/)).toBeInTheDocument();
+      expect(container.querySelectorAll('.progress-dot.completed')).toHaveLength(1);
+      const lesson3Btn = container.querySelector('.course-progress-card button.active');
+      expect(lesson3Btn).not.toBeNull();
+      expect(lesson3Btn.textContent).toContain('课时 3 · 地支六冲');
+    });
+  });
 });
 

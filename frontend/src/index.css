@@ -5013,16 +5013,42 @@ body {
   gap: 5px;
 }
 
+.progress-timeline-list.expanded {
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
 .progress-timeline-item {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  background: transparent;
   padding: 4px 6px;
   border-radius: 6px;
   border: 1px solid transparent;
   font-size: 11.5px;
   line-height: 1.35;
+  cursor: default;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.progress-timeline-item.clickable {
+  cursor: pointer;
+}
+
+.progress-timeline-item.clickable:hover:not(:disabled) {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+}
+
+.progress-timeline-item:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .progress-timeline-item.active {

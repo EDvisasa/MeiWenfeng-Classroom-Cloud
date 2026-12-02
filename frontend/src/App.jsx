@@ -670,6 +670,28 @@ export default function App() {
     }
   };
 
+  const handleSelectLesson = async (lessonItem) => {
+    if (!lessonItem || isStreaming || mission?.is_drafting) return;
+    if (isInLesson && lessonItem.status === 'active') return;
+    const targetCourseId = (isInLesson ? activeCourseId : selectedCourseId) || 'default';
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/course/lesson/select`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          course_id: targetCourseId,
+          lesson_id: lessonItem.id,
+          lesson_no: lessonItem.lesson_no,
+        }),
+      });
+      if (!res.ok) return;
+      await fetchStatus();
+      await executeSlashCommand('/lesson');
+    } catch (e) {
+      console.error('Failed to select lesson:', e);
+    }
+  };
+
   const fetchMemoryStatus = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/chat/memory/status`);
@@ -1825,7 +1847,9 @@ export default function App() {
                 isInLesson={isInLesson}
                 courseProgress={courseProgress}
                 onSelectCourse={handleSelectCourse}
+                onSelectLesson={handleSelectLesson}
                 onRunSlashCommand={executeSlashCommand}
+                isStreaming={isStreaming}
                 autoSummarize={autoSummarize}
                 onToggleAutoSummarize={handleToggleAutoSummarize}
                 memoryStatus={memoryStatus}

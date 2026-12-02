@@ -85,8 +85,10 @@ export default function StatusPanel({
   isInLesson = false,
   courseProgress = [],
   onSelectCourse,
+  onSelectLesson,
   onRunSlashCommand,
   onFileClick,
+  isStreaming = false,
   autoSummarize = true,
   onToggleAutoSummarize,
   memoryStatus = { uncompacted_count: 0, threshold: 10, total_diaries: 0, recent_diaries: [] },
@@ -456,7 +458,7 @@ export default function StatusPanel({
                   <button
                     type="button"
                     className="course-progress-plan-btn"
-                    disabled={isDrafting}
+                    disabled={isDrafting || isStreaming}
                     onClick={() => onRunSlashCommand('/plan')}
                     title="使用 /plan 规划或重排未修大纲"
                   >
@@ -470,18 +472,34 @@ export default function StatusPanel({
                   <div className="course-progress-bar-track" aria-hidden="true">
                     <div className="course-progress-bar-fill" style={{ width: `${progressPct}%` }} />
                   </div>
-                  <div className="progress-timeline-list" role="list">
+                  <div className={`progress-timeline-list custom-scrollbar${isCollapsible && showAllProgress ? ' expanded' : ''}`} role="list">
                     {visibleItems.map((item, idx) => {
                       const rawStatus = item?.status === 'completed' || item?.status === 'active' ? item.status : 'pending';
                       const meta = statusMeta[rawStatus];
                       const lessonNo = item?.lesson_no ?? idx + 1;
                       const zpdVal = item?.zpd_coefficient ?? 1.0;
+                      const isCurrentLessonInClass = isInLesson && rawStatus === 'active';
+                      const canClickLesson = Boolean(onSelectLesson) && !isDrafting && !isStreaming && !isCurrentLessonInClass;
+                      const itemTitle = onSelectLesson
+                        ? isCurrentLessonInClass
+                          ? `${item?.phase ? `${item.phase} · ` : ''}${item?.topic || ''} (当前正在学习本讲 · ZPD ${zpdVal})`
+                          : `${item?.phase ? `${item.phase} · ` : ''}${item?.topic || ''} (点击切换至课时 ${lessonNo} 并开讲 · ZPD ${zpdVal})`
+                        : `${item?.phase ? `${item.phase} · ` : ''}${item?.topic || ''} (ZPD ${zpdVal})`;
+
                       return (
-                        <div
+                        <button
                           key={item?.id ?? `${lessonNo}-${item?.topic}`}
+                          type="button"
                           role="listitem"
-                          className={`progress-timeline-item ${meta.dotClass}`}
-                          title={`${item?.phase ? `${item.phase} · ` : ''}${item?.topic || ''} (ZPD ${zpdVal})`}
+                          aria-current={rawStatus === 'active' ? 'step' : undefined}
+                          disabled={Boolean(onSelectLesson) && (isDrafting || isStreaming)}
+                          onClick={() => {
+                            if (canClickLesson) {
+                              onSelectLesson(item);
+                            }
+                          }}
+                          className={`progress-timeline-item ${meta.dotClass}${canClickLesson ? ' clickable' : ''}`}
+                          title={itemTitle}
                         >
                           <span className={`progress-dot ${meta.dotClass}`} aria-hidden="true" />
                           <span className="progress-item-topic">
@@ -490,7 +508,7 @@ export default function StatusPanel({
                           <span className={`progress-item-status ${meta.dotClass}`}>
                             {meta.label}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>

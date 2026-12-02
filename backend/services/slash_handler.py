@@ -469,7 +469,7 @@ Current ZPD Difficulty Coefficient: {zpd_coefficient}
 Action Required & Flow Progression:
 1. Evaluate Answer: Inspect the user's choice and correctness via `<submit_quiz_result>`.
 2. Pedagogical Feedback:
-   - If Correct: Praise and celebrate warmly. Summarize the key takeaway, and ask whether they want to advance to the next topic or challenge a higher-level question. ONLY grant `<property_update affection_delta=\"+1\" />` if this solved a high-difficulty ZPD challenge ({zpd_coefficient} >= 2.0) or significant milestone; otherwise routine correct answers keep affection_delta=\"0\".
+   - If Correct: Praise and celebrate warmly. Summarize the key takeaway, and ask whether they want to advance to the next topic or challenge a higher-level question on this lesson. IMPORTANT: Do NOT emit `<system_pass />` yet on this verification turn—keep the current lesson indicator unchanged until the student confirms in chat to enter the next lesson and you begin teaching it. ONLY grant `<property_update affection_delta=\"+1\" />` if this solved a high-difficulty ZPD challenge ({zpd_coefficient} >= 2.0) or significant milestone; otherwise routine correct answers keep affection_delta=\"0\".
    - If Incorrect: Tenderly and patiently diagnose the misconception. Point out why the chosen option is wrong without scolding (unless slacking warning is active). Follow up with a focused variant `<quiz>` to consolidate, preventing endless blind loops.
 </system_directive>"""
         return _stream_normal_chat_with_injection(
@@ -481,6 +481,71 @@ Action Required & Flow Progression:
             session_id=ctx.session_id,
             atmosphere_mode=ctx.atmosphere_mode,
         )
+
+
+def _build_lesson_directive(
+    target_course_id: str,
+    user_mission: str,
+    topic_name: str,
+    lesson_no: int,
+    zpd_coefficient: float,
+    file_context: str,
+    has_active_lesson: bool,
+    all_completed: bool,
+    trigger_command: str = "/lesson",
+    transition_note: str = "",
+) -> tuple[str, Optional[List[dict]]]:
+    """Build shared lesson instruction directive and optional /plan suggestion hints."""
+    extra_hints = None
+    if not has_active_lesson:
+        plan_msg = (
+            "本阶段已排课时均已完成。可先巩固深化，或随时点击下方按钮用 /plan 扩展下一阶段大纲。"
+            if all_completed
+            else "当前课题尚未制定课程大纲，已直接为你开启试学。如果觉得知识体量较大，可随时用 /plan 拆解阶段课时。"
+        )
+        extra_hints = [
+            {
+                "type": "system_hint",
+                "hint_kind": "plan_suggestion",
+                "icon": "plan",
+                "text": plan_msg,
+                "course_id": target_course_id,
+            }
+        ]
+
+    sandbox_path = f"courses/{target_course_id}/Sandbox/" if target_course_id != "default" else "data/materials/Sandbox/"
+    transition_block = f"\nTransition Context: {transition_note}" if transition_note else ""
+    if has_active_lesson:
+        progression_note = (
+            "\n5. Two-Step Lesson Completion & Transition: Never emit `<system_pass />` prematurely right after verification alone. "
+            "After the student verifies mastery, ask whether they want to explore deeper or proceed to the next lesson, keeping the current lesson highlighted. "
+            "ONLY when the student confirms advancing and you begin teaching the next lesson, emit `<system_pass />` right before `<monologue>`."
+        )
+    else:
+        progression_note = (
+            "\n5. Exploratory Trial Mode: No structured syllabus is active yet. Deliver a focused exploratory lesson around the user's mission/recent context, "
+            "and briefly mention they can invoke `/plan` anytime if they want step-by-step pacing."
+        )
+
+    directive = f"""<system_directive mode="lesson">
+Event: The user triggered the `{trigger_command}` command to start a formal lesson in course '{target_course_id}'.
+Active Course: {target_course_id} (Sandbox path: {sandbox_path})
+User's Mission: {user_mission}
+Current Lesson: 课时 {lesson_no} - {topic_name}
+Current ZPD Difficulty Coefficient: {zpd_coefficient}{transition_block}
+{file_context}
+
+Action Required: Enter your mentor persona and teach today's topic with crisp explanations, living analogies, and short paragraphs.
+Lesson & Quiz Guidelines:
+1. Grounded Pedagogy: The theory explanation MUST be rigorous, plain, and grounded in primary concepts/cases.
+2. Isolated Sandbox: Guide the user to inspect and work inside their isolated sandbox when practice is applicable: {sandbox_path}.
+3. Conclude with a Quiz: Conclude this lesson segment with exactly ONE standard 4-option multiple choice `<quiz>` (encapsulated in `<quiz type="multiple_choice">` adhering to response_format_rules).
+4. ZPD Cognitive Gradient (Current Coefficient: {zpd_coefficient}):
+   - 0.5 ~ 1.0: Intuitive core definitions and scaffolded discrimination.
+   - 1.1 ~ 2.0: Execution flow, boundary traps, and common pitfalls.
+   - 2.1 ~ 3.0: Deep underlying mechanisms, composite multi-condition deductions, and deceptive distractors.{progression_note}
+</system_directive>"""
+    return directive, extra_hints
 
 
 class LessonCommandStrategy(CommandStrategy):
@@ -512,47 +577,144 @@ class LessonCommandStrategy(CommandStrategy):
             "in_lesson": True,
             "course_id": target_course_id,
         }
-        extra_hints = None
-        if not cctx["has_active_lesson"]:
-            plan_msg = (
-                "本阶段已排课时均已完成。可先巩固深化，或随时点击下方按钮用 /plan 扩展下一阶段大纲。"
-                if cctx["all_completed"]
-                else "当前课题尚未制定课程大纲，已直接为你开启试学。如果觉得知识体量较大，可随时用 /plan 拆解阶段课时。"
+        system_injection, extra_hints = _build_lesson_directive(
+            target_course_id=target_course_id,
+            user_mission=cctx["user_mission"],
+            topic_name=topic_name,
+            lesson_no=lesson_no,
+            zpd_coefficient=zpd_coefficient,
+            file_context=cctx["file_context"],
+            has_active_lesson=cctx["has_active_lesson"],
+            all_completed=cctx["all_completed"],
+            trigger_command="/lesson",
+        )
+        return _stream_normal_chat_with_injection(
+            ctx.last_user_msg,
+            ctx.cleaned_messages,
+            ctx.persona_type,
+            system_injection,
+            prelude_hint=prelude_hint,
+            extra_hints=extra_hints,
+            session_id=ctx.session_id,
+            atmosphere_mode=ctx.atmosphere_mode,
+        )
+
+
+class NextLessonCommandStrategy(CommandStrategy):
+    aliases = ("/next", "/next_lesson", "next_lesson", "/下一讲")
+
+    def execute(self, ctx: SlashCommandContext) -> StreamingResponse:
+        from backend.services.course_manager import (
+            advance_course_progress_with_details,
+            enter_lesson_lock,
+            format_lesson_advance_hint,
+            get_active_course_id,
+            get_selected_course_id,
+            get_zpd_metrics,
+            list_course_progress,
+        )
+        from backend.services.mission_manager import MissionManager
+
+        active_cid = get_active_course_id()
+        target_course_id = active_cid if active_cid != "default" else get_selected_course_id()
+        enter_lesson_lock(target_course_id)
+        _sync_session_course_id(ctx.session_id, target_course_id)
+
+        completed_lesson, next_lesson = advance_course_progress_with_details(target_course_id)
+        syllabus_rows = list_course_progress(target_course_id)
+        has_syllabus = len(syllabus_rows) > 0
+        user_mission = MissionManager.get_user_mission(target_course_id)
+        file_context = (
+            f"<active_document>The user is currently reviewing the document: {os.path.basename(ctx.current_file_path)}</active_document>"
+            if ctx.current_file_path
+            else ""
+        )
+
+        if next_lesson:
+            topic_name = next_lesson["topic"]
+            lesson_no = next_lesson.get("lesson_no") or 1
+            zpd_coefficient = get_zpd_metrics(topic_name, target_course_id)["coefficient"]
+            hint_text = format_lesson_advance_hint(completed_lesson, next_lesson)
+            prelude_hint = {
+                "type": "system_hint",
+                "icon": "check",
+                "text": f"{hint_text}（当前 ZPD：{zpd_coefficient}）" if hint_text else f"课题：{target_course_id} | 课时 {lesson_no}：{topic_name}",
+                "atmosphere": "study",
+                "in_lesson": True,
+                "course_id": target_course_id,
+            }
+            transition_note = (
+                f"Prior Lesson Completed: 课时 {completed_lesson.get('lesson_no') or 1} - {completed_lesson.get('topic', '')}. "
+                "The user triggered `/next` to advance; briefly celebrate finishing it and immediately teach the new Current Lesson below."
+                if completed_lesson
+                else "The user triggered `/next` to start the next syllabus lesson."
             )
+            system_injection, extra_hints = _build_lesson_directive(
+                target_course_id=target_course_id,
+                user_mission=user_mission,
+                topic_name=topic_name,
+                lesson_no=lesson_no,
+                zpd_coefficient=zpd_coefficient,
+                file_context=file_context,
+                has_active_lesson=True,
+                all_completed=False,
+                trigger_command="/next",
+                transition_note=transition_note,
+            )
+        elif has_syllabus:
+            topic_name = "本阶段大纲已全部修完（可输入 /plan 规划下一阶段或自由深入讨论）"
+            lesson_no = len(syllabus_rows)
+            hint_text = format_lesson_advance_hint(completed_lesson, None) or "本课程当前大纲已全部修完，可使用 /plan 扩展新阶段！"
+            prelude_hint = {
+                "type": "system_hint",
+                "icon": "check",
+                "text": hint_text,
+                "atmosphere": "study",
+                "in_lesson": True,
+                "course_id": target_course_id,
+            }
+            completed_desc = (
+                f"课时 {completed_lesson.get('lesson_no') or lesson_no} - {completed_lesson.get('topic', '')}"
+                if completed_lesson
+                else "当前阶段最后一个课时"
+            )
+            system_injection = f"""<system_directive mode="lesson_completed">
+Event: The user completed `{completed_desc}` via `/next`, and all planned lessons in course '{target_course_id}' are now marked completed.
+User's Mission: {user_mission}
+{file_context}
+Action Required: Warmly congratulate the student on finishing every planned lesson in this stage, recap the key arc, and invite them either to use `/plan` to expand the next stage or ask deeper questions freely.
+</system_directive>"""
             extra_hints = [
                 {
                     "type": "system_hint",
                     "hint_kind": "plan_suggestion",
                     "icon": "plan",
-                    "text": plan_msg,
+                    "text": "本阶段已排课时均已完成！可随时用 /plan 扩展下一阶段大纲。",
                     "course_id": target_course_id,
                 }
             ]
+        else:
+            zpd_coefficient = 1.0
+            prelude_hint = {
+                "type": "system_hint",
+                "icon": "zpd",
+                "text": f"课题：{target_course_id} 暂无大纲，已为你开启试学 | 当前 ZPD 难度系数：{zpd_coefficient}",
+                "atmosphere": "study",
+                "in_lesson": True,
+                "course_id": target_course_id,
+            }
+            system_injection, extra_hints = _build_lesson_directive(
+                target_course_id=target_course_id,
+                user_mission=user_mission,
+                topic_name="自由试学探索（当前暂未制定课程大纲）",
+                lesson_no=1,
+                zpd_coefficient=zpd_coefficient,
+                file_context=file_context,
+                has_active_lesson=False,
+                all_completed=False,
+                trigger_command="/next",
+            )
 
-        sandbox_path = f"courses/{target_course_id}/Sandbox/" if target_course_id != "default" else "data/materials/Sandbox/"
-        exploratory_note = (
-            ""
-            if cctx["has_active_lesson"]
-            else "\n5. Exploratory Trial Mode: No structured syllabus is active yet. Deliver a focused exploratory lesson around the user's mission/recent context, and briefly mention they can invoke `/plan` anytime if they want step-by-step pacing."
-        )
-        system_injection = f"""<system_directive mode="lesson">
-Event: The user triggered the `/lesson` command to start a formal lesson in course '{target_course_id}'.
-Active Course: {target_course_id} (Sandbox path: {sandbox_path})
-User's Mission: {cctx['user_mission']}
-Current Lesson: 课时 {lesson_no} - {topic_name}
-Current ZPD Difficulty Coefficient: {zpd_coefficient}
-{cctx['file_context']}
-
-Action Required: Enter your mentor persona and teach today's topic with crisp explanations, living analogies, and short paragraphs.
-Lesson & Quiz Guidelines:
-1. Grounded Pedagogy: The theory explanation MUST be rigorous, plain, and grounded in primary concepts/cases.
-2. Isolated Sandbox: Guide the user to inspect and work inside their isolated sandbox when practice is applicable: {sandbox_path}.
-3. Conclude with a Quiz: Conclude this lesson segment with exactly ONE standard 4-option multiple choice `<quiz>` (encapsulated in `<quiz type="multiple_choice">` adhering to response_format_rules).
-4. ZPD Cognitive Gradient (Current Coefficient: {zpd_coefficient}):
-   - 0.5 ~ 1.0: Intuitive core definitions and scaffolded discrimination.
-   - 1.1 ~ 2.0: Execution flow, boundary traps, and common pitfalls.
-   - 2.1 ~ 3.0: Deep underlying mechanisms, composite multi-condition deductions, and deceptive distractors.{exploratory_note}
-</system_directive>"""
         return _stream_normal_chat_with_injection(
             ctx.last_user_msg,
             ctx.cleaned_messages,
@@ -585,6 +747,7 @@ User's Ultimate Mission: {cctx['user_mission']}
    - First, praise them and explicitly ask: "干得漂亮！你准备好迎接下一阶挑战了吗？" (Or something similar in your persona's tone).
    - ONLY AFTER the user explicitly replies "yes/ready" in their next message, you MUST use the `<call_tool name="replace_file_content">` tool (to modify existing files) or `<call_tool name="create_file">` tool (to create new files) to surgically evolve their current sandbox code to introduce a new bug or increase the difficulty (Desirable Difficulty / Interleaving).
    - Provide a brief "学情洞察" (Learning Insight) summarizing their newly acquired ZPD edge so the background memory script can log it.
+   - IMPORTANT (Two-Step Transition): Do NOT emit `<system_pass />` on the initial verification/praise turn. First confirm mastery and ask whether they want a harder sandbox twist or are ready to enter the next curriculum lesson (keeping the current lesson active). ONLY after the student confirms entering the next curriculum lesson and you begin teaching it, emit `<system_pass />` right before `<monologue>`.
 5. INTERACTIVE QUIZ: You may occasionally use the `<quiz type="multiple_choice">` tag to throw a pop quiz at the user. The frontend will render it as a UI component. The JSON inside must have "question", "options" (array), "correct_index" (int), and "explanation".
 </critical_rules>
 </system_directive>"""
@@ -707,6 +870,7 @@ def build_default_command_registry() -> CommandRegistry:
         CancelMissionCommandStrategy(),
         EndLessonCommandStrategy(),
         LessonContinueCommandStrategy(),
+        NextLessonCommandStrategy(),
         LessonCommandStrategy(),
         SubmitCommandStrategy(),
         PlanCommandStrategy(),

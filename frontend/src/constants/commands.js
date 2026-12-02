@@ -8,6 +8,7 @@ export const COMMANDS = [
   { cmd: '/cancel_mission', label: '/cancel_mission', desc: '退出当前的目标设定状态' },
   { cmd: '/lesson', label: '/lesson', desc: '开始新的课时，进入授课模式' },
   { cmd: '/end_lesson', label: '/end_lesson', desc: '结束当前授课并下课，恢复生活模式与全局日常记录文件归档' },
+  { cmd: '/next', label: '/next', desc: '标记当前课时已完成并切换至下一讲继续上课' },
   { cmd: '/plan', label: '/plan', desc: '生成或更新接下来的具体课程大纲' },
   { cmd: '/submit', label: '/submit', desc: '进行课题考核，AI会对你进行提问' },
   { cmd: '/reward', label: '/reward', desc: '获取好感奖励，触发狐妖娘溺爱互动' },
@@ -21,7 +22,7 @@ export const COMMANDS = [
 export const SLASH_COMMANDS = COMMANDS;
 
 /** 需要提醒建议先切换至【研学模式】的教学与立项类指令（精确按首词匹配，避免误伤 /lesson_continue 等内部指令） */
-export const TEACHING_STUDY_COMMANDS = ['/lesson', '/plan', '/submit', '/set_mission'];
+export const TEACHING_STUDY_COMMANDS = ['/lesson', '/next', '/next_lesson', '/plan', '/submit', '/set_mission'];
 
 export const isTeachingStudyCommand = (text) => {
   if (!text || typeof text !== 'string') return false;

@@ -129,7 +129,7 @@ class TagStreamInterceptor:
                                     if tag_name in self.SELF_CLOSING_ONLY_TAGS:
                                         # 自闭合专属标签：严禁进入 in_tag 等待闭合标签，杜绝流式死锁
                                         # 若带有属性（例如模型漏写了 /）或属于无属性指令，安全提取；纯草拟伪代码则放行
-                                        if tag_name == "reset_pending_syllabus" or (attrs_str and '=' in attrs_str):
+                                        if tag_name in ("reset_pending_syllabus", "system_pass") or (attrs_str and '=' in attrs_str):
                                             self._store_tag(tag_name, attrs_str, "")
                                         safe_text = self._flush_buffer_safe()
                                         if safe_text:
@@ -232,6 +232,7 @@ class ResponsePipeline:
     def process_stream(self, raw_stream: Generator) -> Generator[str, None, None]:
         """处理原始大模型流，并转换为 SSE 格式发送"""
         was_aborted = False
+        side_effects_ran = False
         try:
             for chunk in raw_stream:
                 # 如果底层传来的是已经包好的 dict，比如工具输出或者之前 chat.py 里的 dict，
@@ -250,6 +251,12 @@ class ResponsePipeline:
                 else:
                     yield f"data: {json_escape(processed_chunk)}\n\n"
 
+            clean_text = self.interceptor.clean_text_accumulated.strip()
+            side_effects_ran = True
+            post_hints = self._execute_side_effects(clean_text) or []
+            for hint in post_hints:
+                yield f"data: {json.dumps(hint, ensure_ascii=False)}\n\n"
+
         except GeneratorExit:
             was_aborted = True
             logger.info("Client disconnected/aborted. Skipping side-effects and database save.")
@@ -262,7 +269,8 @@ class ResponsePipeline:
         finally:
             if not was_aborted:
                 clean_text = self.interceptor.clean_text_accumulated.strip()
-                self._execute_side_effects(clean_text)
+                if not side_effects_ran:
+                    self._execute_side_effects(clean_text)
                 if self.on_stream_end:
                     if clean_text:
                         try:
@@ -270,9 +278,10 @@ class ResponsePipeline:
                         except Exception as e:
                             logger.error(f"Error in on_stream_end callback: {e}")
 
-    def _execute_side_effects(self, clean_text: str):
-        """同步执行所有拦截到的标签副作用"""
+    def _execute_side_effects(self, clean_text: str) -> List[Dict[str, Any]]:
+        """同步执行所有拦截到的标签副作用，并返回需要额外下发的 SSE 提示帧"""
         data = self.interceptor.intercepted_data
+        emitted_hints: List[Dict[str, Any]] = []
         
         # 对于没有被拦截器吞噬、而是流入了前台的标签，我们用正则直接从 clean_text 中提取并执行其副作用
         import re
@@ -301,18 +310,24 @@ class ResponsePipeline:
                     except Exception as e:
                         logger.error(f"Error executing action glossary: {e}")
 
-        # 处理 [SYSTEM_PASS]
+        # 处理 [SYSTEM_PASS] / <system_pass .../>
         if data.get("system_pass"):
+            pass_attrs: Dict[str, Any] = {}
+            if isinstance(data.get("system_pass"), list) and data["system_pass"]:
+                pass_attrs = dict(data["system_pass"][0].get("attrs") or {})
+            hint_res = None
             if self.registry and self.registry.get_handler("system_pass"):
                 try:
-                    self.registry.get_handler("system_pass").handle({}, "")
+                    hint_res = self.registry.get_handler("system_pass").handle(pass_attrs, "")
                 except Exception as e:
                     logger.error(f"Error handling system_pass via registry: {e}")
             elif "system_pass" in self.handlers:
                 try:
-                    self.handlers["system_pass"]()
+                    hint_res = self.handlers["system_pass"]()
                 except Exception as e:
                     logger.error(f"Error handling system_pass: {e}")
+            if isinstance(hint_res, dict) and hint_res.get("type"):
+                emitted_hints.append(hint_res)
 
         # 若同时出现 <reset_pending_syllabus /> 与 <new_course />，确保先重置未修课时再写入新课时
         ordered_tags = []
@@ -351,7 +366,7 @@ class ResponsePipeline:
                         logger.error(f"Error handling tag <{tag_name}>: {e}")
 
         if not self.original_user_msg:
-            return
+            return emitted_hints
 
         # 自然恢复动力学：生理不应期随正常对话轮次自然流转衰减（每轮衰减 2 点，底线为 0）
         # 仅在存在实际用户提问的对话轮次 (original_user_msg) 且本轮未被重设 set_refractory 时执行自然衰减
@@ -384,7 +399,7 @@ class ResponsePipeline:
             )
             if self.dry_run or (is_prod_db and is_test_session):
                 logger.warning(f"Production DB protection active: skipping memory persistence for test session '{self.session_id}' (dry_run={self.dry_run})")
-                return
+                return emitted_hints
             
             # 清理长程记忆：剔除所有心理活动和思考标签，节约向量数据库和摘要时的上下文Token
             memory_clean_text = clean_memory_text(clean_text)
@@ -424,3 +439,4 @@ class ResponsePipeline:
             conn.close()
         except Exception as e:
             logger.error(f"Failed to save memory in pipeline: {e}")
+        return emitted_hints

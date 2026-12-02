@@ -10,11 +10,26 @@ from backend.services.character_state import CharacterStateManager
 logger = logging.getLogger(__name__)
 
 class SystemPassHandler(SideEffectHandler):
-    def handle(self, attrs: Dict[str, Any], content: str) -> None:
-        from backend.services.course_manager import advance_course_progress, get_active_course_id
+    def handle(self, attrs: Dict[str, Any], content: str):
+        from backend.services.course_manager import (
+            advance_course_progress_with_details,
+            format_lesson_advance_hint,
+            get_active_course_id,
+        )
+
         course_id = attrs.get("course_id") or get_active_course_id()
-        advance_course_progress(course_id=course_id)
+        completed_lesson, next_lesson = advance_course_progress_with_details(course_id=course_id)
         logger.info(f"课程进度已通过 [SYSTEM_PASS] 自动推进 [course={course_id}]！")
+        hint_text = format_lesson_advance_hint(completed_lesson, next_lesson)
+        if not hint_text:
+            return None
+        return {
+            "type": "system_hint",
+            "icon": "check",
+            "in_lesson": True,
+            "course_id": course_id,
+            "text": hint_text,
+        }
 
 
 def _resolve_plan_course_id(attrs: Dict[str, Any]) -> str:

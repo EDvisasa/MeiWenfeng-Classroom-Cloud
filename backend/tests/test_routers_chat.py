@@ -174,3 +174,79 @@ def test_course_select_status_and_lesson_lock_guard(mock_db_path, tmp_path):
         status_courses = client.get("/api/chat/status").json()["courses"]
         lib_courses = client.get("/api/chat/materials/courses").json()["courses"]
         assert [(c["id"], c["name"]) for c in status_courses] == [(c["id"], c["name"]) for c in lib_courses]
+
+
+def test_select_course_lesson_endpoint_and_lock_guard(mock_db_path, tmp_path):
+    """Verify POST /api/chat/course/lesson/select switches active lesson and guards cross-course switching."""
+    from fastapi.testclient import TestClient
+    from unittest.mock import patch
+    from backend.main import app
+    from backend.services.course_manager import (
+        append_to_syllabus,
+        enter_lesson_lock,
+        exit_lesson_lock,
+        set_selected_course_id,
+    )
+    from backend.services.materials_manager import MaterialsManager
+    from backend.services.mission_manager import MissionManager
+
+    test_materials = str(tmp_path / "materials")
+    with patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials):
+        MaterialsManager.create_course("navier_stokes", "Navier-Stokes")
+        MissionManager.finalize_draft(
+            "研读《滴天髓》原典",
+            "每日50分钟",
+            "名家批注",
+            "零基础",
+            course_id="ditiansui_bazi",
+            course_name="滴天髓",
+        )
+        append_to_syllabus("第一阶段", "版本源流", course_id="ditiansui_bazi", lesson_no=1)
+        append_to_syllabus("第一阶段", "天道篇", course_id="ditiansui_bazi", lesson_no=2)
+        append_to_syllabus("第一阶段", "地道篇", course_id="ditiansui_bazi", lesson_no=3)
+        exit_lesson_lock()
+        set_selected_course_id("ditiansui_bazi")
+
+        client = TestClient(app)
+
+        # Clicking lesson 3 activates it in DB & reflects in /status
+        res = client.post(
+            "/api/chat/course/lesson/select",
+            json={"course_id": "ditiansui_bazi", "lesson_no": 3},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["lesson"]["lesson_no"] == 3
+        assert data["lesson"]["topic"] == "地道篇"
+        assert data["lesson"]["status"] == "active"
+
+        status_data = client.get("/api/chat/status").json()
+        assert status_data["active_lesson"]["lesson_no"] == 3
+        assert [(r["lesson_no"], r["status"]) for r in status_data["course_progress"]] == [
+            (1, "pending"),
+            (2, "pending"),
+            (3, "active"),
+        ]
+
+        # Unknown lesson returns 404
+        res_missing = client.post(
+            "/api/chat/course/lesson/select",
+            json={"course_id": "ditiansui_bazi", "lesson_no": 999},
+        )
+        assert res_missing.status_code == 404
+
+        # Cross-course switch while in lesson lock returns 409, same-course switch succeeds (200)
+        enter_lesson_lock("ditiansui_bazi")
+        res_cross = client.post(
+            "/api/chat/course/lesson/select",
+            json={"course_id": "navier_stokes", "lesson_no": 1},
+        )
+        assert res_cross.status_code == 409
+
+        res_same = client.post(
+            "/api/chat/course/lesson/select",
+            json={"course_id": "ditiansui_bazi", "lesson_no": 2},
+        )
+        assert res_same.status_code == 200
+        assert res_same.json()["lesson"]["lesson_no"] == 2
+        exit_lesson_lock()

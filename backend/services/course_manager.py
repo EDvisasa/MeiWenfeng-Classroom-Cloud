@@ -252,21 +252,46 @@ def get_course(course_id: str) -> dict | None:
     finally:
         conn.close()
 
+def _course_scope(conn: sqlite3.Connection, cid: str) -> tuple[bool, bool, str, tuple, str]:
+    """Returns (has_cid, has_lno, scope_sql, scope_params, order_by) for course_progress queries."""
+    has_cid = _has_column(conn, "course_progress", "course_id")
+    has_lno = _has_column(conn, "course_progress", "lesson_no")
+    order_by = "lesson_no ASC, id ASC" if has_lno else "id ASC"
+    if not has_cid:
+        return has_cid, has_lno, "1=1", (), order_by
+    if cid == "default":
+        return has_cid, has_lno, "(course_id = 'default' OR course_id IS NULL)", (), order_by
+    return has_cid, has_lno, "course_id = ?", (cid,), order_by
+
+
+def _lesson_label(row: dict) -> str:
+    lno = row.get("lesson_no")
+    topic = row.get("topic") or "当前课时"
+    return f"课时 {lno} · {topic}" if lno else topic
+
+
+def format_lesson_advance_hint(completed_lesson: dict | None, next_lesson: dict | None) -> str:
+    """Formats a user-facing progress transition message for chat system_hint banners."""
+    if completed_lesson and next_lesson:
+        return f"已完成「{_lesson_label(completed_lesson)}」，进度已推进至「{_lesson_label(next_lesson)}」。"
+    if completed_lesson and not next_lesson:
+        return f"已完成「{_lesson_label(completed_lesson)}」，当前阶段已排大纲已全部修完！"
+    if not completed_lesson and next_lesson:
+        return f"课程进度已开启，当前进入「{_lesson_label(next_lesson)}」。"
+    return ""
+
+
 def get_active_course(course_id: str | None = None) -> dict | None:
     """Retrieves the currently active course phase and topic for a specific course."""
     cid = course_id if course_id is not None else get_active_course_id()
     conn = _get_conn()
     try:
         cursor = conn.cursor()
-        has_cid = _has_column(conn, "course_progress", "course_id")
-        has_lno = _has_column(conn, "course_progress", "lesson_no")
-        order_by = "lesson_no ASC, id ASC" if has_lno else "id ASC"
-
-        if not has_cid or cid == "default":
-            where_clause = "(course_id = 'default' OR course_id IS NULL) AND status = 'active'" if has_cid else "status = 'active'"
-            cursor.execute(f"SELECT * FROM course_progress WHERE {where_clause} ORDER BY {order_by} LIMIT 1")
-        else:
-            cursor.execute(f"SELECT * FROM course_progress WHERE course_id = ? AND status = 'active' ORDER BY {order_by} LIMIT 1", (cid,))
+        _, _, scope_sql, scope_params, order_by = _course_scope(conn, cid)
+        cursor.execute(
+            f"SELECT * FROM course_progress WHERE {scope_sql} AND status = 'active' ORDER BY {order_by} LIMIT 1",
+            scope_params,
+        )
         row = cursor.fetchone()
         if row:
             return dict(row)
@@ -274,37 +299,139 @@ def get_active_course(course_id: str | None = None) -> dict | None:
     finally:
         conn.close()
 
-def advance_course_progress(course_id: str | None = None) -> dict | None:
-    """Marks current active course as completed and activates the next pending course for this course_id."""
+
+def get_next_pending_lesson(course_id: str | None = None, after_lesson: dict | None = None) -> dict | None:
+    """Returns the next pending lesson without mutating database state."""
     cid = course_id if course_id is not None else get_active_course_id()
     conn = _get_conn()
     try:
         cursor = conn.cursor()
-        has_cid = _has_column(conn, "course_progress", "course_id")
-        has_lno = _has_column(conn, "course_progress", "lesson_no")
-        order_by = "lesson_no ASC, id ASC" if has_lno else "id ASC"
-
-        # Get current active
-        if not has_cid or cid == "default":
-            where_active = "(course_id = 'default' OR course_id IS NULL) AND status = 'active'" if has_cid else "status = 'active'"
-            where_pending = "(course_id = 'default' OR course_id IS NULL) AND status = 'pending'" if has_cid else "status = 'pending'"
-            cursor.execute(f"SELECT id FROM course_progress WHERE {where_active} ORDER BY {order_by} LIMIT 1")
-            active_row = cursor.fetchone()
-            if active_row:
-                cursor.execute("UPDATE course_progress SET status = 'completed' WHERE id = ?", (active_row["id"],))
-            cursor.execute(f"SELECT id FROM course_progress WHERE {where_pending} ORDER BY {order_by} LIMIT 1")
-            next_row = cursor.fetchone()
-            if next_row:
-                cursor.execute("UPDATE course_progress SET status = 'active' WHERE id = ?", (next_row["id"],))
+        _, has_lno, scope_sql, scope_params, order_by = _course_scope(conn, cid)
+        if after_lesson and has_lno and after_lesson.get("lesson_no") is not None:
+            lno = after_lesson["lesson_no"]
+            aid = after_lesson["id"]
+            cursor.execute(
+                f"SELECT * FROM course_progress WHERE {scope_sql} AND status = 'pending' "
+                f"AND (lesson_no > ? OR (lesson_no = ? AND id > ?)) ORDER BY {order_by} LIMIT 1",
+                (*scope_params, lno, lno, aid),
+            )
+        elif after_lesson:
+            cursor.execute(
+                f"SELECT * FROM course_progress WHERE {scope_sql} AND status = 'pending' AND id > ? ORDER BY {order_by} LIMIT 1",
+                (*scope_params, after_lesson["id"]),
+            )
         else:
-            cursor.execute(f"SELECT id FROM course_progress WHERE course_id = ? AND status = 'active' ORDER BY {order_by} LIMIT 1", (cid,))
-            active_row = cursor.fetchone()
-            if active_row:
-                cursor.execute("UPDATE course_progress SET status = 'completed' WHERE id = ?", (active_row["id"],))
-            cursor.execute(f"SELECT id FROM course_progress WHERE course_id = ? AND status = 'pending' ORDER BY {order_by} LIMIT 1", (cid,))
-            next_row = cursor.fetchone()
-            if next_row:
-                cursor.execute("UPDATE course_progress SET status = 'active' WHERE id = ?", (next_row["id"],))
+            cursor.execute(
+                f"SELECT * FROM course_progress WHERE {scope_sql} AND status = 'pending' ORDER BY {order_by} LIMIT 1",
+                scope_params,
+            )
+        row = cursor.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def advance_course_progress_with_details(course_id: str | None = None) -> tuple[dict | None, dict | None]:
+    """Marks current active lesson completed, activates the next pending lesson, and returns (completed, next_active)."""
+    cid = course_id if course_id is not None else get_active_course_id()
+    completed_lesson = None
+    conn = _get_conn()
+    try:
+        cursor = conn.cursor()
+        _, has_lno, scope_sql, scope_params, order_by = _course_scope(conn, cid)
+
+        cursor.execute(
+            f"SELECT * FROM course_progress WHERE {scope_sql} AND status = 'active' ORDER BY {order_by} LIMIT 1",
+            scope_params,
+        )
+        active_row = cursor.fetchone()
+        if active_row:
+            completed_lesson = dict(active_row)
+            cursor.execute("UPDATE course_progress SET status = 'completed' WHERE id = ?", (active_row["id"],))
+            if has_lno and active_row["lesson_no"] is not None:
+                lno = active_row["lesson_no"]
+                cursor.execute(
+                    f"SELECT id FROM course_progress WHERE {scope_sql} AND status = 'pending' "
+                    f"AND (lesson_no > ? OR (lesson_no = ? AND id > ?)) ORDER BY {order_by} LIMIT 1",
+                    (*scope_params, lno, lno, active_row["id"]),
+                )
+            else:
+                cursor.execute(
+                    f"SELECT id FROM course_progress WHERE {scope_sql} AND status = 'pending' AND id > ? ORDER BY {order_by} LIMIT 1",
+                    (*scope_params, active_row["id"]),
+                )
+        else:
+            cursor.execute(
+                f"SELECT id FROM course_progress WHERE {scope_sql} AND status = 'pending' ORDER BY {order_by} LIMIT 1",
+                scope_params,
+            )
+
+        next_row = cursor.fetchone()
+        if next_row:
+            cursor.execute("UPDATE course_progress SET status = 'active' WHERE id = ?", (next_row["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+
+    sync_syllabus_markdown(cid)
+    return completed_lesson, get_active_course(cid)
+
+
+def advance_course_progress(course_id: str | None = None) -> dict | None:
+    """Marks current active course as completed and activates the next pending course for this course_id."""
+    _, next_lesson = advance_course_progress_with_details(course_id)
+    return next_lesson
+
+
+def activate_lesson(
+    course_id: str | None = None,
+    lesson_id: int | None = None,
+    lesson_no: int | None = None,
+) -> dict | None:
+    """Switches the target lesson to 'active' inside its course, reverting any prior uncompleted active lesson to 'pending'."""
+    if lesson_id is None and lesson_no is None:
+        return None
+    if course_id is not None:
+        cid = course_id or "default"
+    else:
+        active_cid = get_active_course_id()
+        cid = active_cid if active_cid != "default" else get_selected_course_id()
+
+    conn = _get_conn()
+    try:
+        cursor = conn.cursor()
+        _, has_lno, scope_sql, scope_params, order_by = _course_scope(conn, cid)
+
+        target_row = None
+        if lesson_id is not None:
+            cursor.execute(
+                f"SELECT * FROM course_progress WHERE {scope_sql} AND id = ? LIMIT 1",
+                (*scope_params, int(lesson_id)),
+            )
+            target_row = cursor.fetchone()
+        if target_row is None and lesson_no is not None:
+            if has_lno:
+                cursor.execute(
+                    f"SELECT * FROM course_progress WHERE {scope_sql} AND lesson_no = ? ORDER BY {order_by} LIMIT 1",
+                    (*scope_params, int(lesson_no)),
+                )
+                target_row = cursor.fetchone()
+            else:
+                cursor.execute(f"SELECT * FROM course_progress WHERE {scope_sql} ORDER BY {order_by}", scope_params)
+                rows = cursor.fetchall()
+                idx = int(lesson_no) - 1
+                if 0 <= idx < len(rows):
+                    target_row = rows[idx]
+
+        if not target_row:
+            return None
+
+        target_id = target_row["id"]
+        cursor.execute(
+            f"UPDATE course_progress SET status = 'pending' WHERE {scope_sql} AND status = 'active' AND id != ?",
+            (*scope_params, target_id),
+        )
+        cursor.execute("UPDATE course_progress SET status = 'active' WHERE id = ?", (target_id,))
         conn.commit()
     finally:
         conn.close()
@@ -319,15 +446,11 @@ def list_course_progress(course_id: str | None = None) -> list[dict]:
     conn = _get_conn()
     try:
         cursor = conn.cursor()
-        has_cid = _has_column(conn, "course_progress", "course_id")
-        has_lno = _has_column(conn, "course_progress", "lesson_no")
-        order_by = "lesson_no ASC, id ASC" if has_lno else "id ASC"
-
-        if not has_cid or cid == "default":
-            where_clause = "WHERE (course_id = 'default' OR course_id IS NULL)" if has_cid else ""
-            cursor.execute(f"SELECT * FROM course_progress {where_clause} ORDER BY {order_by}")
-        else:
-            cursor.execute(f"SELECT * FROM course_progress WHERE course_id = ? ORDER BY {order_by}", (cid,))
+        _, _, scope_sql, scope_params, order_by = _course_scope(conn, cid)
+        cursor.execute(
+            f"SELECT * FROM course_progress WHERE {scope_sql} ORDER BY {order_by}",
+            scope_params,
+        )
         return [dict(r) for r in cursor.fetchall()]
     except Exception:
         return []
@@ -399,15 +522,11 @@ def ensure_active_lesson(course_id: str | None = None) -> dict | None:
     promoted = False
     try:
         cursor = conn.cursor()
-        has_cid = _has_column(conn, "course_progress", "course_id")
-        has_lno = _has_column(conn, "course_progress", "lesson_no")
-        order_by = "lesson_no ASC, id ASC" if has_lno else "id ASC"
-
-        if not has_cid or cid == "default":
-            where_pending = "(course_id = 'default' OR course_id IS NULL) AND status = 'pending'" if has_cid else "status = 'pending'"
-            cursor.execute(f"SELECT id FROM course_progress WHERE {where_pending} ORDER BY {order_by} LIMIT 1")
-        else:
-            cursor.execute(f"SELECT id FROM course_progress WHERE course_id = ? AND status = 'pending' ORDER BY {order_by} LIMIT 1", (cid,))
+        _, _, scope_sql, scope_params, order_by = _course_scope(conn, cid)
+        cursor.execute(
+            f"SELECT id FROM course_progress WHERE {scope_sql} AND status = 'pending' ORDER BY {order_by} LIMIT 1",
+            scope_params,
+        )
         next_row = cursor.fetchone()
         if next_row:
             cursor.execute("UPDATE course_progress SET status = 'active' WHERE id = ?", (next_row["id"],))
@@ -428,12 +547,8 @@ def clear_pending_syllabus(course_id: str | None = None) -> int:
     deleted = 0
     try:
         cursor = conn.cursor()
-        has_cid = _has_column(conn, "course_progress", "course_id")
-        if not has_cid or cid == "default":
-            where_pending = "(course_id = 'default' OR course_id IS NULL) AND status = 'pending'" if has_cid else "status = 'pending'"
-            cursor.execute(f"DELETE FROM course_progress WHERE {where_pending}")
-        else:
-            cursor.execute("DELETE FROM course_progress WHERE course_id = ? AND status = 'pending'", (cid,))
+        _, _, scope_sql, scope_params, _ = _course_scope(conn, cid)
+        cursor.execute(f"DELETE FROM course_progress WHERE {scope_sql} AND status = 'pending'", scope_params)
         deleted = cursor.rowcount
         conn.commit()
     finally:
