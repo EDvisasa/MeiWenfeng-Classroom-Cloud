@@ -1,30 +1,10 @@
 import pytest
 from unittest.mock import patch, MagicMock
 
-from backend.services.rag_factory import get_rag_client
-from backend.services.ragflow_client import RAGFlowClient
+from backend.services.rag_factory import get_rag_client, get_rag_config
 from backend.services.chroma_client import ChromaRAGClient
 from backend.services.external_rag_client import ExternalRAGClient
 
-# 测试 1: 验证工厂返回的客户端是否都实现了 RAGClient 接口方法
-@patch("backend.services.rag_factory.get_rag_config")
-def test_ragflow_client_interface(mock_get_config):
-    mock_get_config.return_value = {"backend_type": "ragflow"}
-    client = get_rag_client()
-
-    assert isinstance(client, RAGFlowClient)
-    assert hasattr(client, "retrieve")
-    assert hasattr(client, "sync_knowledge")
-    assert hasattr(client, "get_sync_status")
-
-    # 验证新增加的代理方法
-    assert hasattr(client, "save_memory")
-    assert hasattr(client, "delete_memory")
-    assert hasattr(client, "retrieve_memory")
-
-    # 验证不支持内存高频写入的后端是否安全返回 False 和空列表
-    assert client.save_memory("user", "assistant") is False
-    assert client.retrieve_memory("query") == []
 
 @patch("backend.services.rag_factory.get_rag_config")
 def test_external_client_interface(mock_get_config):
@@ -32,12 +12,16 @@ def test_external_client_interface(mock_get_config):
     client = get_rag_client()
 
     assert isinstance(client, ExternalRAGClient)
+    assert hasattr(client, "retrieve")
+    assert hasattr(client, "sync_knowledge")
+    assert hasattr(client, "get_sync_status")
     assert hasattr(client, "save_memory")
     assert hasattr(client, "delete_memory")
     assert hasattr(client, "retrieve_memory")
 
     assert client.save_memory("user", "assistant") is False
     assert client.retrieve_memory("query") == []
+
 
 @patch("backend.services.rag_factory.get_rag_config")
 def test_chroma_client_interface(mock_get_config):
@@ -49,25 +33,29 @@ def test_chroma_client_interface(mock_get_config):
     assert hasattr(client, "delete_memory")
     assert hasattr(client, "retrieve_memory")
 
-    # 我们不需要在这里测试 Chroma 的实际写入，只测试它有这个方法即可
 
-# 测试 2: 验证各个客户端的 retrieve 方法返回的都是 List[str] 格式
-def test_ragflow_retrieve_returns_list():
-    client = RAGFlowClient()
-    # 模拟 httpx.Client().post 返回 (patch httpx.Client 避免 Windows SSL 上下文初始化开销)
-    with patch("httpx.Client") as mock_http_cls, patch("backend.services.ragflow_client.RAGFlowClient._get_or_create_dataset", return_value="ds-123"):
-        mock_post = mock_http_cls.return_value.__enter__.return_value.post
-        mock_resp = MagicMock()
-        mock_resp.status_code = 200
-        mock_resp.json.return_value = {"data": {"chunks": [{"content": "chunk1"}, {"content": "chunk2"}]}}
-        mock_post.return_value = mock_resp
+def test_legacy_ragflow_config_falls_back_to_chroma(mock_db_path):
+    """Verify legacy 'ragflow' DB entries safely fall back to embedded ChromaDB without crashing."""
+    from backend.database import get_db_connection
+    from fastapi.testclient import TestClient
+    from backend.main import app
 
-        # 强制给个假 key 以通过检查
-        with patch.dict("os.environ", {"RAGFLOW_API_KEY": "fake_key"}):
-            results = client.retrieve("test query")
-            assert isinstance(results, list)
-            assert len(results) == 2
-            assert results[0] == "chunk1"
+    conn = get_db_connection()
+    try:
+        conn.execute("UPDATE rag_config SET backend_type = 'ragflow' WHERE id = 1")
+        conn.commit()
+    finally:
+        conn.close()
+
+    cfg = get_rag_config()
+    assert cfg["backend_type"] == "chromadb"
+    assert isinstance(get_rag_client(), ChromaRAGClient)
+
+    res = TestClient(app).get("/api/chat/rag/config")
+    assert res.status_code == 200
+    assert res.json()["backend_type"] == "chromadb"
+    assert "ragflow_url" not in res.json()
+
 
 def test_external_retrieve_returns_list():
     client = ExternalRAGClient(base_url="http://test", api_key="test")

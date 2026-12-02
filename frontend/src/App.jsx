@@ -24,7 +24,7 @@ const TIPS_LIST = [
   "媚吻锋不仅是你的修行导师，还是个爱吃醋的小狐狸。",
   "右侧边栏可以随时切换大纲状态、UI设置和API配置。",
   "如果不喜欢当前的回答风格，可以随时切换导师的人设（精简/原版）。",
-  "知识库后端支持本地 ChromaDB 或外部的 RAGFlow。",
+  "知识库已内置轻量本地向量库 ChromaDB，并支持对接外部标准 RAG 接口。",
   "您可以上传自定义的背景图片，或者调整毛玻璃特效的开关。",
   "点击左上角的数据库图标，可以实时查看当前的记忆体状态。",
   "不同的代理站点可能不支持获取可用模型列表，可以尝试手动输入模型名称。",
@@ -412,8 +412,6 @@ export default function App() {
   // RAG 知识库后端配置
   const [ragConfig, setRagConfig] = useState({
     backend_type: 'chromadb',
-    ragflow_url: '',
-    ragflow_key: '',
     external_url: '',
     external_key: ''
   });
@@ -786,7 +784,7 @@ export default function App() {
       if (res.ok) {
         setMessages(prev => [
           ...prev,
-          { role: 'system_info', content: `[知识库配置] 已切换知识库后端为：${ragConfig.backend_type === 'chromadb' ? '🚀 本地 ChromaDB' : ragConfig.backend_type === 'ragflow' ? '☁️ RAGFlow' : '🔗 外部 API'}` }
+          { role: 'system_info', content: `[知识库配置] 已切换知识库后端为：${ragConfig.backend_type === 'external' ? '🔗 外部 API' : '🚀 本地 ChromaDB'}` }
         ]);
       } else {
         alert('保存知识库配置失败，请检查后端状态。');
@@ -1357,8 +1355,11 @@ export default function App() {
                     const last = updated.pop();
                     let icon = parsed.icon;
                     if (parsed.type === 'draft_warning') icon = 'draft';
-                    updated.push({ role: 'system_info', content: parsed.text, icon: icon });
-                    updated.push(last);
+                    const hintMsg = parsed.hint_kind === 'plan_suggestion'
+                      ? { role: 'system_info', type: 'plan_suggestion', content: parsed.text, icon: icon, courseId: parsed.course_id }
+                      : { role: 'system_info', content: parsed.text, icon: icon };
+                    updated.push(hintMsg);
+                    if (last !== undefined) updated.push(last);
                     return updated;
                   });
                   // Trigger status refresh immediately to update UI locks/unlocks
@@ -1796,6 +1797,7 @@ export default function App() {
             atmosphereMode={atmosphereMode}
             personaType={personaType}
             onSwitchAtmosphere={handleAtmosphereModeChange}
+            onTriggerPlan={() => executeSlashCommand('/plan')}
             pendingAtmospherePrompt={pendingAtmospherePrompt}
             onConfirmAtmospherePrompt={handleConfirmAtmospherePrompt}
             onCancelAtmospherePrompt={handleCancelAtmospherePrompt}
@@ -1821,7 +1823,9 @@ export default function App() {
                 selectedCourseId={selectedCourseId}
                 activeCourseId={activeCourseId}
                 isInLesson={isInLesson}
+                courseProgress={courseProgress}
                 onSelectCourse={handleSelectCourse}
+                onRunSlashCommand={executeSlashCommand}
                 autoSummarize={autoSummarize}
                 onToggleAutoSummarize={handleToggleAutoSummarize}
                 memoryStatus={memoryStatus}
@@ -1984,7 +1988,7 @@ export default function App() {
                     >
                       {models.map(m => (
                         <option key={m.id} value={m.id}>
-                          {m.name} ({m.protocol.toUpperCase()})
+                          {m.name} ({(m.protocol || 'openai').toUpperCase()})
                         </option>
                       ))}
                     </select>
@@ -2190,12 +2194,11 @@ export default function App() {
                   <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <h4 style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 'bold' }}>📚 知识库后端</h4>
 
-                    {/* 三档单选 */}
+                    {/* 两档单选 */}
                     <div style={{ display: 'flex', gap: '6px' }}>
                       {[
-                        { val: 'chromadb', label: '🚀 ChromaDB', tip: '本地向量库，轻量推荐' },
-                        { val: 'ragflow', label: '☁️ RAGFlow', tip: '需要Docker运行' },
-                        { val: 'external', label: '🔗 外部API', tip: 'Dify/FastGPT等' }
+                        { val: 'chromadb', label: '🚀 ChromaDB', tip: '本地内嵌向量库，轻量推荐' },
+                        { val: 'external', label: '🔗 外部API', tip: 'Dify/FastGPT 等外部接口' }
                       ].map(opt => (
                         <button
                           key={opt.val}
@@ -2218,28 +2221,6 @@ export default function App() {
                         </button>
                       ))}
                     </div>
-
-                    {/* RAGFlow 配置项 */}
-                    {ragConfig.backend_type === 'ragflow' && (
-                      <>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                          <label style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>RAGFlow API 地址</label>
-                          <input type="text" value={ragConfig.ragflow_url}
-                            onChange={e => setRagConfig(prev => ({ ...prev, ragflow_url: e.target.value }))}
-                            placeholder="http://localhost/api/v1"
-                            style={{ padding: '5px', fontSize: '11px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                          />
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                          <label style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>RAGFlow API Key</label>
-                          <input type="password" value={ragConfig.ragflow_key}
-                            onChange={e => setRagConfig(prev => ({ ...prev, ragflow_key: e.target.value }))}
-                            placeholder="ragflow-xxxx"
-                            style={{ padding: '5px', fontSize: '11px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                          />
-                        </div>
-                      </>
-                    )}
 
                     {/* 外部 API 配置项 */}
                     {ragConfig.backend_type === 'external' && (

@@ -83,7 +83,9 @@ export default function StatusPanel({
   selectedCourseId = 'default',
   activeCourseId = 'default',
   isInLesson = false,
+  courseProgress = [],
   onSelectCourse,
+  onRunSlashCommand,
   onFileClick,
   autoSummarize = true,
   onToggleAutoSummarize,
@@ -95,6 +97,7 @@ export default function StatusPanel({
   const [expandedDiaries, setExpandedDiaries] = useState({});
   const [showMissionDetails, setShowMissionDetails] = useState(false);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
+  const [showAllProgress, setShowAllProgress] = useState(false);
   const canSwitchCourse = !mission?.is_drafting && !isInLesson;
 
   React.useEffect(() => {
@@ -409,6 +412,113 @@ export default function StatusPanel({
               </div>
             )
           )}
+            </div>
+          );
+        })()}
+
+        {/* 当前课题大纲与进度时间线（灰/蓝/绿三态圆点） */}
+        {(() => {
+          const items = Array.isArray(courseProgress) ? courseProgress : [];
+          const activeCourseKey = (isInLesson ? activeCourseId : selectedCourseId) || 'default';
+          const shouldRenderProgress = items.length > 0 || isInLesson || activeCourseKey !== 'default';
+          if (!shouldRenderProgress) return null;
+
+          const totalCount = items.length;
+          const completedCount = items.filter((item) => item?.status === 'completed').length;
+          const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+          let visibleItems = items;
+          const isCollapsible = totalCount > 4;
+          if (isCollapsible && !showAllProgress) {
+            let focusIdx = items.findIndex((item) => item?.status === 'active');
+            if (focusIdx < 0) focusIdx = items.findIndex((item) => item?.status === 'pending');
+            if (focusIdx < 0) focusIdx = totalCount - 1;
+            const start = Math.max(0, Math.min(focusIdx - 1, totalCount - 4));
+            visibleItems = items.slice(start, start + 4);
+          }
+
+          const statusMeta = {
+            completed: { label: '已完成', dotClass: 'completed' },
+            active: { label: '进行中', dotClass: 'active' },
+            pending: { label: '未开始', dotClass: 'pending' },
+          };
+
+          return (
+            <div className="course-progress-card" aria-label="课程大纲进度">
+              <div className="course-progress-header">
+                <div className="course-progress-title-group">
+                  <span className="course-progress-title">课程大纲进度</span>
+                  {totalCount > 0 && (
+                    <span className="course-progress-count">{completedCount}/{totalCount} 已完成</span>
+                  )}
+                </div>
+                {onRunSlashCommand && (
+                  <button
+                    type="button"
+                    className="course-progress-plan-btn"
+                    disabled={isDrafting}
+                    onClick={() => onRunSlashCommand('/plan')}
+                    title="使用 /plan 规划或重排未修大纲"
+                  >
+                    /plan 调整
+                  </button>
+                )}
+              </div>
+
+              {totalCount > 0 ? (
+                <>
+                  <div className="course-progress-bar-track" aria-hidden="true">
+                    <div className="course-progress-bar-fill" style={{ width: `${progressPct}%` }} />
+                  </div>
+                  <div className="progress-timeline-list" role="list">
+                    {visibleItems.map((item, idx) => {
+                      const rawStatus = item?.status === 'completed' || item?.status === 'active' ? item.status : 'pending';
+                      const meta = statusMeta[rawStatus];
+                      const lessonNo = item?.lesson_no ?? idx + 1;
+                      const zpdVal = item?.zpd_coefficient ?? 1.0;
+                      return (
+                        <div
+                          key={item?.id ?? `${lessonNo}-${item?.topic}`}
+                          role="listitem"
+                          className={`progress-timeline-item ${meta.dotClass}`}
+                          title={`${item?.phase ? `${item.phase} · ` : ''}${item?.topic || ''} (ZPD ${zpdVal})`}
+                        >
+                          <span className={`progress-dot ${meta.dotClass}`} aria-hidden="true" />
+                          <span className="progress-item-topic">
+                            课时 {lessonNo} · {item?.topic}
+                          </span>
+                          <span className={`progress-item-status ${meta.dotClass}`}>
+                            {meta.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {isCollapsible && (
+                    <button
+                      type="button"
+                      className="course-progress-toggle-btn"
+                      onClick={() => setShowAllProgress((prev) => !prev)}
+                    >
+                      {showAllProgress ? '收起大纲列表' : `展开全部 ${totalCount} 节课时`}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="course-progress-empty">
+                  <span className="course-progress-empty-text">暂无课程大纲，可直接试学或拆解阶段课时</span>
+                  {onRunSlashCommand && (
+                    <button
+                      type="button"
+                      className="course-progress-empty-btn"
+                      disabled={isDrafting}
+                      onClick={() => onRunSlashCommand('/plan')}
+                    >
+                      一键用 /plan 拆解大纲
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })()}

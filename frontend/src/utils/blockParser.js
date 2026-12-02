@@ -59,6 +59,7 @@ function stripControlTags(text, options = {}) {
   cleaned = cleaned.replace(/\s*<system_pass\b[^>]*\/?>(\s*<\/system_pass>)?\s*/gi, '');
   cleaned = cleaned.replace(/\s*<memory_decay\b[^>]*\/?>(\s*<\/memory_decay>)?\s*/gi, '');
   cleaned = cleaned.replace(/\s*<new_course\b[^>]*\/?>(\s*<\/new_course>)?\s*/gi, '');
+  cleaned = cleaned.replace(/\s*<reset_pending_syllabus\b[^>]*\/?>(\s*<\/reset_pending_syllabus>)?\s*/gi, '');
   if (options.stripFinalizeMission) {
     cleaned = cleaned.replace(/[ \t]*<finalize_mission\b[^>]*?(?:\s*\/>|>(?:\s*<\/finalize_mission>)?)[ \t]*/gi, '');
     cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();

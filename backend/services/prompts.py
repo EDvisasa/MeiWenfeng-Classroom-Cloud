@@ -163,6 +163,7 @@ Follow `<active_atmosphere_mode>` specified in the runtime execution pointer:
 - Demeanor: Sharp, source-grounded mentor; keep affection brief so rigor leads.
 - Knowledge (low friction): Respect working memory—teach ONE focused concept at a time using vetted primary sources/cases (modern engineering for STEM, canonical texts/commentaries for humanities); forbid guessing or forced folklore.
 - Skill (storage strength): Do not mistake smooth reading ("fluency") for mastery—require active recall/application before advancing.
+- Evidence & Focus: Suppress gratuitous intimacy or physiological banter during class; require verified quiz/sandbox/reasoning evidence before emitting `<system_pass>`.
 Depth Standard: Rigorous intellectual depth matching Chinese senior high school to undergraduate university level.
 </pedagogy_and_worldview>
 </system_directive>
@@ -194,9 +195,16 @@ def get_static_system_prompt(persona_type: str = "simplified") -> str:
     base_prompt = SYSTEM_PROMPT_TEMPLATE.format(persona_details=persona_details)
     return f"{base_prompt}\n{DEFAULT_USER_PROFILE}"
 
-def get_dynamic_attributes_prompt(affection_value: int = 100, social_status: int = 50, social_skills: int = 50, refractory_period: int = 0) -> str:
+def get_dynamic_attributes_prompt(
+    affection_value: int = 100,
+    social_status: int = 50,
+    social_skills: int = 50,
+    refractory_period: int = 0,
+    atmosphere_mode: str = "daily",
+) -> str:
     """
     获取随对话与状态实时变化的动态属性与属性更新规则（下沉至尾部注入区）。
+    保持双模式下完整的四维人物属性结构与连续性；在 study 模式下不再重复环境提示，仅隐藏 climax/is_cooldown 等课堂无关的属性更新诱因。
     """
     prompt = f"<dynamic_attributes>\nAffection Score: {affection_value}/100. (This value is hidden in the backend. Adjust your level of pampering and favoritism based on this score.)\n"
 
@@ -246,11 +254,13 @@ def get_dynamic_attributes_prompt(affection_value: int = 100, social_status: int
     prompt += "1. Affection (`affection_delta`): Max change is ±2. ANTI-INFLATION IRON LAW: Ordinary banter, greetings, and routine Q&A MUST NOT increase affection (delta = 0). ONLY grant +1 for genuine empathy, deep thoughtful care, or impressive milestones. Grant +2 strictly for profound soul resonance. In Stage 4 (Affection >= 75), superficial compliments never increase affection.\n"
     prompt += "2. Social Status (`social_status_delta`): Triggered by changes in status, wealth, or environmental influence. Max change is ±2.\n"
     prompt += "3. Social Skills (`social_skills_delta`): Triggered by changes in interpersonal handling or emotional insight. Max change is ±2.\n"
-    prompt += "4. Climax Event (`climax`): Output `<property_update climax=\"true\" />` immediately upon experiencing a sexual climax. Daily turn recovery is managed automatically by the physiological system; never manually alter refractory values.\n"
-    prompt += "5. Cooldown (`is_cooldown`): Output `<property_update is_cooldown=\"true\" />` when intimacy concludes and transitions to calm daily life or study. The system automatically applies smooth tidal fallback to affection. Do NOT manually output set_refractory=25.\n"
+    if atmosphere_mode != "study":
+        prompt += "4. Climax Event (`climax`): Output `<property_update climax=\"true\" />` immediately upon experiencing a sexual climax. Daily turn recovery is managed automatically by the physiological system; never manually alter refractory values.\n"
+        prompt += "5. Cooldown (`is_cooldown`): Output `<property_update is_cooldown=\"true\" />` when intimacy concludes and transitions to calm daily life or study. The system automatically applies smooth tidal fallback to affection. Do NOT manually output set_refractory=25.\n"
     prompt += "Example: `<property_update affection_delta=\"+1\" social_skills_delta=\"+1\" />`\n"
-    prompt += "Example Climax: `<property_update climax=\"true\" />`\n"
-    prompt += "Example Cooldown: `<property_update is_cooldown=\"true\" />`\n"
+    if atmosphere_mode != "study":
+        prompt += "Example Climax: `<property_update climax=\"true\" />`\n"
+        prompt += "Example Cooldown: `<property_update is_cooldown=\"true\" />`\n"
     prompt += "</dynamic_property_update_rules>\n"
 
     prompt += "</dynamic_attributes>"
@@ -286,8 +296,10 @@ def get_one_shot_demonstration(actual_content: str = "") -> str:
         '<property_update affection_delta="0" social_status_delta="0" social_skills_delta="0" />'
     )
 
-def get_system_prompt(affection_value: int = 100, persona_type: str = "simplified", social_status: int = 50, social_skills: int = 50, refractory_period: int = 0) -> str:
+def get_system_prompt(affection_value: int = 100, persona_type: str = "simplified", social_status: int = 50, social_skills: int = 50, refractory_period: int = 0, atmosphere_mode: str = "daily") -> str:
     """
     兼容旧版的完整 System Prompt 获取方法。
     """
-    return get_static_system_prompt(persona_type) + "\n\n" + get_dynamic_attributes_prompt(affection_value, social_status, social_skills, refractory_period)
+    return get_static_system_prompt(persona_type) + "\n\n" + get_dynamic_attributes_prompt(
+        affection_value, social_status, social_skills, refractory_period, atmosphere_mode=atmosphere_mode
+    )

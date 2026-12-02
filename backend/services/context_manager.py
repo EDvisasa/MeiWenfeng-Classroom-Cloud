@@ -202,7 +202,13 @@ def build_base_system_prompt(
 
     from backend.services.prompts import get_static_system_prompt, get_dynamic_attributes_prompt
     static_prompt = get_static_system_prompt(persona_type)
-    dynamic_attrs = get_dynamic_attributes_prompt(affection_value, social_status, social_skills, refractory_period)
+    dynamic_attrs = get_dynamic_attributes_prompt(
+        affection_value,
+        social_status,
+        social_skills,
+        refractory_period,
+        atmosphere_mode=atmosphere_mode or "daily",
+    )
 
     dynamic_parts = []
 
@@ -255,8 +261,8 @@ def build_base_system_prompt(
     if reunion_injection:
         dynamic_parts.append(reunion_injection)
 
-    # 4.2 事后清醒转场与好感潮汐回退提示 (Post-intimacy Cooldown Directive)
-    if last_user_msg and is_cooldown_intent_detected(last_user_msg):
+    # 4.2 事后清醒转场与好感潮汐回退提示 (Post-intimacy Cooldown Directive) — 仅生活模式下注入
+    if atmosphere_mode != "study" and last_user_msg and is_cooldown_intent_detected(last_user_msg):
         cooldown_injection = (
             "<post_intimacy_cooldown_directive>\n"
             "[POST-INTIMACY COOLDOWN: Intimate interaction concluded. Tenderly transition into study or calm conversation. Output `<property_update is_cooldown=\"true\" />`.]\n"

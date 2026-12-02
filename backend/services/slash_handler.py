@@ -96,9 +96,11 @@ def _resolve_course_context(
     """Resolve active/selected course, mission, topic, ZPD helpers scope, and optional file tag."""
     from backend.services.course_manager import (
         enter_lesson_lock,
+        ensure_active_lesson,
         get_active_course,
         get_active_course_id,
         get_selected_course_id,
+        list_course_progress,
         set_selected_course_id,
     )
     from backend.services.mission_manager import MissionManager
@@ -124,9 +126,23 @@ def _resolve_course_context(
             _sync_session_course_id(ctx.session_id, target_course_id)
 
     user_mission = MissionManager.get_user_mission(target_course_id)
-    active_course = get_active_course(target_course_id)
-    topic_name = active_course["topic"] if active_course else "自由探索（当前无待办课题，请用 /plan 生成）"
-    lesson_no = active_course.get("lesson_no", 1) if active_course else 1
+    syllabus_rows = list_course_progress(target_course_id)
+    has_syllabus = len(syllabus_rows) > 0
+    if lock_on_lesson:
+        active_course = ensure_active_lesson(target_course_id)
+    else:
+        active_course = get_active_course(target_course_id)
+
+    all_completed = has_syllabus and active_course is None
+    if active_course:
+        topic_name = active_course["topic"]
+        lesson_no = active_course.get("lesson_no", 1)
+    elif all_completed:
+        topic_name = "本阶段大纲已全部修完（可输入 /plan 规划下一阶段或自由深入讨论）"
+        lesson_no = len(syllabus_rows)
+    else:
+        topic_name = "自由试学探索（当前暂未制定课程大纲）"
+        lesson_no = 1
 
     file_context = ""
     if ctx.current_file_path:
@@ -137,6 +153,10 @@ def _resolve_course_context(
         "user_mission": user_mission,
         "topic_name": topic_name,
         "lesson_no": lesson_no,
+        "has_syllabus": has_syllabus,
+        "all_completed": all_completed,
+        "has_active_lesson": active_course is not None,
+        "syllabus_count": len(syllabus_rows),
         "file_context": file_context,
     }
 
@@ -492,7 +512,29 @@ class LessonCommandStrategy(CommandStrategy):
             "in_lesson": True,
             "course_id": target_course_id,
         }
+        extra_hints = None
+        if not cctx["has_active_lesson"]:
+            plan_msg = (
+                "本阶段已排课时均已完成。可先巩固深化，或随时点击下方按钮用 /plan 扩展下一阶段大纲。"
+                if cctx["all_completed"]
+                else "当前课题尚未制定课程大纲，已直接为你开启试学。如果觉得知识体量较大，可随时用 /plan 拆解阶段课时。"
+            )
+            extra_hints = [
+                {
+                    "type": "system_hint",
+                    "hint_kind": "plan_suggestion",
+                    "icon": "plan",
+                    "text": plan_msg,
+                    "course_id": target_course_id,
+                }
+            ]
+
         sandbox_path = f"courses/{target_course_id}/Sandbox/" if target_course_id != "default" else "data/materials/Sandbox/"
+        exploratory_note = (
+            ""
+            if cctx["has_active_lesson"]
+            else "\n5. Exploratory Trial Mode: No structured syllabus is active yet. Deliver a focused exploratory lesson around the user's mission/recent context, and briefly mention they can invoke `/plan` anytime if they want step-by-step pacing."
+        )
         system_injection = f"""<system_directive mode="lesson">
 Event: The user triggered the `/lesson` command to start a formal lesson in course '{target_course_id}'.
 Active Course: {target_course_id} (Sandbox path: {sandbox_path})
@@ -501,15 +543,15 @@ Current Lesson: 课时 {lesson_no} - {topic_name}
 Current ZPD Difficulty Coefficient: {zpd_coefficient}
 {cctx['file_context']}
 
-Action Required: Enter your mentor persona and teach today's topic with living analogies, intuitive models, and short paragraphs.
+Action Required: Enter your mentor persona and teach today's topic with crisp explanations, living analogies, and short paragraphs.
 Lesson & Quiz Guidelines:
-1. Grounded Pedagogy: The theory explanation MUST be plain, intuitive, and grounded in common-sense analogies.
-2. Isolated Sandbox: Guide the user to inspect and run code in their isolated sandbox: {sandbox_path}.
+1. Grounded Pedagogy: The theory explanation MUST be rigorous, plain, and grounded in primary concepts/cases.
+2. Isolated Sandbox: Guide the user to inspect and work inside their isolated sandbox when practice is applicable: {sandbox_path}.
 3. Conclude with a Quiz: Conclude this lesson segment with exactly ONE standard 4-option multiple choice `<quiz>` (encapsulated in `<quiz type="multiple_choice">` adhering to response_format_rules).
 4. ZPD Cognitive Gradient (Current Coefficient: {zpd_coefficient}):
    - 0.5 ~ 1.0: Intuitive core definitions and scaffolded discrimination.
-   - 1.1 ~ 2.0: Execution flow, boundary traps, and common coding pitfalls.
-   - 2.1 ~ 3.0: Deep underlying mechanisms, composite multi-condition deductions, and deceptive distractors.
+   - 1.1 ~ 2.0: Execution flow, boundary traps, and common pitfalls.
+   - 2.1 ~ 3.0: Deep underlying mechanisms, composite multi-condition deductions, and deceptive distractors.{exploratory_note}
 </system_directive>"""
         return _stream_normal_chat_with_injection(
             ctx.last_user_msg,
@@ -517,6 +559,7 @@ Lesson & Quiz Guidelines:
             ctx.persona_type,
             system_injection,
             prelude_hint=prelude_hint,
+            extra_hints=extra_hints,
             session_id=ctx.session_id,
             atmosphere_mode=ctx.atmosphere_mode,
         )
@@ -559,8 +602,33 @@ User's Ultimate Mission: {cctx['user_mission']}
 class PlanCommandStrategy(CommandStrategy):
     prefixes = ("/plan",)
 
+    @staticmethod
+    def _collect_material_index(course_id: str) -> str:
+        """Summarize existing filenames in the target course workspace without loading full file contents."""
+        try:
+            from backend.services.materials_manager import MaterialsManager
+
+            tree = MaterialsManager.build_knowledge_tree(course_id=course_id) or []
+            paths = []
+
+            def _walk(nodes):
+                for node in nodes:
+                    if isinstance(node, dict):
+                        if node.get("type") == "file" and node.get("path"):
+                            paths.append(node["path"])
+                        elif node.get("children"):
+                            _walk(node["children"])
+
+            _walk(tree)
+            if not paths:
+                return "暂无已归档讲义或资料文件"
+            return ", ".join(paths[:20])
+        except Exception:
+            return "暂无已归档讲义或资料文件"
+
     def execute(self, ctx: SlashCommandContext) -> StreamingResponse:
         from backend.services.course_manager import get_formatted_syllabus
+        from backend.services.mission_manager import MissionManager
 
         cctx = _resolve_course_context(
             ctx,
@@ -570,22 +638,32 @@ class PlanCommandStrategy(CommandStrategy):
         )
         target_course_id = cctx["target_course_id"]
         syllabus_text = get_formatted_syllabus(target_course_id)
+        parsed_mission = MissionManager.parse_mission_markdown(cctx["user_mission"])
+        verified_skill = parsed_mission.get("skill_level") or "暂未记录（请结合近期对话试学情况评估）"
+        material_index = self._collect_material_index(target_course_id)
+
         system_injection = f"""<system_directive mode="plan">
 Event: The user triggered the `/plan` command to plan or revise the syllabus for course '{target_course_id}'.
 Active Course: {target_course_id}
 User's Ultimate Mission for this course: {cctx['user_mission']}
+Verified Skill Baseline (from /set_mission micro-quiz): {verified_skill}
+Existing Course Materials Index: {material_index}
 
 <current_syllabus_progress>
 {syllabus_text}
 </current_syllabus_progress>
 
 <critical_rules_for_planning>
-1. LIVING SYLLABUS & DYNAMIC REVISION:
-   - If the user is dissatisfied or requests modifications, revise and refine the upcoming syllabus accordingly.
-   - COMPLETED LESSONS PROTECTION: Any topics marked as [已完成] MUST be strictly preserved and not removed or overwritten. Only re-plan or subdivide [当前] and [未修] lessons.
-2. Output Format:
-   - Output each newly planned or refined topic using: `<new_course phase="Phase Name" topic="Topic Name" />`.
-   - The backend interceptor will append to the course progress table and mirror to courses/{target_course_id}/Lessons/syllabus.md.
+1. LEVEL-CALIBRATED & TRIAL-AWARE CURRICULUM:
+   - Calibrate starting depth and step granularity strictly to the Verified Skill Baseline above and any concepts the user just struggled with or mastered in `<current_session_history>`.
+   - Keep each lesson atomic (focused on ONE core concept/practice target) and ordered progressively.
+2. COMPLETED LESSONS PROTECTION (Completed & Active Locked):
+   - Any topics marked as `[已完成]` or `[当前]` MUST NEVER be removed, overwritten, or emitted again.
+3. TWO CLEAN MODES TO UPDATE `[未修]` SYLLABUS:
+   - **Append Mode** (adding next stages/lessons after existing `[未修]` lessons): output each new lesson directly with `<new_course phase="Phase Name" topic="Topic Name" />`.
+   - **Rebuild Pending Mode** (reorganizing, subdividing, or replacing existing `[未修]` lessons so old unstarted rows don't duplicate): emit `<reset_pending_syllabus />` ONCE before outputting the revised `<new_course phase="Phase Name" topic="Topic Name" />` sequence.
+4. HANDOFF CLARITY:
+   - Summarize the updated phase roadmap cleanly and remind the user they can inspect the updated status timeline on the right panel and send `/lesson` anytime to start or resume class.
 </critical_rules_for_planning>
 </system_directive>"""
         return _stream_normal_chat_with_injection(
@@ -661,6 +739,7 @@ def _stream_normal_chat_with_injection(
     session_id: Optional[str] = None,
     atmosphere_mode: str = "daily",
     on_stream_complete: Optional[Callable[[], None]] = None,
+    extra_hints: Optional[List[dict]] = None,
 ) -> StreamingResponse:
     """
     在原本的大模型对话流基础上，追加特定的 System Prompt 注入，让大模型根据指令自动执行动作。
@@ -682,6 +761,9 @@ def _stream_normal_chat_with_injection(
         try:
             if prelude_hint:
                 yield f"data: {json.dumps(prelude_hint, ensure_ascii=False)}\n\n"
+            if extra_hints:
+                for eh in extra_hints:
+                    yield f"data: {json.dumps(eh, ensure_ascii=False)}\n\n"
             if system_injection and 'mode="interrogation"' in system_injection:
                 warning_json = json.dumps(
                     {"type": "draft_warning", "text": "进入设立学习目标模式，若想放弃输入/cancel_mission解除状态"},

@@ -278,7 +278,70 @@ describe('StatusPanel Behavior Tests (ISSUE-56 Phase 1)', () => {
       />
     );
     expect(screen.getByText('目标拟定中 · 锁定')).toBeInTheDocument();
+    expect(screen.getByText(/当前正在拟定学习计划/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '点击展开或收起学习课题列表' })).not.toBeInTheDocument();
+  });
+
+  it('行为12：渲染灰/蓝/绿三态课程大纲时间线、超4条自动折叠与空状态 /plan 引导（零 Emoji）', () => {
+    const onRunSlashCommand = vi.fn();
+    const fiveLessons = [
+      { id: 1, lesson_no: 1, phase: '第一阶段', topic: '阴阳五行基础', status: 'completed' },
+      { id: 2, lesson_no: 2, phase: '第一阶段', topic: '十天干生克', status: 'completed' },
+      { id: 3, lesson_no: 3, phase: '第二阶段', topic: '月令提纲强弱', status: 'active' },
+      { id: 4, lesson_no: 4, phase: '第二阶段', topic: '格局用神取舍', status: 'pending' },
+      { id: 5, lesson_no: 5, phase: '第三阶段', topic: '岁运冲合实战', status: 'pending' },
+    ];
+
+    const { container, rerender } = render(
+      <StatusPanel
+        {...defaultProps}
+        courses={[
+          { id: 'default', name: '全局日常记录文件（通用）', is_default: true },
+          { id: 'ditiansui_bazi', name: '系统研读《滴天髓》', is_default: false },
+        ]}
+        selectedCourseId="ditiansui_bazi"
+        isInLesson={true}
+        activeCourseId="ditiansui_bazi"
+        courseProgress={fiveLessons}
+        onRunSlashCommand={onRunSlashCommand}
+      />
+    );
+
+    // 进度汇总与三态圆点
+    expect(screen.getByText('2/5 已完成')).toBeInTheDocument();
+    expect(container.querySelectorAll('.progress-dot.completed')).toHaveLength(1); // 第2课落在窗口内
+    expect(container.querySelectorAll('.progress-dot.active')).toHaveLength(1);
+    expect(container.querySelectorAll('.progress-dot.pending')).toHaveLength(2);
+    expect(screen.getByText(/课时 3 · 月令提纲强弱/)).toBeInTheDocument();
+    expect(screen.queryByText(/课时 1 · 阴阳五行基础/)).not.toBeInTheDocument();
+
+    // 展开全部 5 条
+    fireEvent.click(screen.getByText('展开全部 5 节课时'));
+    expect(screen.getByText(/课时 1 · 阴阳五行基础/)).toBeInTheDocument();
+    expect(container.querySelectorAll('.progress-dot.completed')).toHaveLength(2);
+
+    // 点击 /plan 调整按钮
+    fireEvent.click(screen.getByText('/plan 调整'));
+    expect(onRunSlashCommand).toHaveBeenCalledWith('/plan');
+
+    // 零 Emoji 验证
+    expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
+
+    // 空大纲态显示一键 /plan 引导
+    rerender(
+      <StatusPanel
+        {...defaultProps}
+        selectedCourseId="ditiansui_bazi"
+        isInLesson={true}
+        activeCourseId="ditiansui_bazi"
+        courseProgress={[]}
+        onRunSlashCommand={onRunSlashCommand}
+      />
+    );
+    const emptyPlanBtn = screen.getByText('一键用 /plan 拆解大纲');
+    expect(emptyPlanBtn).toBeInTheDocument();
+    fireEvent.click(emptyPlanBtn);
+    expect(onRunSlashCommand).toHaveBeenCalledTimes(2);
   });
 
 });

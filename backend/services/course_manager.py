@@ -309,10 +309,12 @@ def advance_course_progress(course_id: str | None = None) -> dict | None:
     finally:
         conn.close()
 
+    sync_syllabus_markdown(cid)
     return get_active_course(cid)
 
-def get_formatted_syllabus(course_id: str | None = None) -> str:
-    """Retrieves the entire syllabus history formatted for the AI to read, isolated by course_id."""
+
+def list_course_progress(course_id: str | None = None) -> list[dict]:
+    """Lists all syllabus rows for a specific course ordered by lesson_no and id."""
     cid = course_id if course_id is not None else get_active_course_id()
     conn = _get_conn()
     try:
@@ -326,9 +328,17 @@ def get_formatted_syllabus(course_id: str | None = None) -> str:
             cursor.execute(f"SELECT * FROM course_progress {where_clause} ORDER BY {order_by}")
         else:
             cursor.execute(f"SELECT * FROM course_progress WHERE course_id = ? ORDER BY {order_by}", (cid,))
-        rows = cursor.fetchall()
+        return [dict(r) for r in cursor.fetchall()]
+    except Exception:
+        return []
     finally:
         conn.close()
+
+
+def get_formatted_syllabus(course_id: str | None = None) -> str:
+    """Retrieves the entire syllabus history formatted for the AI to read, isolated by course_id."""
+    cid = course_id if course_id is not None else get_active_course_id()
+    rows = list_course_progress(cid)
 
     if not rows:
         return "当前没有任何课程进度。"
@@ -340,7 +350,7 @@ def get_formatted_syllabus(course_id: str | None = None) -> str:
         phase = row["phase"]
         topic = row["topic"]
         status = row["status"]
-        lesson_no = row["lesson_no"] if has_lno and "lesson_no" in row.keys() else None
+        lesson_no = row.get("lesson_no")
 
         if phase != current_phase:
             lines.append(f"\n【{phase}】")
@@ -356,6 +366,81 @@ def get_formatted_syllabus(course_id: str | None = None) -> str:
         lines.append(f"- {status_marker} {prefix}{topic}")
 
     return "\n".join(lines).strip()
+
+
+def sync_syllabus_markdown(course_id: str | None = None) -> None:
+    """Mirrors the SQLite syllabus progress into Lessons/syllabus.md for the target course."""
+    cid = course_id if course_id is not None else get_active_course_id()
+    try:
+        from backend.services.materials_manager import MaterialsManager
+
+        materials_base = MaterialsManager._get_materials_dir()
+        if cid and cid != "default":
+            lessons_dir = os.path.join(materials_base, "courses", cid, "Lessons")
+        else:
+            lessons_dir = os.path.join(materials_base, "Lessons")
+        os.makedirs(lessons_dir, exist_ok=True)
+        syllabus_md_path = os.path.join(lessons_dir, "syllabus.md")
+        syllabus_content = f"# Course Syllabus: {cid}\n\n{get_formatted_syllabus(cid)}\n"
+        with open(syllabus_md_path, "w", encoding="utf-8") as f:
+            f.write(syllabus_content)
+    except Exception:
+        pass
+
+
+def ensure_active_lesson(course_id: str | None = None) -> dict | None:
+    """Returns the current active lesson, lazily promoting the first pending lesson when starting /lesson."""
+    cid = course_id if course_id is not None else get_active_course_id()
+    current = get_active_course(cid)
+    if current:
+        return current
+
+    conn = _get_conn()
+    promoted = False
+    try:
+        cursor = conn.cursor()
+        has_cid = _has_column(conn, "course_progress", "course_id")
+        has_lno = _has_column(conn, "course_progress", "lesson_no")
+        order_by = "lesson_no ASC, id ASC" if has_lno else "id ASC"
+
+        if not has_cid or cid == "default":
+            where_pending = "(course_id = 'default' OR course_id IS NULL) AND status = 'pending'" if has_cid else "status = 'pending'"
+            cursor.execute(f"SELECT id FROM course_progress WHERE {where_pending} ORDER BY {order_by} LIMIT 1")
+        else:
+            cursor.execute(f"SELECT id FROM course_progress WHERE course_id = ? AND status = 'pending' ORDER BY {order_by} LIMIT 1", (cid,))
+        next_row = cursor.fetchone()
+        if next_row:
+            cursor.execute("UPDATE course_progress SET status = 'active' WHERE id = ?", (next_row["id"],))
+            conn.commit()
+            promoted = True
+    finally:
+        conn.close()
+
+    if promoted:
+        sync_syllabus_markdown(cid)
+    return get_active_course(cid)
+
+
+def clear_pending_syllabus(course_id: str | None = None) -> int:
+    """Deletes only unstarted ('pending') syllabus items for re-planning while preserving completed and active lessons."""
+    cid = course_id if course_id is not None else get_active_course_id()
+    conn = _get_conn()
+    deleted = 0
+    try:
+        cursor = conn.cursor()
+        has_cid = _has_column(conn, "course_progress", "course_id")
+        if not has_cid or cid == "default":
+            where_pending = "(course_id = 'default' OR course_id IS NULL) AND status = 'pending'" if has_cid else "status = 'pending'"
+            cursor.execute(f"DELETE FROM course_progress WHERE {where_pending}")
+        else:
+            cursor.execute("DELETE FROM course_progress WHERE course_id = ? AND status = 'pending'", (cid,))
+        deleted = cursor.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+
+    sync_syllabus_markdown(cid)
+    return deleted
 
 def append_to_syllabus(phase: str, topic: str, course_id: str | None = None, lesson_no: int | None = None) -> None:
     """Adds a new topic to the syllabus as pending."""

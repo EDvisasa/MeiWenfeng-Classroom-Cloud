@@ -728,6 +728,7 @@ export default function ChatPanel({
   atmosphereMode,
   personaType,
   onSwitchAtmosphere,
+  onTriggerPlan,
   pendingAtmospherePrompt = null,
   onConfirmAtmospherePrompt,
   onCancelAtmospherePrompt
@@ -1348,6 +1349,27 @@ export default function ChatPanel({
                     文件路径：{msg.path}
                   </div>
                   {renderNormalizedBlocks(parseAndMergeBlocks(msg.content))}
+                </div>
+              );
+            }
+
+            if (msg.type === 'plan_suggestion') {
+              return (
+                <div key={index} className="system-info-msg plan-suggestion-card">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0, color: '#0284c7' }}>
+                    <path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h9A1.5 1.5 0 0 1 14 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-11zM4.5 4a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1h-7zm0 3a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1h-7zm0 3a.5.5 0 0 0 0 1h4.5a.5.5 0 0 0 0-1H4.5z" />
+                  </svg>
+                  <span style={{ flex: 1, textAlign: 'left' }}>{msg.content}</span>
+                  <button
+                    type="button"
+                    className="plan-suggestion-btn"
+                    onClick={() => {
+                      if (onTriggerPlan) onTriggerPlan();
+                      else if (executeSlashCommand) executeSlashCommand('/plan');
+                    }}
+                  >
+                    一键用 /plan 拆解大纲
+                  </button>
                 </div>
               );
             }

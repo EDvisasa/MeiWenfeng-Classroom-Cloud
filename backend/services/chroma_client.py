@@ -1,6 +1,6 @@
 """
 ChromaDB 本地向量知识库客户端
-- 提供与 ragflow_client.py 完全相同的接口：retrieve / sync_knowledge / get_sync_status
+- 实现统一 RAGClient 接口：retrieve / sync_knowledge / get_sync_status
 - 使用两个 Collection 分离：
     * "classroom_knowledge" — 讲义、人设卡等结构化知识（手动同步）
     * "conversation_memory"  — 对话记忆（每次对话后自动写入）

@@ -472,5 +472,84 @@ describe('App Component Top-Level Integration (TDD)', () => {
     expect(localStorage.getItem('atmosphere_mode')).toBe('study');
     expect(screen.getByText('[模式切换] 已切换氛围模式为：研学模式')).toBeInTheDocument();
   });
+
+  it('renders /lesson plan_suggestion SSE bubble, displays status course_progress dots, and omits RAGFlow UI setting', async () => {
+    const encoder = new TextEncoder();
+    const sentTexts = [];
+    const baseFetch = global.fetch;
+
+    global.fetch = vi.fn((url, options = {}) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            affection: 75,
+            active_model: 'Gemini Pro',
+            selected_course_id: 'ditiansui_bazi',
+            active_course_id: 'default',
+            is_in_lesson: false,
+            courses: [
+              { id: 'default', name: '全局日常记录文件（通用）', is_default: true },
+              { id: 'ditiansui_bazi', name: '滴天髓研读', is_default: false },
+            ],
+            course_progress: [
+              { id: 11, lesson_no: 1, phase: '第一阶段', topic: '通神论天道', status: 'active' },
+              { id: 12, lesson_no: 2, phase: '第一阶段', topic: '地支六冲', status: 'pending' },
+            ],
+            mission: { current_mission: '研读滴天髓', parsed_goal: '研读滴天髓', is_drafting: false },
+            knowledge_tree: [],
+          }),
+        });
+      }
+      if (urlStr.includes('/api/chat/send')) {
+        const body = JSON.parse(options.body);
+        sentTexts.push(body.messages[body.messages.length - 1]?.content);
+        const sse =
+          'data: {"type": "system_hint", "icon": "zpd", "text": "已开始试学", "atmosphere": "study", "in_lesson": true}\n\n' +
+          'data: {"type": "system_hint", "hint_kind": "plan_suggestion", "icon": "plan", "text": "当前课题尚未制定课程大纲，可随时用 /plan 拆解阶段课时。", "course_id": "ditiansui_bazi"}\n\n' +
+          'data: {"type": "text", "text": "我们先试着聊第一节。"}\n\n' +
+          'data: [DONE]\n\n';
+        return Promise.resolve({
+          ok: true,
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(sse));
+              controller.close();
+            },
+          }),
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    localStorage.setItem('atmosphere_mode', 'study');
+    const { container } = render(<App />);
+
+    // 1. Right panel shows course_progress timeline dots (after 2s initial poll)
+    await waitFor(
+      () => {
+        expect(screen.getByText('0/2 已完成')).toBeInTheDocument();
+      },
+      { timeout: 3500 }
+    );
+    expect(container.querySelector('.progress-dot.active')).toBeInTheDocument();
+    expect(container.querySelector('.progress-dot.pending')).toBeInTheDocument();
+
+    // 2. API config tab has no RAGFlow option
+    fireEvent.click(screen.getByTitle('API 配置'));
+    expect(screen.queryByText(/RAGFlow/i)).not.toBeInTheDocument();
+
+    // 3. /lesson with empty syllabus hint renders plan_suggestion button that triggers /plan
+    const textarea = screen.getByPlaceholderText(/Chat with tutor/i);
+    fireEvent.change(textarea, { target: { value: '/lesson ditiansui_bazi' } });
+    fireEvent.click(screen.getByTitle('发送消息'));
+
+    const planBtn = await screen.findByRole('button', { name: '一键用 /plan 拆解大纲' });
+    fireEvent.click(planBtn);
+    await waitFor(() => {
+      expect(sentTexts).toContain('/plan');
+    });
+  });
 });
 

@@ -1382,4 +1382,30 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('TDD 31: renders zero-emoji plan_suggestion bubble on empty-syllabus /lesson and fires onTriggerPlan', () => {
+    const onTriggerPlan = vi.fn();
+    const { container } = render(
+      <ChatPanel
+        {...makeBaseProps({
+          onTriggerPlan,
+          messages: [
+            {
+              role: 'system_info',
+              type: 'plan_suggestion',
+              content: '当前课题尚未制定课程大纲，已直接为你开启试学。如果觉得知识体量较大，可随时用 /plan 拆解阶段课时。',
+            },
+          ],
+        })}
+      />
+    );
+
+    const card = container.querySelector('.plan-suggestion-card');
+    expect(card).toBeInTheDocument();
+    expect(card.textContent).toContain('当前课题尚未制定课程大纲');
+    expect(/\p{Extended_Pictographic}/u.test(card.textContent)).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: '一键用 /plan 拆解大纲' }));
+    expect(onTriggerPlan).toHaveBeenCalledTimes(1);
+  });
 });

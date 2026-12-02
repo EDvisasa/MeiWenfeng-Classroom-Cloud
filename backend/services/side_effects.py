@@ -11,9 +11,25 @@ logger = logging.getLogger(__name__)
 
 class SystemPassHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
-        from backend.services.course_manager import advance_course_progress
-        advance_course_progress()
-        logger.info("课程进度已通过 [SYSTEM_PASS] 自动推进！")
+        from backend.services.course_manager import advance_course_progress, get_active_course_id
+        course_id = attrs.get("course_id") or get_active_course_id()
+        advance_course_progress(course_id=course_id)
+        logger.info(f"课程进度已通过 [SYSTEM_PASS] 自动推进 [course={course_id}]！")
+
+
+def _resolve_plan_course_id(attrs: Dict[str, Any]) -> str:
+    """Resolve target course ID for syllabus mutations, preferring active lesson or selected preview course."""
+    from backend.services.course_manager import get_active_course_id, get_selected_course_id
+    active_cid = get_active_course_id()
+    return attrs.get("course_id") or (active_cid if active_cid != "default" else get_selected_course_id())
+
+
+class ResetPendingSyllabusHandler(SideEffectHandler):
+    def handle(self, attrs: Dict[str, Any], content: str) -> None:
+        from backend.services.course_manager import clear_pending_syllabus
+        course_id = _resolve_plan_course_id(attrs)
+        deleted = clear_pending_syllabus(course_id=course_id)
+        logger.info(f"已清空待修大纲以重新编排 [course={course_id}, deleted_pending={deleted}]")
 
 class GlossaryHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
@@ -77,33 +93,19 @@ class NewCourseHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
         phase = attrs.get("phase", "").strip()
         topic = attrs.get("topic", "").strip()
-        if not phase or not topic: return
+        if not phase or not topic:
+            return
         from backend.services.course_manager import (
             append_to_syllabus,
-            get_active_course_id,
-            get_formatted_syllabus,
-            get_selected_course_id,
+            clear_pending_syllabus,
+            sync_syllabus_markdown,
         )
-        active_cid = get_active_course_id()
-        course_id = attrs.get("course_id") or (active_cid if active_cid != "default" else get_selected_course_id())
+        course_id = _resolve_plan_course_id(attrs)
+        if attrs.get("_replace_pending_once"):
+            clear_pending_syllabus(course_id=course_id)
         append_to_syllabus(phase, topic, course_id=course_id)
         logger.info(f"大纲已成功追加新课题 [course={course_id}]: {phase} - {topic}")
-
-        # Mirror to Lessons/syllabus.md in isolated course directory
-        try:
-            from backend.services.materials_manager import MaterialsManager
-            materials_base = MaterialsManager._get_materials_dir()
-            if course_id and course_id != "default":
-                lessons_dir = os.path.join(materials_base, "courses", course_id, "Lessons")
-            else:
-                lessons_dir = os.path.join(materials_base, "Lessons")
-            os.makedirs(lessons_dir, exist_ok=True)
-            syllabus_md_path = os.path.join(lessons_dir, "syllabus.md")
-            syllabus_content = f"# Course Syllabus: {course_id}\n\n{get_formatted_syllabus(course_id)}\n"
-            with open(syllabus_md_path, "w", encoding="utf-8") as f:
-                f.write(syllabus_content)
-        except Exception as e:
-            logger.error(f"Failed to mirror syllabus to markdown: {e}")
+        sync_syllabus_markdown(course_id=course_id)
 
 class ExplainerHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
@@ -230,6 +232,7 @@ class FinalizeMissionHandler:
 
 # Register handlers
 action_registry.register("system_pass", SystemPassHandler())
+action_registry.register("reset_pending_syllabus", ResetPendingSyllabusHandler())
 action_registry.register("glossary", GlossaryHandler())
 action_registry.register("new_course", NewCourseHandler())
 action_registry.register("explainer", ExplainerHandler())

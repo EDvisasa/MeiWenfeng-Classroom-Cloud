@@ -455,3 +455,37 @@ def test_file_content_extracted_before_session_history_end():
     assert "请帮我检查代码逻辑 @big.py" in tail_after_instr
     assert "<file_content" not in tail_after_instr
     assert large_body not in tail_after_instr
+
+
+def test_study_mode_preserves_full_traits_and_drops_climax_triggers():
+    """Verify study mode keeps the full four-trait character structure without duplicating study posture, omitting climax/cooldown triggers."""
+    from unittest.mock import patch
+    from backend.services.context_manager import build_base_system_prompt
+    from backend.services.character_state import CharacterStateManager
+
+    with patch.object(CharacterStateManager, "evaluate_temporal_decay") as mock_eval:
+        from backend.services.character_state import CharacterState
+        mock_eval.return_value = (
+            CharacterState(affection=90, social_status=53, social_skills=100, refractory_period=0),
+            None,
+        )
+        bundle_study, _, _ = build_base_system_prompt(last_user_msg="干完了，看正事", atmosphere_mode="study")
+        bundle_daily, _, _ = build_base_system_prompt(last_user_msg="干完了，看正事", atmosphere_mode="daily")
+
+    # Study mode keeps full 4-dimensional character attribute structure & stage descriptions intact
+    assert "Affection Score: 90/100" in bundle_study.dynamic_tail
+    assert "[不分彼此期]" in bundle_study.dynamic_tail
+    assert "Social Status (格局修养): 53/100" in bundle_study.dynamic_tail
+    assert "[注重质量]" in bundle_study.dynamic_tail
+    assert "Social Skills (为人处世): 100/100" in bundle_study.dynamic_tail
+    assert "[真诚抚慰]" in bundle_study.dynamic_tail
+    assert "Refractory Period (生理不应期): 0" in bundle_study.dynamic_tail
+    assert "[生机勃勃]" in bundle_study.dynamic_tail
+    assert "STUDY POSTURE" not in bundle_study.dynamic_tail
+    assert 'climax="true"' not in bundle_study.dynamic_tail
+    assert "<post_intimacy_cooldown_directive>" not in bundle_study.dynamic_tail
+
+    # Daily mode preserves full triggers including climax and cooldown rules
+    assert 'climax="true"' in bundle_daily.dynamic_tail
+    assert "Example Cooldown:" in bundle_daily.dynamic_tail
+    assert "<post_intimacy_cooldown_directive>" in bundle_daily.dynamic_tail

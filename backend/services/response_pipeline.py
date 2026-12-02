@@ -26,7 +26,14 @@ class TagStreamInterceptor:
     流式拦截器：处理大模型输出流，缓冲并拦截特定的 XML 标签和 [SYSTEM_PASS]。
     向外只 yield 纯净的（去除了标签的）文本或字典对象。
     """
-    SELF_CLOSING_ONLY_TAGS = {"property_update", "memory_decay", "system_pass", "finalize_mission"}
+    SELF_CLOSING_ONLY_TAGS = {
+        "property_update",
+        "memory_decay",
+        "system_pass",
+        "finalize_mission",
+        "new_course",
+        "reset_pending_syllabus",
+    }
 
     def __init__(self, target_tags: List[str] = None):
         self.buffer = ""
@@ -121,8 +128,8 @@ class TagStreamInterceptor:
                                     attrs_str = start_match.group(2)
                                     if tag_name in self.SELF_CLOSING_ONLY_TAGS:
                                         # 自闭合专属标签：严禁进入 in_tag 等待闭合标签，杜绝流式死锁
-                                        # 若带有属性（例如模型漏写了 /），安全提取；若为纯草拟伪代码，直接放行
-                                        if attrs_str and '=' in attrs_str:
+                                        # 若带有属性（例如模型漏写了 /）或属于无属性指令，安全提取；纯草拟伪代码则放行
+                                        if tag_name == "reset_pending_syllabus" or (attrs_str and '=' in attrs_str):
                                             self._store_tag(tag_name, attrs_str, "")
                                         safe_text = self._flush_buffer_safe()
                                         if safe_text:
@@ -307,16 +314,33 @@ class ResponsePipeline:
                 except Exception as e:
                     logger.error(f"Error handling system_pass: {e}")
 
-        # 处理其他 XML 标签
+        # 若同时出现 <reset_pending_syllabus /> 与 <new_course />，确保先重置未修课时再写入新课时
+        ordered_tags = []
+        if "reset_pending_syllabus" in data:
+            ordered_tags.append(("reset_pending_syllabus", data["reset_pending_syllabus"]))
         for tag_name, items in data.items():
-            if tag_name == "system_pass": continue
+            if tag_name in ("system_pass", "reset_pending_syllabus"):
+                continue
+            ordered_tags.append((tag_name, items))
 
+        replaced_pending_courses = set()
+        for tag_name, items in ordered_tags:
             handler_obj = self.registry.get_handler(tag_name) if self.registry else None
 
             if handler_obj:
                 for item in items:
                     try:
-                        handler_obj.handle(item["attrs"], item["content"])
+                        attrs = dict(item["attrs"])
+                        if tag_name == "new_course":
+                            wants_replace = (
+                                str(attrs.get("mode", "")).strip().lower() == "replace_pending"
+                                or str(attrs.get("replace_pending", "")).strip().lower() in ("true", "1")
+                            )
+                            course_key = attrs.get("course_id") or "__current__"
+                            if wants_replace and course_key not in replaced_pending_courses:
+                                attrs["_replace_pending_once"] = True
+                                replaced_pending_courses.add(course_key)
+                        handler_obj.handle(attrs, item["content"])
                     except Exception as e:
                         logger.error(f"Error handling tag <{tag_name}> via registry: {e}")
             elif tag_name in self.handlers:

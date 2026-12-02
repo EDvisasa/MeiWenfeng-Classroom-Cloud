@@ -1,7 +1,7 @@
 import os
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Dict
+from typing import Dict, Any
 from backend.database import get_db_connection
 from backend.services.rag_factory import get_rag_client
 
@@ -51,11 +51,22 @@ def get_sync_status_api(dataset_name: str = "Classroom_Knowledge"):
 # ── RAG 配置端点 ────────────────────────────────────────────────────
 
 class RagConfigUpdate(BaseModel):
-    backend_type: str  # "chromadb" | "ragflow" | "external"
-    ragflow_url: str = ""
-    ragflow_key: str = ""
+    backend_type: str  # "chromadb" | "external"
     external_url: str = ""
     external_key: str = ""
+
+
+def _normalize_rag_config(row_dict: Dict[str, Any]) -> Dict[str, Any]:
+    backend_type = row_dict.get("backend_type") or "chromadb"
+    if backend_type not in ("chromadb", "external"):
+        backend_type = "chromadb"
+    return {
+        "id": row_dict.get("id", 1),
+        "backend_type": backend_type,
+        "external_url": row_dict.get("external_url") or "",
+        "external_key": row_dict.get("external_key") or "",
+    }
+
 
 @router.get("/rag/config")
 def get_rag_config_api():
@@ -67,31 +78,32 @@ def get_rag_config_api():
         row = cursor.fetchone()
         conn.close()
         if row:
-            return dict(row)
-        return {"backend_type": "chromadb", "ragflow_url": "", "ragflow_key": "", "external_url": "", "external_key": ""}
+            return _normalize_rag_config(dict(row))
+        return {"backend_type": "chromadb", "external_url": "", "external_key": ""}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @router.post("/rag/update")
 def update_rag_config(payload: RagConfigUpdate):
     """保存 RAG 后端配置"""
+    backend_type = payload.backend_type if payload.backend_type in ("chromadb", "external") else "chromadb"
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        # 如果行不存在则插入，否则更新
         cursor.execute("SELECT COUNT(*) FROM rag_config")
         if cursor.fetchone()[0] == 0:
             cursor.execute(
-                "INSERT INTO rag_config (id, backend_type, ragflow_url, ragflow_key, external_url, external_key) VALUES (1, ?, ?, ?, ?, ?)",
-                (payload.backend_type, payload.ragflow_url, payload.ragflow_key, payload.external_url, payload.external_key)
+                "INSERT INTO rag_config (id, backend_type, external_url, external_key) VALUES (1, ?, ?, ?)",
+                (backend_type, payload.external_url, payload.external_key)
             )
         else:
             cursor.execute(
-                """UPDATE rag_config SET backend_type=?, ragflow_url=?, ragflow_key=?, external_url=?, external_key=? WHERE id=1""",
-                (payload.backend_type, payload.ragflow_url, payload.ragflow_key, payload.external_url, payload.external_key)
+                """UPDATE rag_config SET backend_type=?, external_url=?, external_key=? WHERE id=1""",
+                (backend_type, payload.external_url, payload.external_key)
             )
         conn.commit()
         conn.close()
-        return {"status": "success", "backend_type": payload.backend_type}
+        return {"status": "success", "backend_type": backend_type}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

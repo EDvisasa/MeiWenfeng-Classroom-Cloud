@@ -4891,3 +4891,259 @@ body {
 .atmosphere-confirm-btn.cancel:hover {
   color: var(--text-primary);
 }
+
+/* ── /plan 引导气泡卡片 ──────────────────────────────────────── */
+.plan-suggestion-card {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 92%;
+  margin: 8px 0;
+  padding: 8px 14px;
+  background: var(--bg-tertiary);
+  border: 1px solid rgba(2, 132, 199, 0.45);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12);
+}
+
+.plan-suggestion-btn {
+  padding: 4px 10px;
+  background: #0284c7;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+
+.plan-suggestion-btn:hover {
+  opacity: 0.9;
+}
+
+/* ── 右侧栏灰/蓝/绿课程大纲进度时间线 ───────────────────────────── */
+.course-progress-card {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.course-progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.course-progress-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.course-progress-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.course-progress-count {
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  padding: 1px 6px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.course-progress-plan-btn {
+  font-size: 11px;
+  font-weight: 600;
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
+  border: 1px solid rgba(2, 132, 199, 0.25);
+  border-radius: 6px;
+  padding: 2px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
+}
+
+.course-progress-plan-btn:hover:not(:disabled) {
+  background: rgba(2, 132, 199, 0.18);
+}
+
+.course-progress-plan-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.course-progress-bar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.course-progress-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981 0%, #0284c7 100%);
+  transition: width 0.25s ease;
+}
+
+.progress-timeline-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.progress-timeline-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.progress-timeline-item.active {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.28);
+}
+
+.progress-timeline-item.completed .progress-item-topic {
+  color: var(--text-secondary);
+}
+
+.progress-timeline-item.pending .progress-item-topic {
+  color: var(--text-muted);
+}
+
+.progress-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.progress-dot.completed {
+  background: #10b981;
+  border: 1.5px solid #10b981;
+}
+
+.progress-dot.active {
+  background: #0284c7;
+  border: 1.5px solid #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.2);
+}
+
+.progress-dot.pending {
+  background: transparent;
+  border: 1.5px solid #94a3b8;
+}
+
+.progress-item-topic {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.progress-timeline-item.active .progress-item-topic {
+  font-weight: 600;
+}
+
+.progress-item-status {
+  font-size: 10.5px;
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+.progress-item-status.completed {
+  color: #10b981;
+}
+
+.progress-item-status.active {
+  color: #0284c7;
+  font-weight: 600;
+}
+
+.progress-item-status.pending {
+  color: var(--text-muted);
+}
+
+.course-progress-toggle-btn {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  padding: 2px 0 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-pink);
+  cursor: pointer;
+}
+
+.course-progress-toggle-btn:hover {
+  opacity: 0.8;
+}
+
+.course-progress-empty {
+  border: 1px dashed var(--border-color);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  background: var(--bg-secondary);
+}
+
+.course-progress-empty-text {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.course-progress-empty-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
+  background: #0284c7;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.course-progress-empty-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.course-progress-empty-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

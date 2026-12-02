@@ -7,8 +7,8 @@ from backend.database import get_db_connection
 STRIP_INTERNAL_TAGS_RE = re.compile(
     r"<(?:think|thought|inner_thought|monologue)\b[^>]*/>"
     r"|<(think|thought|inner_thought|monologue)\b[^>]*(?<!/)>[\s\S]*?(?:</\1>|$)"
-    r"|<(property_update|finalize_mission|new_course|memory_decay|system_pass)\b[^>]*>(?:[\s\S]*?</\2>)?"
-    r"|</(?:think|thought|inner_thought|monologue|property_update|finalize_mission|new_course|memory_decay|system_pass)\s*>",
+    r"|<(property_update|finalize_mission|new_course|reset_pending_syllabus|memory_decay|system_pass)\b[^>]*>(?:[\s\S]*?</\2>)?"
+    r"|</(?:think|thought|inner_thought|monologue|property_update|finalize_mission|new_course|reset_pending_syllabus|memory_decay|system_pass)\s*>",
     re.IGNORECASE,
 )
 

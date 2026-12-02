@@ -257,3 +257,154 @@ def test_lesson_locks_selected_course_and_end_lesson_releases_to_default(clean_a
         assert get_selected_course_id() == course_id
         assert mock_stream.call_args.kwargs["prelude_hint"].get("in_lesson") is False
 
+
+def test_lesson_lazy_activates_first_pending_and_system_pass_syncs_syllabus(clean_and_reset_env):
+    """Verify Bug #58: /lesson promotes first pending lesson to active, and <system_pass> advances + updates syllabus.md."""
+    test_db, test_materials = clean_and_reset_env
+    course_id = "bazi_test"
+    MaterialsManager.create_course(course_id, "八字原典研读")
+    append_to_syllabus("第一阶段", "天干地支阴阳", course_id=course_id, lesson_no=1)
+    append_to_syllabus("第一阶段", "月令提纲强弱", course_id=course_id, lesson_no=2)
+
+    assert get_active_course(course_id) is None
+
+    with patch("backend.services.slash_handler._stream_normal_chat_with_injection") as mock_stream:
+        mock_stream.return_value = MagicMock()
+        handle_slash_command(f"/lesson {course_id}", DummyPayload(session_id="sess_bz"), f"/lesson {course_id}", [])
+
+        # Lesson 1 should now be lazily promoted to active
+        active_now = get_active_course(course_id)
+        assert active_now is not None
+        assert active_now["topic"] == "天干地支阴阳"
+        assert active_now["status"] == "active"
+        assert "天干地支阴阳" in mock_stream.call_args[0][3]
+        assert mock_stream.call_args.kwargs.get("extra_hints") is None
+
+        syllabus_md = os.path.join(test_materials, "courses", course_id, "Lessons", "syllabus.md")
+        with open(syllabus_md, "r", encoding="utf-8") as f:
+            assert "[当前] 课时1: 天干地支阴阳" in f.read()
+
+    # Trigger <system_pass> without explicit course_id -> uses active course, completes L1, activates L2, updates .md
+    pass_handler = action_registry.get_handler("system_pass")
+    assert pass_handler is not None
+    pass_handler.handle({}, "")
+
+    active_after = get_active_course(course_id)
+    assert active_after is not None
+    assert active_after["topic"] == "月令提纲强弱"
+    assert active_after["status"] == "active"
+
+    syllabus_text = get_formatted_syllabus(course_id)
+    assert "[已完成] 课时1: 天干地支阴阳" in syllabus_text
+    assert "[当前] 课时2: 月令提纲强弱" in syllabus_text
+    with open(syllabus_md, "r", encoding="utf-8") as f:
+        md_after = f.read()
+        assert "[已完成] 课时1: 天干地支阴阳" in md_after
+        assert "[当前] 课时2: 月令提纲强弱" in md_after
+
+
+def test_lesson_empty_syllabus_emits_plan_suggestion_bubble(clean_and_reset_env):
+    """Verify /lesson on a course with 0 syllabus items stays exploratory and emits a plan_suggestion hint."""
+    test_db, _ = clean_and_reset_env
+    course_id = "fresh_course"
+    MaterialsManager.create_course(course_id, "空白新课")
+
+    with patch("backend.services.slash_handler._stream_normal_chat_with_injection") as mock_stream:
+        mock_stream.return_value = MagicMock()
+        handle_slash_command(f"/lesson {course_id}", DummyPayload(session_id="sess_empty"), f"/lesson {course_id}", [])
+
+        extra_hints = mock_stream.call_args.kwargs.get("extra_hints")
+        assert isinstance(extra_hints, list) and len(extra_hints) == 1
+        assert extra_hints[0]["hint_kind"] == "plan_suggestion"
+        assert extra_hints[0]["course_id"] == course_id
+        assert "Exploratory Trial Mode" in mock_stream.call_args[0][3]
+
+
+def test_plan_replace_pending_preserves_completed_and_active_in_pipeline(clean_and_reset_env):
+    """Verify /plan prompt includes Verified Skill Baseline and rebuild modes replace only pending lessons."""
+    from backend.services.response_pipeline import ResponsePipeline
+    from backend.services.course_manager import list_course_progress
+
+    test_db, _ = clean_and_reset_env
+    course_id = "rebuild_course"
+    MaterialsManager.create_course(course_id, "微积分进阶")
+    MissionManager.finalize_draft(
+        "掌握微积分",
+        "每天1小时",
+        "重推导",
+        "高中函数扎实，极限概念模糊",
+        course_id=course_id,
+        course_name="微积分进阶",
+    )
+    append_to_syllabus("阶段一", "函数与邻域", course_id=course_id, lesson_no=1)
+    append_to_syllabus("阶段一", "极限定义", course_id=course_id, lesson_no=2)
+    append_to_syllabus("阶段二", "旧版大杂烩未修课", course_id=course_id, lesson_no=3)
+
+    conn = get_db_connection()
+    conn.execute("UPDATE course_progress SET status = 'completed' WHERE course_id = ? AND lesson_no = 1", (course_id,))
+    conn.execute("UPDATE course_progress SET status = 'active' WHERE course_id = ? AND lesson_no = 2", (course_id,))
+    conn.commit()
+    conn.close()
+
+    with patch("backend.services.slash_handler._stream_normal_chat_with_injection") as mock_stream:
+        mock_stream.return_value = MagicMock()
+        handle_slash_command(f"/plan {course_id}", DummyPayload(session_id="sess_plan"), f"/plan {course_id}", [])
+        sys_inj = mock_stream.call_args[0][3]
+        assert "高中函数扎实，极限概念模糊" in sys_inj
+        assert "<reset_pending_syllabus />" in sys_inj
+
+    # Simulate LLM emitting multiple mode="replace_pending" tags in ONE response -> clears old L3 once, inserts L3+L4!
+    set_active_course_id(course_id)
+    pipeline = ResponsePipeline(registry=action_registry, session_id="test-rebuild")
+    stream_chunks = [
+        '为你把未修阶段拆细如下：',
+        '<new_course mode="replace_pending" phase="阶段二" topic="连续性与介值定理" />',
+        '<new_course mode="replace_pending" phase="阶段二" topic="导数几何意义与链式法则" />',
+    ]
+    list(pipeline.process_stream(iter(stream_chunks)))
+
+    rows = list_course_progress(course_id)
+    assert [(r["status"], r["topic"]) for r in rows] == [
+        ("completed", "函数与邻域"),
+        ("active", "极限定义"),
+        ("pending", "连续性与介值定理"),
+        ("pending", "导数几何意义与链式法则"),
+    ]
+
+    # Now test explicit <reset_pending_syllabus /> tag path as well
+    pipeline2 = ResponsePipeline(registry=action_registry, session_id="test-rebuild")
+    stream_chunks_2 = [
+        '<reset_pending_syllabus />',
+        '<new_course phase="阶段二" topic="泰勒展开入门" />',
+    ]
+    list(pipeline2.process_stream(iter(stream_chunks_2)))
+    rows2 = list_course_progress(course_id)
+    assert [(r["status"], r["topic"]) for r in rows2] == [
+        ("completed", "函数与邻域"),
+        ("active", "极限定义"),
+        ("pending", "泰勒展开入门"),
+    ]
+
+
+def test_status_endpoint_returns_course_progress(clean_and_reset_env):
+    """Verify GET /api/chat/status includes course_progress for the selected/active course."""
+    from fastapi.testclient import TestClient
+    from backend.main import app
+    from backend.services.course_manager import set_selected_course_id, ensure_active_lesson
+
+    course_id = "status_prog_course"
+    MaterialsManager.create_course(course_id, "进度接口测试")
+    append_to_syllabus("第一阶段", "课时A", course_id=course_id, lesson_no=1)
+    append_to_syllabus("第一阶段", "课时B", course_id=course_id, lesson_no=2)
+    ensure_active_lesson(course_id)
+    set_selected_course_id(course_id)
+
+    res = TestClient(app).get("/api/chat/status")
+    assert res.status_code == 200
+    data = res.json()
+    assert "course_progress" in data
+    assert [(item["topic"], item["status"]) for item in data["course_progress"]] == [
+        ("课时A", "active"),
+        ("课时B", "pending"),
+    ]
+

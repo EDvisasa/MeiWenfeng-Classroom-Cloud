@@ -34,6 +34,7 @@ def get_status_summary():
             get_course_state,
             list_courses as db_list_courses,
             get_active_course,
+            list_course_progress,
         )
         course_state = get_course_state()
         selected_course_id = course_state["selected_course_id"]
@@ -43,6 +44,7 @@ def get_status_summary():
 
         courses = db_list_courses()
         active_lesson = get_active_course(display_course_id)
+        course_progress = list_course_progress(display_course_id)
 
         # 获取 Mission 相关状态（平时预览所选课题，上课时展示并锁定活跃课题）
         active_draft = MissionManager.get_active_draft()
@@ -64,6 +66,7 @@ def get_status_summary():
             "is_in_lesson": is_in_lesson,
             "courses": courses,
             "active_lesson": active_lesson,
+            "course_progress": course_progress,
             "mission": {
                 "current_mission": user_mission,
                 "parsed_goal": parsed_mission.get("goal") or user_mission,
