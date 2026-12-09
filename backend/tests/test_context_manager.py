@@ -621,3 +621,76 @@ def test_in_lesson_injects_course_settings_glossary_and_key_points_decoupled_fro
         assert "下讲概念" not in tail
         assert "废弃术语" not in tail
 
+
+def test_in_lesson_injects_at_most_one_due_ldr_and_skips_off_class_or_dismissed(mock_db_path, tmp_path, monkeypatch):
+    """
+    TDD [ISSUE-72 Slice 3]:
+    1. When is_in_lesson() is True and 2 LDRs are due, build_base_system_prompt injects
+       STRICTLY 1 (the earliest due) inside <due_misconception_review ldr_id="...">.
+    2. When dismissed or not yet due or off-class (is_in_lesson() is False), ZERO <due_misconception_review> is injected.
+    """
+    from datetime import datetime, timedelta
+    from backend.services.materials_manager import MaterialsManager
+    from backend.services.course_manager import create_course, append_to_syllabus, ensure_active_lesson, enter_lesson_lock, exit_lesson_lock
+    from backend.services.ldr_manager import LDRManager
+
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: str(tmp_path)))
+
+    cid = "course_ldr_ctx"
+    create_course(cid, "间隔复习上下文课")
+    append_to_syllabus("Phase 1", "指针与内存", course_id=cid)
+    ensure_active_lesson(cid)
+
+    # Seed 2 past-due LDRs and 1 future-due LDR
+    past = datetime.now() - timedelta(days=3)
+    due1 = LDRManager.record_misconception(
+        course_id=cid,
+        topic="指针",
+        misconception="最早到期的误区A",
+        correction="正确理解A",
+        lesson_no=1,
+        now=past - timedelta(hours=4),
+        sync_file=False,
+    )
+    due2 = LDRManager.record_misconception(
+        course_id=cid,
+        topic="数组",
+        misconception="较晚到期的误区B",
+        correction="正确理解B",
+        lesson_no=1,
+        now=past,
+        sync_file=False,
+    )
+    future = LDRManager.record_misconception(
+        course_id=cid,
+        topic="引用",
+        misconception="尚未到期的误区C",
+        correction="正确理解C",
+        lesson_no=1,
+        now=datetime.now(),  # next_review_at is +1d
+        sync_file=False,
+    )
+
+    # Off-class -> ZERO due LDR injection
+    exit_lesson_lock()
+    bundle_off, _, _ = build_base_system_prompt(last_user_msg="晚安", atmosphere_mode="daily")
+    assert "<due_misconception_review" not in bundle_off.dynamic_tail
+
+    # In-lesson -> strictly 1 earliest due LDR (due1), NOT due2, NOT future
+    enter_lesson_lock(cid)
+    bundle_on, _, _ = build_base_system_prompt(last_user_msg="继续上课", atmosphere_mode="study")
+    tail = bundle_on.dynamic_tail
+    assert tail.count("<due_misconception_review") == 1
+    assert f'ldr_id="{due1["id"]}"' in tail
+    assert "最早到期的误区A" in tail
+    assert "较晚到期的误区B" not in tail
+    assert "尚未到期的误区C" not in tail
+
+    # Dismiss due1 & due2 -> future is not due yet -> ZERO injection
+    LDRManager.dismiss_ldr(due1["id"], sync_file=False)
+    LDRManager.dismiss_ldr(due2["id"], sync_file=False)
+    bundle_none, _, _ = build_base_system_prompt(last_user_msg="下一题", atmosphere_mode="study")
+    assert "<due_misconception_review" not in bundle_none.dynamic_tail
+    assert future["id"] > 0
+
+

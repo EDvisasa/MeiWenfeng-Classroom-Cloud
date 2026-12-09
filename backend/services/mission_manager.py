@@ -184,14 +184,13 @@ class MissionManager:
             mission_file = os.path.join(target_base, "Settings", "user_mission.md")
             with open(mission_file, "w", encoding="utf-8") as f:
                 f.write(mission_markdown)
-                
-            # 2. Write LDR if there's a drift
-            if old_mission and old_mission != mission_markdown:
-                timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
-                ldr_file = os.path.join(target_base, "LDRs", f"{timestamp}_mission_drift.md")
-                ldr_content = f"# Mission Drift ({timestamp})\n\n## Old Mission\n{old_mission}\n\n## New Mission\n{mission_markdown}\n"
-                with open(ldr_file, "w", encoding="utf-8") as f:
-                    f.write(ldr_content)
+
+            # 2. Record exact diff via WorkspaceGitTracker (replaces legacy redundant LDRs/*_mission_drift.md)
+            try:
+                from backend.curator.git_tracker import WorkspaceGitTracker
+                WorkspaceGitTracker(target_base).commit_changes("mission: update Settings/user_mission.md")
+            except Exception as ge:
+                logger.debug(f"WorkspaceGitTracker commit skipped on mission finalize: {ge}")
 
             # 3. Activate the course (and remember it as selected preview target)
             set_selected_course_id(cid or "default")

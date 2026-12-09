@@ -355,6 +355,27 @@ def build_base_system_prompt(
                     )
             except Exception as ge:
                 logger.debug(f"Failed to inject course glossary: {ge}")
+
+            # 4.3.3 到期易错点间隔复习 (<due_misconception_review>): 每次上课最多穿插 1 条到期记录
+            try:
+                from backend.services.ldr_manager import LDRManager
+                due_ldr = LDRManager.get_due_ldr(active_cid)
+                if due_ldr:
+                    corr_line = f"Target Correction: {due_ldr['correction']}\n" if due_ldr.get("correction") else ""
+                    dynamic_parts.append(
+                        f"<due_misconception_review ldr_id=\"{due_ldr['id']}\" stage=\"{due_ldr['review_stage']}/{due_ldr['max_stage']}\">\n"
+                        f"Topic: {due_ldr.get('topic', '')}\n"
+                        f"Past Misconception: {due_ldr.get('misconception', '')}\n"
+                        f"{corr_line}"
+                        f"Review Instruction: Weave ONE brief spaced-repetition check for this past misconception naturally into the lesson "
+                        f"(either as a `<quiz ldr_id=\"{due_ldr['id']}\">...</quiz>` card OR a short verbal check). "
+                        f"If verified verbally (without a `ldr_id` quiz card), emit `<ldr_review id=\"{due_ldr['id']}\" result=\"pass\" />` "
+                        f"or `<ldr_review id=\"{due_ldr['id']}\" result=\"fail\" />` right before `<monologue>` after grading the student's answer. "
+                        f"Do NOT spam multiple old misconceptions in one turn.\n"
+                        "</due_misconception_review>"
+                    )
+            except Exception as le:
+                logger.debug(f"Failed to inject due misconception review: {le}")
     except Exception as e:
         logger.debug(f"Failed to inject active lesson context: {e}")
 

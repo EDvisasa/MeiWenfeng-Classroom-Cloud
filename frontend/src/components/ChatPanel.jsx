@@ -1124,7 +1124,8 @@ export default function ChatPanel({
           onQuizSubmit={(result) => {
             if (sendMessage) {
               const escapeQuotes = (str) => (str || '').replace(/"/g, '&quot;');
-              const msg = `我选了：${result.selectedOption}\n<submit_quiz_result is_correct="${result.isCorrect}" selected="${escapeQuotes(result.selectedOption)}" />`;
+              const ldrAttr = block.data?.ldr_id ? ` ldr_id="${block.data.ldr_id}"` : '';
+              const msg = `我选了：${result.selectedOption}\n<submit_quiz_result is_correct="${result.isCorrect}" selected="${escapeQuotes(result.selectedOption)}"${ldrAttr} />`;
               sendMessage(msg);
             }
           }}

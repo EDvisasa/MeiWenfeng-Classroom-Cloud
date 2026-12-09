@@ -60,6 +60,8 @@ function stripControlTags(text, options = {}) {
   cleaned = cleaned.replace(/\s*<memory_decay\b[^>]*\/?>(\s*<\/memory_decay>)?\s*/gi, '');
   cleaned = cleaned.replace(/\s*<new_course\b[^>]*\/?>(\s*<\/new_course>)?\s*/gi, '');
   cleaned = cleaned.replace(/\s*<reset_pending_syllabus\b[^>]*\/?>(\s*<\/reset_pending_syllabus>)?\s*/gi, '');
+  cleaned = cleaned.replace(/\s*<ldr_record\b[^>]*\/?>(\s*<\/ldr_record>)?\s*/gi, '');
+  cleaned = cleaned.replace(/\s*<ldr_review\b[^>]*\/?>(\s*<\/ldr_review>)?\s*/gi, '');
   if (options.stripFinalizeMission) {
     cleaned = cleaned.replace(/[ \t]*<finalize_mission\b[^>]*?(?:\s*\/>|>(?:\s*<\/finalize_mission>)?)[ \t]*/gi, '');
     cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
@@ -80,7 +82,7 @@ function parseBodyCards(bodyText, options = {}) {
   // Force "盘古之白" (spaces) around inline bold markdown to prevent CommonMark parsing failures with Chinese punctuation
   text = text.replace(/\*\*([^\n]+?)\*\*/g, ' **$1** ');
 
-  const quizRegex = /<quiz\b[^>]*>([\s\S]*?)(?:<\/quiz>|$)/gi;
+  const quizRegex = /<quiz\b([^>]*)>([\s\S]*?)(?:<\/quiz>|$)/gi;
   const explainerRegex = /<explainer\s+[^>]*?title=(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*?>([\s\S]*?)(?:<\/explainer>|(?!(?:(?!<explainer)[\s\S])*?<\/explainer>)(?=<monologue\b|<property_update\b|<quiz\b|<mission_proposal\b|<finalize_mission\b|<call_tool\b|<execute_bash\b)|$)/gi;
   const glossaryRegex = /<glossary\s+[^>]*?term=(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*?>([\s\S]*?)(?:<\/glossary>|(?!(?:(?!<glossary)[\s\S])*?<\/glossary>)(?=<monologue\b|<property_update\b|<quiz\b|<mission_proposal\b|<finalize_mission\b|<call_tool\b|<execute_bash\b)|$)/gi;
 
@@ -92,7 +94,10 @@ function parseBodyCards(bodyText, options = {}) {
     if (quizMatch.index > lastQuizIndex) {
       segments.push({ isQuiz: false, isMission: false, content: text.substring(lastQuizIndex, quizMatch.index).replace(/<\/quiz>/g, '') });
     }
-    segments.push({ isQuiz: true, isMission: false, content: quizMatch[1].trim() });
+    const quizAttrs = quizMatch[1] || '';
+    const ldrMatch = quizAttrs.match(/\bldr_id\s*=\s*(?:"(\d+)"|'(\d+)'|(\d+))/i);
+    const quizLdrId = ldrMatch ? Number(ldrMatch[1] || ldrMatch[2] || ldrMatch[3]) : null;
+    segments.push({ isQuiz: true, isMission: false, content: quizMatch[2].trim(), ldrId: quizLdrId });
     lastQuizIndex = quizRegex.lastIndex;
   }
   if (lastQuizIndex < text.length) {
@@ -167,6 +172,9 @@ function parseBodyCards(bodyText, options = {}) {
       try {
         let cleanJsonStr = segment.content.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
         const quizData = JSON.parse(cleanJsonStr);
+        if (segment.ldrId && !quizData.ldr_id) {
+          quizData.ldr_id = segment.ldrId;
+        }
         blocks.push({ type: 'quiz', data: quizData, status: 'done' });
       } catch (e) {
         console.error("Failed to parse quiz JSON:", e, "Raw content:", segment.content);

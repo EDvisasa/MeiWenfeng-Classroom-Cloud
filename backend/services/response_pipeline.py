@@ -33,6 +33,8 @@ class TagStreamInterceptor:
         "finalize_mission",
         "new_course",
         "reset_pending_syllabus",
+        "ldr_record",
+        "ldr_review",
     }
 
     def __init__(self, target_tags: List[str] = None):
@@ -291,6 +293,8 @@ class ResponsePipeline:
             c = re.sub(r'\s*<monologue>[\s\S]*?(?:</monologue>|$)\s*', '', raw, flags=re.IGNORECASE)
             c = re.sub(r'\s*<property_update\b[^>]*\/?>(\s*</property_update>)?\s*', '', c, flags=re.IGNORECASE)
             c = re.sub(r'\s*<system_pass\b[^>]*\/?>(\s*</system_pass>)?\s*', '', c, flags=re.IGNORECASE)
+            c = re.sub(r'\s*<ldr_record\b[^>]*\/?>(\s*</ldr_record>)?\s*', '', c, flags=re.IGNORECASE)
+            c = re.sub(r'\s*<ldr_review\b[^>]*\/?>(\s*</ldr_review>)?\s*', '', c, flags=re.IGNORECASE)
             c = re.sub(r'\s*\[SYSTEM_PASS\]\s*', '', c, flags=re.IGNORECASE)
             return c.strip()
 
@@ -338,6 +342,17 @@ class ResponsePipeline:
                 continue
             ordered_tags.append((tag_name, items))
 
+        # Extract quiz turn metadata from original_user_msg for LDR guardrails & per-turn dedup
+        quiz_is_correct: Optional[bool] = None
+        reviewed_ldr_ids: set = set()
+        if self.original_user_msg and "<submit_quiz_result" in self.original_user_msg:
+            qm = re.search(r'<submit_quiz_result\b[^>]*?is_correct\s*=\s*"(true|false)"', self.original_user_msg, re.IGNORECASE)
+            if qm:
+                quiz_is_correct = qm.group(1).lower() == "true"
+            lm = re.search(r'<submit_quiz_result\b[^>]*?ldr_id\s*=\s*"(\d+)"', self.original_user_msg, re.IGNORECASE)
+            if lm:
+                reviewed_ldr_ids.add(int(lm.group(1)))
+
         replaced_pending_courses = set()
         for tag_name, items in ordered_tags:
             handler_obj = self.registry.get_handler(tag_name) if self.registry else None
@@ -355,6 +370,10 @@ class ResponsePipeline:
                             if wants_replace and course_key not in replaced_pending_courses:
                                 attrs["_replace_pending_once"] = True
                                 replaced_pending_courses.add(course_key)
+                        elif tag_name == "ldr_record":
+                            attrs["_quiz_is_correct"] = quiz_is_correct
+                        elif tag_name == "ldr_review":
+                            attrs["_already_reviewed_ldr_ids"] = reviewed_ldr_ids
                         handler_obj.handle(attrs, item["content"])
                     except Exception as e:
                         logger.error(f"Error handling tag <{tag_name}> via registry: {e}")

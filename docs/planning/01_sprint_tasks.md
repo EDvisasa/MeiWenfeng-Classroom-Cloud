@@ -69,13 +69,13 @@ domain: project-planning
 - **Verification Command**: `cd frontend && npm run test`
 
 ### <a id="issue-02"></a>[ISSUE-02] 学习决策记录 (LDR) 引擎打通与闭环写入
-- **Status**: `TODO` (高优先级)
-- **User Story**: 作为后端教学引擎，当用户提交正确的题目答案或通过交互实操考核时，系统自动提取证据推论 (`evidence`, `implications`) 并持久化存入 `learning_decision_records` 表。
-- **Affected Files**: [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py), [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+- **Status**: `DONE` (已由 [`ISSUE-72`](#issue-72) 演进重构并完整闭环 — 2026-12-10，收口 `Bug #61`)
+- **User Story**: 作为后端教学引擎，当用户做错题或暴露认知误区时，系统自动提炼误区与纠偏要点持久化存入 `learning_decision_records` 表并按 5 阶间隔复习调度。
+- **Affected Files**: [`backend/services/ldr_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/ldr_manager.py), [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py), [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
 - **Acceptance Criteria**: 
-  1. `/submit` 成功通过后，数据库 `learning_decision_records` 插入一条记录；
-  2. 若已存在冲突记录，能够正确关联 `superseded_by` 字段。
-- **Verification Command**: `pytest backend/tests/test_slash_handler.py`
+  1. [x] 仅错题/纠偏触发写入，答对回合后端物理拒收新增误区 `LDR`；
+  2. [x] 相似误区自动同课程合并去重，支持 5 阶间隔复习自动毕业及用户一键 `dismiss` / `restore`。
+- **Verification Command**: `pytest backend/tests/test_ldr_manager.py`
 
 ### <a id="issue-03"></a>[ISSUE-03] ZPD (最近发展区) 动态难度追踪自适应算法
 - **Status**: `DONE` (已完成 - 2026-08-01，经 TDD 9 项单测验证通过)
@@ -1569,25 +1569,36 @@ domain: project-planning
 ---
 
 ### <a id="issue-72"></a>[ISSUE-72] Phase 3：错题驱动 `LDRs`、5 阶间隔复习调度与用户一键取消机制
-- **Status**: `TODO` (P1 / 收口 `Bug #61`, `ISSUE-02`)
+- **Status**: `DONE` (已完成 - 2026-12-10，经 `/grill-me` 四问定案与垂直切片 TDD 全量回归通过；收口 `Bug #61`, `ISSUE-02`)
 - **Parent**: `PLAN-05` (`Blocked by: ISSUE-71`)
-- **User Story**: 作为学习者，我希望系统只在真正做错或暴露认知误区时记录 `LDR`，并通过记忆曲线间隔在后续课堂随堂测验中偶尔穿插回测巩固（答对 5 阶自动毕业不再打扰），同时我能随时一键取消被 AI 误判记录的 `LDR`。
+- **User Story**: 作为学习者，我希望系统只在真正做错或暴露认知误区时记录 `LDR`，并通过记忆曲线间隔在后续课堂随堂测验中偶尔穿插回测巩固（答对 5 阶自动毕业不再打扰），同时我能随时一键取消被 AI 误判记录的 `LDR`（及手误恢复）。
 - **What to build**:
-  1. **扩展 `learning_decision_records` 表与服务 (`database.py` & `ldr_manager.py`)**：补齐 `course_id`, `lesson_no`, `misconception`, `correction`, `review_stage` (0..5), `next_review_at`, `status` (`active`/`graduated`/`dismissed`) 字段，并同步镜像可读 `.md` 至课程 `LDRs/`；
-  2. **错题触发写入 + 5 阶间隔调度**：仅在 Quiz 答错、作业踩坑或目标漂移时写入；按 `1d → 3d → 7d → 15d → 30d` 计算 `next_review_at`；上课时每轮最多向 `<due_misconception_review>` 注入 **1 条** 到期记录，答对升阶（满 5 阶 `graduated`），答错回退；
-  3. **人类一键取消 (`dismiss`) 接口与 UI**：新增 `GET /api/chat/course/ldrs` 与 `POST /api/chat/course/ldrs/{id}/dismiss`，前端可浏览并一键屏蔽误判记录。
+  1. **扩展 `learning_decision_records` 表与服务 (`database.py` & `ldr_manager.py`)**：补齐 `course_id`, `lesson_no`, `misconception`, `correction`, `review_stage` (0..5), `next_review_at`, `last_reviewed_at`, `status` (`active`/`graduated`/`dismissed`/`archived`) 字段，旧库无 `misconception` 的早期 `Mission Drift` 记录迁移时自动归档绝不误弹；同步镜像可读 `LDRs/ldr_tracker.md` + `WorkspaceGitTracker` 快照；下线 `mission_manager.py` 冗余 `*_mission_drift.md` 写入改走 Git 快照；
+  2. **错题触发写入 + 答对拒收护栏 + 5 阶双通道回测调度 (`side_effects.py` / `response_pipeline.py` / `slash_handler.py` / `context_manager.py`)**：`<ldr_record>` 仅在答错/纠偏回合生效（Quiz 答对回合后端物理拒收）；按 `1d → 3d → 7d → 15d → 30d` 调度，上课时 `<due_misconception_review>` 每轮最多注入 **1 条**到期记录；支持 `<ldr_review id="X" result="pass|fail" />` 与 `<quiz ldr_id="X">` 双通道联动及同回合防重推进幂等保护（答对升阶满 5 阶自动 `graduated`，答错回退一阶重排 `+1d`）；
+  3. **人类一键取消 (`dismiss`) 与恢复 (`restore`) 接口及档案库零 Emoji UI (`routers/course.py` & `KnowledgeLibraryModal.jsx`)**：新增 `GET /api/chat/course/ldrs`、`POST /api/chat/course/ldrs/{id}/dismiss` 与 `POST /api/chat/course/ldrs/{id}/restore`，档案库内置「易错点复习追踪」管理面板（筛选、阶位显示、一键取消误判与恢复复习）。
 - **Affected Files**:
-  - `backend/services/ldr_manager.py` (new)
+  - [`backend/services/ldr_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/ldr_manager.py)
   - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py)
+  - [`backend/services/side_effects.py`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py)
+  - [`backend/services/response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py)
   - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
   - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
+  - [`backend/services/memory_search_engine.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_search_engine.py)
   - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+  - [`frontend/src/utils/blockParser.js`](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/blockParser.js)
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
   - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
+  - [`frontend/src/index.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css)
+  - [`backend/tests/test_ldr_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_ldr_manager.py)
+  - [`backend/tests/test_context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py)
+  - [`frontend/src/utils/blockParser.test.js`](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/blockParser.test.js)
+  - [`frontend/src/components/KnowledgeLibraryModal.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)
 - **Acceptance Criteria**:
-  - [ ] 仅做错或认知纠偏触发写入，正常答对不会制造流水账 `LDR`；
-  - [ ] 到期记录按 5 阶间隔推进并自动毕业，未到期记录不注入上下文，且单次最多注入 1 条；
-  - [ ] 点击 `dismiss` 后该条 `LDR` 状态置为 `dismissed`，不再被回测调度选中。
-- **Verification Command**: `python -m pytest backend/tests/test_lesson_course_flow.py backend/tests/test_zpd_tracking.py -q`
+  - [x] 仅做错或认知纠偏触发写入，Quiz 答对回合后端物理拒收 `<ldr_record>`，绝不制造流水账 `LDR`；
+  - [x] 到期记录按 5 阶间隔（`1d/3d/7d/15d/30d`）推进并自动毕业，未到期及下课态零注入，单次最多注入 1 条；
+  - [x] 点击 `取消误判` (`dismiss`) 后状态置为 `dismissed` 不再调度，支持一键 `恢复复习` (`restore`)。
+- **Verification Command**: `python -m pytest backend/tests/test_ldr_manager.py backend/tests/test_context_manager.py backend/tests/test_zpd_tracking.py -q && npm --prefix frontend test -- --run`
 
 ---
 

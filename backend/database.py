@@ -291,7 +291,34 @@ def init_db():
         except sqlite3.OperationalError:
             pass
 
-    for tbl in ["user_mission", "course_progress", "glossary", "mission_draft", "chat_sessions"]:
+    # 学习决策记录 LDR 错题间隔复习列兼容性升级 (PLAN-05 / ISSUE-72)
+    ldr_extra_cols = {
+        "course_id": "TEXT DEFAULT 'default'",
+        "lesson_no": "INTEGER",
+        "misconception": "TEXT DEFAULT ''",
+        "correction": "TEXT DEFAULT ''",
+        "review_stage": "INTEGER NOT NULL DEFAULT 0",
+        "next_review_at": "DATETIME",
+        "last_reviewed_at": "DATETIME",
+        "status": "TEXT NOT NULL DEFAULT 'active'",
+    }
+    for l_col, l_ddl in ldr_extra_cols.items():
+        try:
+            cursor.execute(f"ALTER TABLE learning_decision_records ADD COLUMN {l_col} {l_ddl}")
+        except sqlite3.OperationalError:
+            pass
+
+    # 历史无 misconception 的旧 Mission Drift 行自动归档，绝不进入间隔复习队列
+    try:
+        cursor.execute(
+            "UPDATE learning_decision_records "
+            "SET status = 'archived', next_review_at = NULL "
+            "WHERE COALESCE(TRIM(misconception), '') = '' AND COALESCE(status, 'active') = 'active'"
+        )
+    except sqlite3.OperationalError:
+        pass
+
+    for tbl in ["user_mission", "course_progress", "glossary", "mission_draft", "chat_sessions", "learning_decision_records"]:
         try:
             cursor.execute(f"UPDATE {tbl} SET course_id = 'default' WHERE course_id IS NULL OR course_id = ''")
         except sqlite3.OperationalError:

@@ -391,4 +391,90 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
     fireEvent.click(screen.getByRole('button', { name: /编辑/ }));
     expect(screen.getByRole('button', { name: /保存并同步配置/ })).toBeInTheDocument();
   });
+
+  it('12. Opens LDR spaced-repetition panel, lists records, and supports one-click dismiss & restore with zero emoji', async () => {
+    let ldrState = [
+      {
+        id: 7,
+        course_id: 'default',
+        lesson_no: 2,
+        topic: '十神体系',
+        misconception: '把正官和七杀阴阳搞反',
+        correction: '异性相克为正官，同性相克为七杀',
+        review_stage: 2,
+        max_stage: 5,
+        next_review_at: '2026-12-17 10:00:00',
+        status: 'active'
+      },
+      {
+        id: 8,
+        course_id: 'default',
+        lesson_no: 1,
+        topic: '干支基础',
+        misconception: '辰戌误当六合',
+        correction: '辰戌为六冲',
+        review_stage: 5,
+        max_stage: 5,
+        next_review_at: null,
+        status: 'graduated'
+      }
+    ];
+
+    const baseFetch = global.fetch;
+    global.fetch = vi.fn((url, options) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/course/ldrs/7/dismiss')) {
+        ldrState = ldrState.map(r => r.id === 7 ? { ...r, status: 'dismissed', next_review_at: null } : r);
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success', ldr: ldrState[0] })
+        });
+      }
+      if (urlStr.includes('/api/chat/course/ldrs/7/restore')) {
+        ldrState = ldrState.map(r => r.id === 7 ? { ...r, status: 'active', next_review_at: '2026-12-18 10:00:00' } : r);
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success', ldr: ldrState[0] })
+        });
+      }
+      if (urlStr.includes('/api/chat/course/ldrs')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ course_id: 'default', ldrs: ldrState })
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    const { container } = render(
+      <KnowledgeLibraryModal isOpen={true} onClose={vi.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /易错点复习追踪/ })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /易错点复习追踪/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText('把正官和七杀阴阳搞反')).toBeInTheDocument();
+      expect(screen.getByText('2/5')).toBeInTheDocument();
+      expect(container.querySelector('.kl-ldr-status-pill.status-graduated')).toHaveTextContent('已毕业');
+    });
+
+    // Click dismiss
+    fireEvent.click(screen.getByRole('button', { name: '取消误判' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '恢复复习' })).toBeInTheDocument();
+    });
+
+    // Click restore
+    fireEvent.click(screen.getByRole('button', { name: '恢复复习' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '取消误判' })).toBeInTheDocument();
+    });
+
+    // Zero Emoji enforcement
+    expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
+  });
 });

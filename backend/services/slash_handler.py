@@ -23,6 +23,7 @@ import backend.services.side_effects  # Ensure side-effect handlers are register
 logger = logging.getLogger(__name__)
 
 _QUIZ_RESULT_TAG_RE = re.compile(r'<submit_quiz_result\b[^>]*?is_correct\s*=\s*"(true|false)"', re.IGNORECASE)
+_QUIZ_RESULT_LDR_ID_RE = re.compile(r'<submit_quiz_result\b[^>]*?ldr_id\s*=\s*"(\d+)"', re.IGNORECASE)
 
 
 def _parse_quiz_result_correct(message: str) -> Optional[bool]:
@@ -31,6 +32,14 @@ def _parse_quiz_result_correct(message: str) -> Optional[bool]:
     if not match:
         return None
     return match.group(1).lower() == "true"
+
+
+def _parse_quiz_result_ldr_id(message: str) -> Optional[int]:
+    """Extracts optional ldr_id from a <submit_quiz_result> tag when reviewing an LDR."""
+    match = _QUIZ_RESULT_LDR_ID_RE.search(message or "")
+    if not match:
+        return None
+    return int(match.group(1))
 
 
 def _sse_response(raw_generator_fn: Callable[[], Iterable[Any]]) -> StreamingResponse:
@@ -445,6 +454,30 @@ class LessonContinueCommandStrategy(CommandStrategy):
         topic_name = cctx["topic_name"]
 
         is_correct = _parse_quiz_result_correct(ctx.last_user_msg)
+        quiz_ldr_id = _parse_quiz_result_ldr_id(ctx.last_user_msg)
+        ldr_directive = ""
+        if is_correct is not None and quiz_ldr_id is not None:
+            try:
+                from backend.services.ldr_manager import LDRManager
+                updated_ldr = LDRManager.record_review_outcome(quiz_ldr_id, passed=is_correct)
+                if updated_ldr:
+                    ldr_directive = (
+                        f"\n3. Spaced Repetition Review Recorded: LDR #{quiz_ldr_id} has ALREADY been deterministically updated "
+                        f"by the backend (stage={updated_ldr['review_stage']}/{updated_ldr['max_stage']}, status={updated_ldr['status']}). "
+                        f"IMPORTANT: do NOT emit `<ldr_review id=\"{quiz_ldr_id}\" ... />` or duplicate `<ldr_record>` in this reply."
+                    )
+            except Exception as le:
+                logger.debug(f"Failed deterministic LDR review update for ldr_id={quiz_ldr_id}: {le}")
+        elif is_correct is False:
+            ldr_directive = (
+                "\n3. Mistake-Driven LDR Recording: Because the student answered incorrectly, distill the root misconception "
+                "and emit ONE compact `<ldr_record topic=\"...\" misconception=\"...\" correction=\"...\" />` tag right before `<monologue>`."
+            )
+        elif is_correct is True:
+            ldr_directive = (
+                "\n3. Zero-Noise LDR Rule: Because the student answered correctly, do NOT emit `<ldr_record>`."
+            )
+
         if is_correct is not None:
             zpd_metrics = record_quiz_result(is_correct, topic_name, target_course_id)
         else:
@@ -478,7 +511,7 @@ Action Required & Flow Progression:
 1. Evaluate Answer: Inspect the user's choice and correctness via `<submit_quiz_result>`.
 2. Pedagogical Feedback:
    - If Correct: Praise and celebrate warmly. Summarize the key takeaway, and ask whether they want to advance to the next topic or challenge a higher-level question on this lesson. IMPORTANT: Do NOT emit `<system_pass />` yet on this verification turn—keep the current lesson indicator unchanged until the student confirms in chat to enter the next lesson and you begin teaching it. ONLY grant `<property_update affection_delta=\"+1\" />` if this solved a high-difficulty ZPD challenge ({zpd_coefficient} >= 2.0) or significant milestone; otherwise routine correct answers keep affection_delta=\"0\".
-   - If Incorrect: Tenderly and patiently diagnose the misconception. Point out why the chosen option is wrong without scolding (unless slacking warning is active). Follow up with a focused variant `<quiz>` to consolidate, preventing endless blind loops.
+   - If Incorrect: Tenderly and patiently diagnose the misconception. Point out why the chosen option is wrong without scolding (unless slacking warning is active). Follow up with a focused variant `<quiz>` to consolidate, preventing endless blind loops.{ldr_directive}
 </system_directive>"""
         return _stream_normal_chat_with_injection(
             ctx.last_user_msg,

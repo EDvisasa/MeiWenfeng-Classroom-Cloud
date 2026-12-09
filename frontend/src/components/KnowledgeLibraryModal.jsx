@@ -77,6 +77,11 @@ const Icons = {
     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
       <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8 2.146 2.854z" />
     </svg>
+  ),
+  Repeat: () => (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+      <path d="M11 5.466V4H5a4 4 0 0 0-3.584 5.777.5.5 0 1 1-.896.446A5 5 0 0 1 5 3h6V1.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384l-2.36 1.966a.25.25 0 0 1-.41-.192zm3.81.086a.5.5 0 0 1 .67.225A5 5 0 0 1 11 13H5v1.466a.25.25 0 0 1-.41.192l-2.36-1.966a.25.25 0 0 1 0-.384l2.36-1.966a.25.25 0 0 1 .41.192V12h6a4 4 0 0 0 3.585-5.777.5.5 0 0 1 .225-.67z" />
+    </svg>
   )
 };
 
@@ -84,7 +89,7 @@ const categoryLabels = {
   Lessons: '理论课时',
   Sandbox: '互动沙盒',
   References: '知识引录',
-  LDRs: '决策记录',
+  LDRs: '易错点追踪',
   Settings: '课题配置'
 };
 
@@ -119,6 +124,13 @@ const KnowledgeLibraryModal = ({
   const [saveStatus, setSaveStatus] = useState(null);
   const prevIsOpenRef = React.useRef(false);
 
+  // LDR Spaced-Repetition Panel state (ISSUE-72)
+  const [activeWorkbenchView, setActiveWorkbenchView] = useState('file'); // 'file' | 'ldr'
+  const [ldrList, setLdrList] = useState([]);
+  const [ldrLoading, setLdrLoading] = useState(false);
+  const [ldrFilter, setLdrFilter] = useState('all'); // 'all' | 'active' | 'graduated' | 'dismissed'
+  const [ldrBusyId, setLdrBusyId] = useState(null);
+
   // Fetch available courses
   const fetchCourses = useCallback(async () => {
     try {
@@ -145,6 +157,63 @@ const KnowledgeLibraryModal = ({
       console.error('Failed to load knowledge tree', e);
     }
   }, []);
+
+  // Fetch LDR spaced-repetition records for current course
+  const fetchCourseLdrs = useCallback(async (courseId) => {
+    setLdrLoading(true);
+    try {
+      const q = courseId ? `?course_id=${encodeURIComponent(courseId)}` : '';
+      const res = await fetch(`${API_BASE}/api/chat/course/ldrs${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        setLdrList(data.ldrs || []);
+      }
+    } catch (e) {
+      console.error('Failed to load course LDRs', e);
+    } finally {
+      setLdrLoading(false);
+    }
+  }, []);
+
+  const handleOpenLdrPanel = () => {
+    setActiveWorkbenchView('ldr');
+    setSelectedFilePath(null);
+    setSaveStatus(null);
+    setMobileView('workbench');
+    fetchCourseLdrs(currentCourseId);
+  };
+
+  const handleDismissLdr = async (ldrId) => {
+    setLdrBusyId(ldrId);
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/course/ldrs/${ldrId}/dismiss`, { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        setLdrList(prev => prev.map(item => (item.id === ldrId ? data.ldr : item)));
+        fetchTree(currentCourseId);
+      }
+    } catch (e) {
+      console.error('Failed to dismiss LDR', e);
+    } finally {
+      setLdrBusyId(null);
+    }
+  };
+
+  const handleRestoreLdr = async (ldrId) => {
+    setLdrBusyId(ldrId);
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/course/ldrs/${ldrId}/restore`, { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        setLdrList(prev => prev.map(item => (item.id === ldrId ? data.ldr : item)));
+        fetchTree(currentCourseId);
+      }
+    } catch (e) {
+      console.error('Failed to restore LDR', e);
+    } finally {
+      setLdrBusyId(null);
+    }
+  };
 
   // Fetch file content
   const loadFileContent = useCallback(async (relPath, courseId) => {
@@ -177,6 +246,7 @@ const KnowledgeLibraryModal = ({
       fetchCourses();
       const targetId = initialCourseId || 'default';
       setSelectedFilePath(null);
+      setActiveWorkbenchView('file');
       setFileContent('');
       setEditedContent('');
       setSaveStatus(null);
@@ -187,7 +257,10 @@ const KnowledgeLibraryModal = ({
       }
     }
     fetchTree(currentCourseId);
-  }, [isOpen, currentCourseId, initialCourseId, fetchCourses, fetchTree]);
+    if (activeWorkbenchView === 'ldr') {
+      fetchCourseLdrs(currentCourseId);
+    }
+  }, [isOpen, currentCourseId, initialCourseId, fetchCourses, fetchTree, activeWorkbenchView, fetchCourseLdrs]);
 
   // Handle course switch inside modal (display-only, does not alter external course state)
   const handleCourseChange = (e) => {
@@ -197,7 +270,11 @@ const KnowledgeLibraryModal = ({
     setFileContent('');
     setEditedContent('');
     setSaveStatus(null);
-    setMobileView('tree');
+    if (activeWorkbenchView === 'ldr') {
+      fetchCourseLdrs(nextCourseId);
+    } else {
+      setMobileView('tree');
+    }
   };
 
   // Handle new course creation
@@ -411,6 +488,17 @@ const KnowledgeLibraryModal = ({
               )}
             </div>
 
+            <div className="kl-ldr-nav-wrap">
+              <button
+                type="button"
+                className={`kl-ldr-nav-btn ${activeWorkbenchView === 'ldr' ? 'active' : ''}`}
+                onClick={handleOpenLdrPanel}
+              >
+                <span className="kl-ldr-nav-icon"><Icons.Repeat /></span>
+                <span>易错点复习追踪</span>
+              </button>
+            </div>
+
             <div className="kl-tree-content">
               {filteredTree.length === 0 ? (
                 <div className="kl-empty-tree">
@@ -449,6 +537,7 @@ const KnowledgeLibraryModal = ({
                                   key={file.path}
                                   className={`kl-file-item ${isSelected ? 'active' : ''}`}
                                   onClick={() => {
+                                    setActiveWorkbenchView('file');
                                     loadFileContent(file.path, currentCourseId);
                                     setMobileView('workbench');
                                   }}
@@ -488,7 +577,133 @@ const KnowledgeLibraryModal = ({
 
           {/* Right Pane: Workbench */}
           <main className="kl-workbench">
-            {selectedFilePath ? (
+            {activeWorkbenchView === 'ldr' ? (
+              <>
+                <div className="kl-workbench-toolbar">
+                  <div className="kl-toolbar-left-group">
+                    <button
+                      type="button"
+                      className="kl-back-tree-btn"
+                      onClick={() => setMobileView('tree')}
+                      title="返回目录大纲"
+                      aria-label="返回目录大纲"
+                    >
+                      <Icons.ChevronLeft />
+                      <span>返回大纲</span>
+                    </button>
+                    <div className="kl-breadcrumb">
+                      <span className="kl-bc-course">
+                        {courses.find(c => c.id === currentCourseId)?.name || currentCourseId}
+                      </span>
+                      <span className="kl-bc-sep">/</span>
+                      <span className="kl-bc-cat">LDRs</span>
+                      <span className="kl-bc-sep">/</span>
+                      <span className="kl-bc-file">易错点复习追踪</span>
+                    </div>
+                  </div>
+                  <div className="kl-toolbar-actions">
+                    <div className="kl-mode-segment">
+                      {[
+                        { key: 'all', label: '全部' },
+                        { key: 'active', label: '复习中' },
+                        { key: 'graduated', label: '已毕业' },
+                        { key: 'dismissed', label: '已取消' }
+                      ].map(tab => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          className={`kl-seg-btn ${ldrFilter === tab.key ? 'active' : ''}`}
+                          onClick={() => setLdrFilter(tab.key)}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="kl-content-container kl-ldr-panel">
+                  {ldrLoading ? (
+                    <div className="kl-ldr-empty">正在加载易错点记录...</div>
+                  ) : (() => {
+                    const filteredLdrs = ldrFilter === 'all'
+                      ? ldrList
+                      : ldrList.filter(item => item.status === ldrFilter);
+                    if (filteredLdrs.length === 0) {
+                      return (
+                        <div className="kl-ldr-empty">
+                          暂无符合条件的易错点记录（仅在测验或实战做错时由系统自动提炼写入，不做流水账记录）。
+                        </div>
+                      );
+                    }
+                    const statusLabels = {
+                      active: '复习中',
+                      graduated: '已毕业',
+                      dismissed: '已取消'
+                    };
+                    return (
+                      <div className="kl-ldr-list">
+                        {filteredLdrs.map(item => (
+                          <div key={item.id} className={`kl-ldr-card status-${item.status}`}>
+                            <div className="kl-ldr-card-header">
+                              <div className="kl-ldr-card-title-group">
+                                <span className="kl-ldr-topic">{item.topic}</span>
+                                {item.lesson_no ? (
+                                  <span className="kl-ldr-lesson-tag">课时 {item.lesson_no}</span>
+                                ) : null}
+                                <span className="kl-ldr-stage-pill">
+                                  {item.review_stage}/{item.max_stage || 5}
+                                </span>
+                                <span className={`kl-ldr-status-pill status-${item.status}`}>
+                                  {statusLabels[item.status] || item.status}
+                                </span>
+                              </div>
+                              <div className="kl-ldr-card-actions">
+                                {item.status === 'active' && (
+                                  <button
+                                    type="button"
+                                    className="kl-ldr-action-btn dismiss"
+                                    disabled={ldrBusyId === item.id}
+                                    onClick={() => handleDismissLdr(item.id)}
+                                  >
+                                    取消误判
+                                  </button>
+                                )}
+                                {item.status === 'dismissed' && (
+                                  <button
+                                    type="button"
+                                    className="kl-ldr-action-btn restore"
+                                    disabled={ldrBusyId === item.id}
+                                    onClick={() => handleRestoreLdr(item.id)}
+                                  >
+                                    恢复复习
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <div className="kl-ldr-field">
+                              <span className="kl-ldr-field-label">易错点：</span>
+                              <span>{item.misconception}</span>
+                            </div>
+                            {item.correction && (
+                              <div className="kl-ldr-field">
+                                <span className="kl-ldr-field-label">纠偏要点：</span>
+                                <span>{item.correction}</span>
+                              </div>
+                            )}
+                            {item.status === 'active' && item.next_review_at && (
+                              <div className="kl-ldr-meta">
+                                下次间隔回测：{item.next_review_at}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </>
+            ) : selectedFilePath ? (
               <>
                 {/* Workbench Toolbar */}
                 <div className="kl-workbench-toolbar">

@@ -373,4 +373,22 @@ Content inside explainer.
       }
     ]);
   });
+
+  // Behavior 19: ISSUE-72 (strip <ldr_record>/<ldr_review> control tags and preserve optional ldr_id on <quiz>)
+  it('should strip <ldr_record>/<ldr_review> tags and attach ldr_id from <quiz ldr_id="12">', () => {
+    const input = [
+      '先做一道复习题：',
+      '<quiz ldr_id="12">{"question":"空指针解引用结果？","options":["A. 返回0","B. 未定义行为"],"answer":"B. 未定义行为"}</quiz>',
+      '<ldr_record topic="指针" misconception="误以为返回0" correction="未定义行为" />',
+      '<ldr_review id="12" result="pass" />'
+    ].join('\n');
+
+    const result = parseAndMergeBlocks(input, false);
+
+    expect(result).toHaveLength(2);
+    expect(result[0]).toEqual({ type: 'text', text: '先做一道复习题：' });
+    expect(result[1].type).toBe('quiz');
+    expect(result[1].data.ldr_id).toBe(12);
+    expect(result[1].data.question).toBe('空指针解引用结果？');
+  });
 });

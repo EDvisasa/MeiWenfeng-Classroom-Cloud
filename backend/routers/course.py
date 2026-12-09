@@ -133,6 +133,42 @@ def select_course_lesson(payload: Dict[str, Any] = Body(...)):
     updated_state = get_course_state()
     return {"status": "success", "course_id": target_cid, "lesson": activated, **updated_state}
 
+
+@router.get("/course/ldrs")
+def list_course_ldrs(course_id: Optional[str] = None):
+    """列出指定课程的易错点与 5 阶间隔复习记录 (ISSUE-72)。"""
+    from backend.services.course_manager import get_active_course_id, get_selected_course_id, is_in_lesson
+    from backend.services.ldr_manager import LDRManager
+
+    target_cid = course_id or (get_active_course_id() if is_in_lesson() else get_selected_course_id())
+    try:
+        ldrs = LDRManager.list_ldrs(target_cid, include_archived=False)
+        return {"course_id": target_cid, "ldrs": ldrs}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/course/ldrs/{ldr_id}/dismiss")
+def dismiss_course_ldr(ldr_id: int):
+    """一键取消/忽略被 AI 误判记录的 LDR，使其不再参与间隔复习调度。"""
+    from backend.services.ldr_manager import LDRManager
+
+    updated = LDRManager.dismiss_ldr(ldr_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="LDR record not found")
+    return {"status": "success", "ldr": updated}
+
+
+@router.post("/course/ldrs/{ldr_id}/restore")
+def restore_course_ldr(ldr_id: int):
+    """恢复误取消的 LDR，重新纳入间隔复习调度。"""
+    from backend.services.ldr_manager import LDRManager
+
+    updated = LDRManager.restore_ldr(ldr_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="LDR record not found")
+    return {"status": "success", "ldr": updated}
+
 @router.get("/materials/courses")
 def list_courses():
     """获取所有可用课程项目列表（包含全局基础课程与独立课程项目）"""

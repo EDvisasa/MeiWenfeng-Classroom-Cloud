@@ -226,6 +226,72 @@ class FinalizeMissionHandler:
             course_name=final_goal[:30]
         )
 
+
+class LdrRecordHandler:
+    """Mistake-driven LDR writer with hard guardrail against routine-pass quiz noise."""
+
+    def handle(self, attrs: dict, content: str):
+        if attrs.get("_quiz_is_correct") is True:
+            logger.info("Skipping <ldr_record> because current quiz submission was correct (mistake-driven guardrail).")
+            return None
+
+        misconception = (attrs.get("misconception") or content or "").strip()
+        if not misconception:
+            return None
+
+        from backend.services.course_manager import get_active_course, get_active_course_id
+        from backend.services.ldr_manager import LDRManager
+
+        course_id = attrs.get("course_id") or get_active_course_id()
+        active_lesson = get_active_course(course_id)
+        topic = (attrs.get("topic") or (active_lesson.get("topic") if active_lesson else "") or "课堂易错点").strip()
+        correction = (attrs.get("correction") or attrs.get("implications") or "").strip()
+        evidence = (attrs.get("evidence") or "").strip()
+        raw_lno = attrs.get("lesson_no")
+        lesson_no = int(raw_lno) if raw_lno and str(raw_lno).isdigit() else (active_lesson.get("lesson_no") if active_lesson else None)
+
+        res = LDRManager.record_misconception(
+            course_id=course_id,
+            topic=topic,
+            misconception=misconception,
+            correction=correction,
+            evidence=evidence,
+            lesson_no=lesson_no,
+        )
+        logger.info(f"Recorded mistake-driven LDR #{res['id']} for course={course_id} (stage={res['review_stage']})")
+        return res
+
+
+class LdrReviewHandler:
+    """Spaced-repetition review outcome handler with per-turn idempotency."""
+
+    def handle(self, attrs: dict, content: str):
+        raw_id = attrs.get("id") or attrs.get("ldr_id")
+        if not raw_id or not str(raw_id).strip().isdigit():
+            return None
+        ldr_id = int(str(raw_id).strip())
+
+        already_reviewed = attrs.get("_already_reviewed_ldr_ids")
+        if isinstance(already_reviewed, set) and ldr_id in already_reviewed:
+            logger.info(f"Skipping duplicate <ldr_review id='{ldr_id}'> already processed in this turn.")
+            return None
+
+        result_str = (attrs.get("result") or attrs.get("outcome") or "").strip().lower()
+        if result_str in ("pass", "passed", "true", "correct", "1"):
+            passed = True
+        elif result_str in ("fail", "failed", "false", "wrong", "0"):
+            passed = False
+        else:
+            return None
+
+        from backend.services.ldr_manager import LDRManager
+        res = LDRManager.record_review_outcome(ldr_id, passed=passed)
+        if isinstance(already_reviewed, set):
+            already_reviewed.add(ldr_id)
+        logger.info(f"Processed <ldr_review id='{ldr_id}' result='{result_str}'> -> {res}")
+        return res
+
+
 # Register handlers
 action_registry.register("system_pass", SystemPassHandler())
 action_registry.register("reset_pending_syllabus", ResetPendingSyllabusHandler())
@@ -234,3 +300,5 @@ action_registry.register("new_course", NewCourseHandler())
 action_registry.register("explainer", ExplainerHandler())
 action_registry.register("property_update", PropertyUpdateHandler())
 action_registry.register("finalize_mission", FinalizeMissionHandler())
+action_registry.register("ldr_record", LdrRecordHandler())
+action_registry.register("ldr_review", LdrReviewHandler())
