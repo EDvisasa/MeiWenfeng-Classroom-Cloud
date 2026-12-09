@@ -184,6 +184,16 @@ class ExplainerHandler(SideEffectHandler):
             f.write(content)
         logger.info(f"长文参考讲义 Markdown 文件已落地生成: {filepath}")
 
+        # Auto-sync newly written lecture reference into course-scoped RAG (ISSUE-70 / Bug #59)
+        if not hasattr(self, "base_dir"):
+            try:
+                from backend.curator.rag_reindexer import sync_course_file
+
+                rel_key = f"References/{safe_title}"
+                sync_course_file(rel_key, content, course_id=course_id, dataset_name="Classroom_Knowledge")
+            except Exception as e:
+                logger.warning(f"Auto RAG sync failed for explainer {safe_title} [course={course_id}]: {e}")
+
 class PropertyUpdateHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
         affection_delta = int(attrs.get("affection_delta", 0))

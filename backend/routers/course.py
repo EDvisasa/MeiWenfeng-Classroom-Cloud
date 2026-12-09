@@ -194,14 +194,17 @@ def save_material(payload: Dict[str, Any] = Body(...), background_tasks: Backgro
         MaterialsManager.save_material_content(path, content, course_id=course_id)
         if background_tasks:
             try:
+                from backend.curator.rag_reindexer import call_sync_knowledge
+
                 rag_client = get_rag_client()
                 rag_key = f"{course_id}/{path}" if course_id and course_id != "default" else path
-                import inspect
-                sig = inspect.signature(rag_client.sync_knowledge)
-                if "course_id" in sig.parameters:
-                    background_tasks.add_task(rag_client.sync_knowledge, {rag_key: content}, "Classroom_Knowledge", course_id=course_id or "default")
-                else:
-                    background_tasks.add_task(rag_client.sync_knowledge, {rag_key: content}, "Classroom_Knowledge")
+                background_tasks.add_task(
+                    call_sync_knowledge,
+                    rag_client,
+                    {rag_key: content},
+                    "Classroom_Knowledge",
+                    course_id or "default",
+                )
             except Exception:
                 pass
         return {"status": "success", "message": "Material saved and RAG sync initiated", "course_id": course_id or "default"}

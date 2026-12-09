@@ -102,3 +102,195 @@ def test_context_manager_passes_active_course_to_rag(tmp_path):
 
     reset_active_course_id()
 
+
+def test_chroma_preserves_relative_path_source_file_without_cross_dir_overwrite():
+    """Behavior (Bug #59 / ISSUE-70): Same-named files in different subdirs must NOT overwrite each other, and delete_knowledge_source removes only the targeted path."""
+    client = ChromaRAGClient()
+
+    # In-memory fake collection honoring get(where), upsert, delete
+    store = {}
+
+    def _matches(meta, where):
+        if not where:
+            return True
+        if "$and" in where:
+            return all(_matches(meta, cond) for cond in where["$and"])
+        if "$or" in where:
+            return any(_matches(meta, cond) for cond in where["$or"])
+        return all(meta.get(k) == v for k, v in where.items())
+
+    mock_col = MagicMock()
+
+    def _get(where=None, include=None):
+        ids, metas, docs = [], [], []
+        for doc_id, (doc, meta) in store.items():
+            if _matches(meta, where):
+                ids.append(doc_id)
+                docs.append(doc)
+                metas.append(meta)
+        return {"ids": ids, "documents": docs, "metadatas": metas}
+
+    def _upsert(documents, ids, metadatas):
+        for doc_id, doc, meta in zip(ids, documents, metadatas):
+            store[doc_id] = (doc, meta)
+
+    def _delete(ids):
+        for doc_id in ids:
+            store.pop(doc_id, None)
+
+    mock_col.get.side_effect = _get
+    mock_col.upsert.side_effect = _upsert
+    mock_col.delete.side_effect = _delete
+
+    with patch.object(client, "_get_collection", return_value=mock_col):
+        client.sync_knowledge(
+            {"References/README.md": "References handbook for Bazi canonical texts."},
+            course_id="ditiansui_bazi",
+        )
+        client.sync_knowledge(
+            {"Lessons/README.md": "Lessons syllabus guide for Bazi stage one."},
+            course_id="ditiansui_bazi",
+        )
+
+        # Both files must coexist with distinct relative source_file keys
+        metas_now = [m for _, m in store.values()]
+        source_files = {m["source_file"] for m in metas_now}
+        assert source_files == {"References/README.md", "Lessons/README.md"}
+
+        # Re-syncing with course_id prefix canonicalizes to the same relative key (idempotent update, no duplicates)
+        client.sync_knowledge(
+            {"ditiansui_bazi/References/README.md": "Updated references handbook for Bazi."},
+            course_id="ditiansui_bazi",
+        )
+        docs_by_source = {m["source_file"]: d for d, m in store.values()}
+        assert set(docs_by_source.keys()) == {"References/README.md", "Lessons/README.md"}
+        assert "Updated references handbook" in docs_by_source["References/README.md"]
+
+        # Deleting only References/README.md leaves Lessons/README.md untouched
+        deleted_count = client.delete_knowledge_source("References/README.md", course_id="ditiansui_bazi")
+        assert deleted_count >= 1
+        remaining_sources = {m["source_file"] for _, m in store.values()}
+        assert remaining_sources == {"Lessons/README.md"}
+
+
+def test_explainer_handler_auto_syncs_written_reference_to_rag_with_course_id(tmp_path):
+    """Behavior (Bug #59 / ISSUE-70): <explainer> persists References/*.md AND automatically syncs into course-scoped RAG."""
+    from backend.services.materials_manager import MaterialsManager
+    from backend.services.side_effects import ExplainerHandler
+
+    test_materials = str(tmp_path / "materials")
+    os.makedirs(test_materials, exist_ok=True)
+    mock_rag = MagicMock()
+    mock_rag.sync_knowledge.return_value = {"status": "success"}
+
+    with patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials), \
+         patch("backend.curator.rag_reindexer.get_rag_client", return_value=mock_rag):
+        set_active_course_id("ditiansui_bazi")
+        try:
+            handler = ExplainerHandler()
+            handler.handle({"title": "tiandao_note"}, "# 天道篇\n欲识三元万法宗，先观帝载与神功。")
+        finally:
+            reset_active_course_id()
+
+    expected_file = os.path.join(test_materials, "courses", "ditiansui_bazi", "References", "tiandao_note.md")
+    assert os.path.exists(expected_file)
+    mock_rag.sync_knowledge.assert_called_once()
+    files_arg = mock_rag.sync_knowledge.call_args[0][0]
+    assert "References/tiandao_note.md" in files_arg
+    assert "欲识三元万法宗" in files_arg["References/tiandao_note.md"]
+    assert mock_rag.sync_knowledge.call_args[1]["dataset_name"] == "Classroom_Knowledge"
+    assert mock_rag.sync_knowledge.call_args[1]["course_id"] == "ditiansui_bazi"
+
+
+def test_prepare_command_and_rag_router_forward_course_id_and_relative_key(tmp_path):
+    """Behavior (Bug #59 / ISSUE-70): /prepare and /api/chat/sync_knowledge + /files/sync forward course_id and preserve relative path keys."""
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from backend.main import app
+    from backend.services.materials_manager import MaterialsManager
+    from backend.services.slash_handler import handle_slash_command
+
+    test_materials = tmp_path / "materials"
+    ref_file = test_materials / "courses" / "ditiansui_bazi" / "References" / "01_tiandao.md"
+    ref_file.parent.mkdir(parents=True)
+    ref_file.write_text("# 天道\n内容测试", encoding="utf-8")
+
+    mock_rag = MagicMock()
+    mock_rag.sync_knowledge.return_value = {"status": "success", "message": "ok"}
+
+    with patch.object(MaterialsManager, "_get_materials_dir", return_value=str(test_materials)), \
+         patch("backend.services.slash_handler.get_rag_client", return_value=mock_rag), \
+         patch("backend.routers.rag.get_rag_client", return_value=mock_rag):
+        set_active_course_id("ditiansui_bazi")
+        try:
+            # 1. /prepare slash command
+            payload = SimpleNamespace(
+                current_file_path=str(ref_file),
+                persona_type="simplified",
+                session_id="sess_prep",
+                atmosphere_mode="study",
+            )
+            resp = handle_slash_command("/prepare", payload, "/prepare", [])
+
+            async def _drain():
+                return [chunk async for chunk in resp.body_iterator]
+
+            asyncio.run(_drain())
+            assert mock_rag.sync_knowledge.called
+            prep_files = mock_rag.sync_knowledge.call_args[0][0]
+            prep_kwargs = mock_rag.sync_knowledge.call_args[1]
+            assert "References/01_tiandao.md" in prep_files
+            assert prep_kwargs.get("course_id") == "ditiansui_bazi"
+
+            # 2. POST /api/chat/sync_knowledge
+            client = TestClient(app)
+            mock_rag.sync_knowledge.reset_mock()
+            r1 = client.post(
+                "/api/chat/sync_knowledge",
+                json={"files": {"References/01_tiandao.md": "hello"}, "course_id": "navier_stokes"},
+            )
+            assert r1.status_code == 200
+            assert mock_rag.sync_knowledge.call_args[1].get("course_id") == "navier_stokes"
+
+            # 3. POST /api/chat/files/sync (falls back to active course when omitted)
+            mock_rag.sync_knowledge.reset_mock()
+            r2 = client.post(
+                "/api/chat/files/sync",
+                json={"file_path": str(ref_file), "dataset_name": "Classroom_Knowledge"},
+            )
+            assert r2.status_code == 200
+            assert "References/01_tiandao.md" in mock_rag.sync_knowledge.call_args[0][0]
+            assert mock_rag.sync_knowledge.call_args[1].get("course_id") == "ditiansui_bazi"
+        finally:
+            reset_active_course_id()
+
+
+def test_memory_decay_passes_explicit_default_course_id():
+    """Behavior (Bug #59 / ISSUE-70): Memory decay syncs Memory_Knowledge with explicit course_id='default' so retrieve never skips it."""
+    from backend.database import get_db_connection
+    from backend.services.memory_decay import process_memory_decay
+
+    conn = get_db_connection()
+    for i in range(10):
+        conn.execute(
+            "INSERT INTO memory_logs (content, level, status, timestamp) VALUES (?, 0, 'active', datetime('now', '-1 minute'))",
+            (f"Msg {i}",),
+        )
+    conn.commit()
+    conn.close()
+
+    mock_rag = MagicMock()
+    mock_rag.sync_knowledge.return_value = {"status": "success"}
+
+    with patch("backend.services.memory_decay.generate_summary", return_value="测试日记摘要"), \
+         patch("backend.services.memory_decay.get_rag_client", return_value=mock_rag):
+        process_memory_decay(phase_a_only=True)
+
+    assert mock_rag.sync_knowledge.called
+    assert mock_rag.sync_knowledge.call_args[1].get("dataset_name") == "Memory_Knowledge"
+    assert mock_rag.sync_knowledge.call_args[1].get("course_id") == "default"
+
+
+
+

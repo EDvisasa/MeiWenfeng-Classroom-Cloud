@@ -292,8 +292,16 @@ class PrepareLessonCommandStrategy(CommandStrategy):
                     return
                 with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                     content = f.read()
+                from backend.curator.rag_reindexer import call_sync_knowledge, resolve_sync_course_and_key
+
+                target_cid, source_key = resolve_sync_course_and_key(file_path)
                 rag_client = get_rag_client()
-                result = rag_client.sync_knowledge({filename: content}, dataset_name="Classroom_Knowledge")
+                result = call_sync_knowledge(
+                    rag_client,
+                    {source_key: content},
+                    dataset_name="Classroom_Knowledge",
+                    course_id=target_cid,
+                )
                 if result["status"] == "error":
                     yield f"[知识库联动] 同步出错: {result.get('message')}"
                 else:

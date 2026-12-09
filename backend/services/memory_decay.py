@@ -212,8 +212,10 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
                 date_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 sync_text = f"【记录时间：{date_str}】\n{new_summary}"
                 filename = f"Memory_Level_1_{l1_id}.md"
+                from backend.curator.rag_reindexer import call_sync_knowledge
+
                 rag_client = get_rag_client()
-                rag_client.sync_knowledge({filename: sync_text}, dataset_name="Memory_Knowledge")
+                call_sync_knowledge(rag_client, {filename: sync_text}, dataset_name="Memory_Knowledge", course_id="default")
 
                 stats["processed"] += len(level0_rows)
                 stats["levels"][0] = len(level0_rows)
@@ -289,8 +291,10 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
                     filename = f"Memory_Level_{next_level}_{new_id}.md"
                     date_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     sync_text = f"【记录时间：{date_str}】\n{new_summary}"
+                    from backend.curator.rag_reindexer import call_sync_knowledge
+
                     rag_client = get_rag_client()
-                    rag_client.sync_knowledge({filename: sync_text}, dataset_name="Memory_Knowledge")
+                    call_sync_knowledge(rag_client, {filename: sync_text}, dataset_name="Memory_Knowledge", course_id="default")
 
                     stats["processed"] += len(rows)
                     stats["levels"][level] = len(rows)

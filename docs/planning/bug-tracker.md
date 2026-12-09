@@ -11,20 +11,10 @@ domain: project-planning
 
 ## 🔴 当前处理中：待修复 Bug 与架构重构工单 (Active Issues & Refactorings)
 
-> **排查与定案记录 (2026-12-02 → 2026-12-09)**：
+> **排查与定案记录 (2026-12-02 → 2026-12-10)**：
 > - `#58`（含 `study` 模式提示词降噪、`/lesson`→`/plan` 引导与三色进度 UI、移除冗余 RAGFlow，提交 `5b36a1e`）及后续“点击大纲任意讲切换 + 两步确认自然推进”（提交 `3e0e2ac`）均已完成并实机验收通过。
-> - **2026-12-09 架构定案**：针对 `#59`–`#65` 及五文件夹/课后整理大讨论已正式定案，完整蓝图落档于 [`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md)，并拆解为 5 期工单 [`ISSUE-70` – `ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70) 依次落地。
-
-### 59. [P0 / 已定案 → `ISSUE-70`] `<explainer>` 未自动入库 RAG、`/prepare` 与记忆同步漏传 `course_id` 及 Chroma 元数据/覆盖污染
-- **现象描述**：
-  按 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 与 [`References/README.md`](file:///d:/MeiWenfeng-Classroom/data/materials/References/README.md) 设计，`<explainer>` 应实现“Markdown + ChromaDB 混合引用”，但目前新课程讲义生成后向量库搜不到，同时历史孤儿向量被过滤屏蔽且跨目录同名文件会互相覆盖。
-- **根因与现场证据**：
-  1. **`<explainer>` 只写盘不入库**：[`ExplainerHandler`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py#L108-L168) 仅写入 `References/*.md`，从未调用 ChromaDB；仅前端人工保存 [`save_material`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py#L168) 会触发 `rag_client.sync_knowledge(..., course_id=...)`。目前 `ditiansui_bazi/References/` 新生成的 4 份讲义均未进入 Chroma。
-  2. **14 条孤儿切片缺少 `course_id` 键导致过滤失效**：[`chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py#L325-L334) 的 `retrieve(..., course_id=...)` 使用 `where={"course_id": "default"}` 或 `{"$or": [{"course_id": cid}, {"course_id": "default"}]}`。而实库 `classroom_knowledge` 现存 `14` 条缺 `course_id` 元数据键（`has_course_id_key=0`）的历史 STM32 文档（如 `01_硬件_GPIO_GPIO初始化结构体与模式解析.md`、`01_第一阶_时钟树...md`，磁盘已不存在），被 Chroma `where` 过滤全部跳过。
-  3. **多处同步入口漏传 `course_id`**：[`PrepareLessonCommandStrategy`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py#L276)（`/prepare`）与 [`rag.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py#L17)（及第 36 行）调用 `sync_knowledge(..., dataset_name="Classroom_Knowledge")` 均未传 `course_id`，在专属课程下仍硬编码落入 `"default"`；[`memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py#L216)（及第 293 行）同步 `Memory_Knowledge` 同样未传 `course_id`（`memory_knowledge` 现存 `183` 条中仅 `102` 条带 `course_id`）。
-  4. **按纯文件名截断引发覆盖冲突**：[`save_material`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py#L168) 传入 `rag_key = f"{course_id}/{path}"`，但 [`sync_knowledge`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py#L250) 用 `.split("/")[-1]` 截断成纯文件名 `short_name` 作为 `source_file`，导致同课程不同子目录的同名文件（如 `Lessons/README.md` 与 `Sandbox/README.md`）相互覆盖。
-- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-70`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70)）**：
-  - `<explainer>` 落盘 `References/*.md` 后立即入库 ChromaDB；`Sandbox/` 草稿不自动入 `Classroom_Knowledge`；统一以课程相对路径作 `source_file` 并补齐所有同步入口的 `course_id`；每次变更/整理自动重刷受影响向量。既有 `14` 条缺键 STM32 测试切片已于 2026-12-09 经用户确认清理归零。
+> - **2026-12-09 架构定案**：针对 `#59`–`#65` 及五文件夹/课后整理大讨论已正式定案，完整蓝图落档于 [`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md)，拆解为 6 期工单 [`ISSUE-70` – `ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70)。
+> - **2026-12-10 Phase 1 完成**：`#59`（[`ISSUE-70`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70)）已通过垂直切片 TDD 落地闭环并归档至下方。
 
 ### 60. [P1 / 已定案 → `ISSUE-71` / `ISSUE-74`] `glossary` 表与 `Settings/glossary.json` 双写零读、缺乏去重且未注入教学上下文
 - **现象描述**：
@@ -711,3 +701,13 @@ domain: project-planning
      - 删除 `backend/services/ragflow_client.py`，移除设置页 `RAGFlow` 选项与 API 表单，并为历史 `rag_config.backend_type='ragflow'` 行保留平滑回退至内置 `ChromaDB` 的兼容保护。
   5. **TDD 回归闭环**：
      - 扩展 [test_lesson_course_flow.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_lesson_course_flow.py)、[test_context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py)、[test_rag_factory.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_rag_factory.py)、[StatusPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.test.jsx)、[ChatPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx) 与 [App.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.test.jsx)；实测后端 `pytest -m "not slow" -q` `256` 项通过（`2` 项慢测跳过），前端 `11` 个测试文件 `119` 项通过，Vite 生产构建成功（`650ms`）。
+
+### 59. [已解决 / PLAN-05 Phase 1 · `ISSUE-70`] 工作区独立 Git 追溯层、`<explainer>` 自动入库 RAG 及 `course_id`/相对路径向量隔离闭环
+- **现象描述**：
+  `<explainer>` 只写盘 `References/*.md` 不入库 ChromaDB；`/prepare`、`/api/chat/sync_knowledge`、`/api/chat/files/sync` 与 `memory_decay` 漏传 `course_id`；`ChromaRAGClient.sync_knowledge` 按纯文件名截断 `source_file` 引发跨目录同名覆盖；且实库残留 `14` 条缺 `course_id` 的早期 STM32 测试切片。
+- **解决路线（垂直切片 TDD 落地）**：
+  1. **工作区独立 Git 追溯层 ([git_tracker.py](file:///d:/MeiWenfeng-Classroom/backend/curator/git_tracker.py))**：建立 `WorkspaceGitTracker`（硬锁定 `GIT_CEILING_DIRECTORIES` / `GIT_DIR` / `GIT_WORK_TREE`），支持独立 `.git` 初始化、UTF-8 中文路径提交、历史列表、Diff 查看与线性安全回滚。
+  2. **Chroma 相对路径 `source_file` 与定向清理 ([chroma_client.py](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py))**：引入 `_normalize_source_key` 保留相对子路径（去重冗余 `course_id/` 前缀），消除 `Lessons/README.md` 与 `References/README.md` 互相覆盖；新增 `delete_knowledge_source`。
+  3. **统一课程 RAG 重刷器与自动入库 ([rag_reindexer.py](file:///d:/MeiWenfeng-Classroom/backend/curator/rag_reindexer.py) / [side_effects.py](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py))**：提供 `sync_course_file`、`remove_course_file`、`reindex_course_references`、`resolve_sync_course_and_key` 与 `call_sync_knowledge`；`ExplainerHandler` 落盘后自动同步当前课程 `Classroom_Knowledge`。
+  4. **全链路 `course_id` 透传与测试残留清理 ([slash_handler.py](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py) / [routers/rag.py](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py) / [memory_decay.py](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) / [routers/course.py](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py))**：全部补齐 `course_id` 与相对路径键透传；经用户确认精准清空 `14` 条 STM32 旧切片与 `data/materials/courses/course_a/` 空目录。
+  5. **TDD 回归闭环**：新增 [test_workspace_git_tracker.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_workspace_git_tracker.py)、[test_rag_reindexer.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_rag_reindexer.py) 并扩展 [test_rag_course_isolation.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_rag_course_isolation.py)；实测后端 `pytest -m "not slow" -q` 共 **`267 passed, 2 deselected`**（22.47s）。

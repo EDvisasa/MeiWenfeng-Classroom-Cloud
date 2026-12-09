@@ -235,9 +235,22 @@ class ChromaRAGClient(RAGClient):
             kwargs["embedding_function"] = self._ef
         return self._client.get_or_create_collection(**kwargs)
 
+    @staticmethod
+    def _normalize_source_key(filename: str, course_id: str) -> str:
+        """规范化知识库相对路径键，避免不同子目录同名文件互相覆盖，同时去重冗余 course_id 前缀。"""
+        key = (filename or "").replace("\\", "/").strip()
+        while key.startswith("./"):
+            key = key[2:]
+        key = key.lstrip("/")
+        if course_id and course_id != "default":
+            prefix = f"{course_id}/"
+            if key.startswith(prefix):
+                key = key[len(prefix):]
+        return key or "unknown.md"
+
     # ── 知识库文件同步 ────────────────────────────────────────────
     def sync_knowledge(self, files_content: Dict[str, str], dataset_name: str = "Classroom_Knowledge", course_id: Optional[str] = None) -> Dict[str, Any]:
-        """把 Markdown 文件分块后存入 ChromaDB，支持幂等更新（按文件名删旧存新）"""
+        """把 Markdown 文件分块后存入 ChromaDB，支持幂等更新（按课程 + 相对路径删旧存新）"""
         self._check_mutation_safety("sync_knowledge")
         try:
             self._ensure_client()
@@ -247,20 +260,15 @@ class ChromaRAGClient(RAGClient):
             
             total_chunks = 0
             for filename, content in files_content.items():
-                short_name = filename.split("/")[-1].split("\\")[-1]
+                source_key = self._normalize_source_key(filename, cid)
                 
-                # 1. 删除该文件的所有旧块
+                # 1. 删除该课程下同相对路径的所有旧块（严禁跨目录或跨课程误删）
                 try:
-                    existing = collection.get(where={"$and": [{"source_file": short_name}, {"course_id": cid}]})
+                    existing = collection.get(where={"$and": [{"source_file": source_key}, {"course_id": cid}]})
                     if existing and existing.get("ids"):
                         collection.delete(ids=existing["ids"])
                 except Exception:
-                    try:
-                        existing = collection.get(where={"source_file": short_name})
-                        if existing and existing.get("ids"):
-                            collection.delete(ids=existing["ids"])
-                    except Exception:
-                        pass
+                    pass
                 
                 # 2. 切块并写入
                 if collection_name == "memory_knowledge":
@@ -276,8 +284,8 @@ class ChromaRAGClient(RAGClient):
                 if not chunks:
                     continue
 
-                ids = [hashlib.md5(f"{cid}::{short_name}::chunk::{i}".encode()).hexdigest() for i in range(len(chunks))]
-                metadatas = [{"source_file": short_name, "chunk_index": i, "course_id": cid} for i in range(len(chunks))]
+                ids = [hashlib.md5(f"{cid}::{source_key}::chunk::{i}".encode()).hexdigest() for i in range(len(chunks))]
+                metadatas = [{"source_file": source_key, "chunk_index": i, "course_id": cid} for i in range(len(chunks))]
                 
                 collection.upsert(documents=chunks, ids=ids, metadatas=metadatas)
                 total_chunks += len(chunks)
@@ -286,6 +294,26 @@ class ChromaRAGClient(RAGClient):
         except Exception as e:
             import traceback; traceback.print_exc()
             return {"status": "error", "message": f"ChromaDB 同步失败: {str(e)}"}
+
+    def delete_knowledge_source(
+        self,
+        source_key: str,
+        dataset_name: str = "Classroom_Knowledge",
+        course_id: Optional[str] = None,
+    ) -> int:
+        """删除指定课程与相对路径下的所有知识切片，返回删除条数。"""
+        self._check_mutation_safety("delete_knowledge_source")
+        self._ensure_client()
+        collection_name = dataset_name.lower().replace(" ", "_").replace("-", "_")
+        collection = self._get_collection(collection_name)
+        cid = course_id or "default"
+        norm_key = self._normalize_source_key(source_key, cid)
+        existing = collection.get(where={"$and": [{"source_file": norm_key}, {"course_id": cid}]})
+        ids = existing.get("ids") if existing else None
+        if ids:
+            collection.delete(ids=ids)
+            return len(ids)
+        return 0
 
     def get_sync_status(self, dataset_name: str = "Classroom_Knowledge") -> Dict[str, Any]:
         """返回已索引文件列表及块数"""

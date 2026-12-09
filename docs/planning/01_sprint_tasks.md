@@ -1503,29 +1503,33 @@ domain: project-planning
 > 以下 `[ISSUE-70]`–`[ISSUE-74]` 按 5 期渐进交付，依次收口 [`bug-tracker.md`](file:///d:/MeiWenfeng-Classroom/docs/planning/bug-tracker.md) 中的 `#59`–`#65` 与 `[ISSUE-01]`/`[ISSUE-02]`。
 
 ### <a id="issue-70"></a>[ISSUE-70] Phase 1：工作区独立 Git 追溯层与 `<explainer>` / ChromaDB 课程 RAG 重刷闭环
-- **Status**: `TODO` (P0 / 收口 `Bug #59`)
+- **Status**: `DONE` (已完成 / 2026-12-10 经垂直切片 TDD 与后端全量单测 `267 passed, 2 deselected` 绿灯验证，收口 `Bug #59`)
 - **Parent**: `PLAN-05`
 - **User Story**: 作为教学引擎底座，我希望 `data/materials/` 具备独立于项目源码的本地 Git 版本追溯与回滚能力，同时 `<explainer>` 讲义落盘、`/prepare` 与记忆同步均严格携带 `course_id` 并按相对路径作为 `source_file` 自动重刷 ChromaDB，彻底消除新讲义搜不到与跨目录同名覆盖问题。
 - **What to build**:
   1. **工作区独立 Git 追溯层 (`backend/curator/git_tracker.py`)**：封装 `WorkspaceGitTracker`，在 `data/materials/` 初始化独立 `.git`（与主仓库 `.gitignore` 互不冲突），提供 `ensure_repo`、`commit_changes`、`list_commits`、`get_diff`、`rollback_to` 原语；
   2. **`<explainer>` 自动入库与 RAG 重刷器 (`backend/curator/rag_reindexer.py` & `side_effects.py`)**：`ExplainerHandler` 落盘 `References/*.md` 后立即按相对路径键同步写入当前 `course_id` 的 `Classroom_Knowledge`；
   3. **修复 `course_id` 漏传与截断覆盖**：修补 [`slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)（`/prepare`）、[`routers/rag.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py) 与 [`memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) 的 `course_id` 透传；重构 [`chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py) 不再以 `.split("/")[-1]` 截断 `source_file`，并支持删旧建新重刷指定课程/文件向量；
-  4. **历史残留留档不误删**：默认保留既有 14 条缺键 STM32 切片与 `course_a` 目录，仅提供可选的显式清理脚本/命令供用户确认后执行。
+  4. **历史残留留档不误删**：经用户确认已完成既有 14 条缺键 STM32 测试切片与 `course_a` 空目录的精确清理。
 - **Affected Files**:
-  - `backend/curator/git_tracker.py` (new)
-  - `backend/curator/rag_reindexer.py` (new)
+  - [`backend/curator/__init__.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/__init__.py)
+  - [`backend/curator/git_tracker.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/git_tracker.py)
+  - [`backend/curator/rag_reindexer.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/rag_reindexer.py)
   - [`backend/services/chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py)
   - [`backend/services/side_effects.py`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py)
   - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
   - [`backend/routers/rag.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py)
   - [`backend/services/memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py)
   - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+  - [`backend/tests/test_workspace_git_tracker.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_workspace_git_tracker.py)
+  - [`backend/tests/test_rag_reindexer.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_rag_reindexer.py)
+  - [`backend/tests/test_rag_course_isolation.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_rag_course_isolation.py)
 - **Acceptance Criteria**:
-  - [ ] `WorkspaceGitTracker` 在临时沙盒目录可完成自动初始化、提交、查看 Diff 与一键回滚，绝不污染主仓库 `.git`；
-  - [ ] `<explainer>` 落盘后可在当前课程 RAG 立即检索命中，且同课程不同子目录的同名文件（如各处 `README.md`）互不覆盖；
-  - [ ] `/prepare`、`/api/rag/*` 与 `memory_decay` 均正确传递并隔离 `course_id`；
-  - [ ] 后端既有及新增 RAG / Git 回归测试全量绿灯。
-- **Verification Command**: `python -m pytest backend/tests/test_chroma_isolation.py backend/tests/test_rag_course_isolation.py backend/tests/test_rag_retrieval.py -q`
+  - [x] `WorkspaceGitTracker` 在临时沙盒目录可完成自动初始化、提交、查看 Diff 与一键回滚，绝不污染主仓库 `.git`；
+  - [x] `<explainer>` 落盘后可在当前课程 RAG 立即检索命中，且同课程不同子目录的同名文件（如各处 `README.md`）互不覆盖；
+  - [x] `/prepare`、`/api/rag/*` 与 `memory_decay` 均正确传递并隔离 `course_id`；
+  - [x] 后端既有及新增 RAG / Git 回归测试全量绿灯。
+- **Verification Command**: `python -m pytest backend/tests/test_workspace_git_tracker.py backend/tests/test_rag_reindexer.py backend/tests/test_chroma_isolation.py backend/tests/test_rag_course_isolation.py backend/tests/test_rag_retrieval.py -q`
 
 ---
 
