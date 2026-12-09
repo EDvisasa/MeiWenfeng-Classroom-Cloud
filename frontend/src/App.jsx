@@ -1885,20 +1885,6 @@ export default function App() {
                   setInitialDbTable(table || 'memory_logs');
                   setShowDbViewer(true);
                 }}
-                onFileClick={async (path) => {
-                  try {
-                    const res = await fetch(`${API_BASE}/api/chat/materials/content?path=${encodeURIComponent(path)}`);
-                    if (res.ok) {
-                      const data = await res.json();
-                      setPreviewModal({ path: path, content: data.content });
-                      setSelectedFilePath(path);
-                    } else {
-                      alert("拉取文件失败");
-                    }
-                  } catch(e) {
-                    alert("网络异常");
-                  }
-                }}
               />
             )}
 

@@ -263,6 +263,22 @@ def init_db():
     );
     """)
 
+    # 独立教务整理引擎工作日志表 (PLAN-05 / ISSUE-74)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS curator_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        course_id TEXT NOT NULL DEFAULT 'default',
+        action TEXT NOT NULL,
+        summary TEXT DEFAULT '',
+        git_commit_before TEXT DEFAULT '',
+        git_commit_after TEXT DEFAULT '',
+        affected_files TEXT DEFAULT '[]',
+        rag_reindexed INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'completed',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    """)
+
     # 多课题运行时状态持久表 (Bug #55)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS course_runtime_state (

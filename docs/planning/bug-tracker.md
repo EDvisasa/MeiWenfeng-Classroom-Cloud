@@ -18,23 +18,8 @@ domain: project-planning
 > - **2026-12-10 Phase 2 完成**：`#60`、`#62`（[`ISSUE-71`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-71)）已通过 `/grill-me` 对齐与垂直切片 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 3 完成**：`#61`（[`ISSUE-72`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-72) & `ISSUE-02`）已通过 `/grill-me` 对齐与垂直切片 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 4 完成**：`#63`（[`ISSUE-73`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-73) & `ISSUE-01`）已通过 `/grill-me` 对齐与 6 切片垂直 TDD 落地闭环并归档至下方。
-
-### 64. [P2 / 已定案 → `ISSUE-74`] 课程列表双源并存、`/course/active` 绕过上课锁及会话与全局课程态弱耦合
-- **现象描述**：
-  系统存在两套获取课程列表的入口，部分切换接口未受上课锁定保护，且单次对话与全局课程状态的绑定关系不够清晰。
-- **根因与现场证据**：
-  1. **双源并存**：[`GET /api/chat/status`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py#L44) 调用 `course_manager.list_courses()` 查 DB `courses`；[`GET /api/chat/materials/courses`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py#L110) 调用 `MaterialsManager.list_courses()` 扫描 `data/materials/courses/` 与 `course.json`。
-  2. **接口绕过上课锁**：[`POST /api/chat/course/active`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py#L98-L104) 直接调用 `set_active_course_id(course_id)`，绕过 `is_in_lesson` 锁校验。
-  3. **全局单例 vs 会话列弱耦合**：[`course_runtime_state`](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py)（`id=1`）为全局单例；[`slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py#L42-L52) 会在 `/lesson` 与 `<finalize_mission>` 更新 `chat_sessions.course_id`（实库 `39` 条 `'default'`、`1` 条 `'ditiansui_bazi'`），[`POST /sessions/{session_id}/course`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py#L314-L325) 也存在但前端未调用，且切换历史会话不改变右侧全局课程态。
-  4. **遗留未传 `course_id` 回调**：[`App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx#L1836) 传给 `StatusPanel` 的 `onFileClick` 仍请求 `/api/chat/materials/content?path=...` 且未传 `course_id`（目前 `StatusPanel` 已不再调用）。
-- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）**：
-  - 在 Phase 5 一并统一 DB `courses` 与磁盘目录事实源、收紧无锁 `/course/active`、清理 `App.jsx` 遗留回调；空测试目录 `data/materials/courses/course_a/` 已于 2026-12-09 经用户确认删除。
-
-### 65. [P2 / 已定案 → `ISSUE-74`] `PLAN-02` `<community_delegate>` 规划设计未落地运行时机制
-- **现象描述**：
-  [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 中设计的 `<community_delegate>`（超出导师本地能力边界时的外派/降级契约）在当前 `backend/` 与 `frontend/` 运行时代码中没有任何解析、处理或 UI 承接实现。
-- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）**：
-  - 随 Phase 5 统一在 `PLAN-02` 评估裁剪或并入现有工具体系，不再维护无运行时承接的孤立标签设计。
+> - **2026-12-10 Phase 5 完成**：`#64`、`#65`（[`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）已通过 `/grill-me` 对齐与 5 切片垂直 TDD 落地闭环并归档至下方。
+> - **当前活跃缺陷池清零 (`0` 项未修复 Bug)**！下一演进里程碑为 [`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（Phase 6：消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选）。
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
@@ -708,3 +693,14 @@ domain: project-planning
   3. **三步自然结课节奏与两级防堆积 ([context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py) / [side_effects.py](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py) / [response_pipeline.py](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py) / [slash_handler.py](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py) / [routers/course.py](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py))**：升级三步结课节奏（确认结课 → 知识梳理草案卡 → 可选协商留作业）；`<course_assignments>` 注入 1–2 份软提醒、≥3 份 `BACKLOG LIMIT REACHED` 防堆积劝阻及改轻/取消协商通道；`/submit [assignment_id=X]` 注入强制 `read_file` 与 `<grade_homework>` 契约。
   4. **前端全闭环零 Emoji UI ([StatusPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx) / [KnowledgeLibraryModal.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) / [ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) / [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) / [blockParser.js](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/blockParser.js) / [index.css](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css))**：右侧栏按需挂出零 Emoji 课后待办卡与滞留预警，点击直达 `KnowledgeLibraryModal` 编辑并「保存并提交批改」；`<lesson_summary_draft>` 渲染「写入本讲笔记 (`USER_OWNED`)」一键落盘卡；`ToolBlock` 为 `replace_file_content` 渲染「演进实操沙盒」与 `Before / After` 差异视图（收口 `ISSUE-01`）。
   5. **TDD 回归闭环**：新增 [test_assignment_manager.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_assignment_manager.py) 并扩展 [test_sandbox_vfs.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_sandbox_vfs.py)、[test_agent_tools.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_agent_tools.py)、[test_materials_save.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_materials_save.py)、[test_lesson_course_flow.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_lesson_course_flow.py)、[blockParser.test.js](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/blockParser.test.js)、[StatusPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.test.jsx)、[ChatPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)、[KnowledgeLibraryModal.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)；实测后端 `pytest -m "not slow" -q` **`285 passed, 2 deselected`**（40.36s），前端 `11` 个测试文件 **`128 passed`**（9.33s），Vite 生产构建通过（610ms）。
+
+### 64 & 65. [已解决 / PLAN-05 Phase 5 · `ISSUE-74`] 内置独立教务整理引擎 (`backend/curator/`)、全链路线性回滚及 `#64`/`#65` 收口
+- **现象描述**：
+  1. 缺少独立可追溯的课后教案/术语整理引擎与自然语言配置助手；
+  2. `#64`：课程列表存在 DB 与磁盘双源并存、`/course/active` 绕过上课锁、`App.jsx` 残留遗留死回调 `onFileClick`；
+  3. `#65`：`PLAN-02` 中 `<community_delegate>` 长期无运行时承接。
+- **解决路线（`/grill-me` 四问定案 + 5 切片垂直 TDD 落地）**：
+  1. **独立教务子工程与物理记忆隔离 ([prompts.py](file:///d:/MeiWenfeng-Classroom/backend/curator/prompts.py) / [service.py](file:///d:/MeiWenfeng-Classroom/backend/curator/service.py) / [router.py](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py) / [database.py](file:///d:/MeiWenfeng-Classroom/backend/database.py) / [main.py](file:///d:/MeiWenfeng-Classroom/backend/main.py))**：建立 `curator_runs` 工作日志表与 `WorkspaceCurator`（结构化 JSON 规划 + 确定性安全降级、逐字节保护 `USER_OWNED`、Git 快照、ChromaDB 重刷、全链路一致线性回滚同步还原磁盘/SQLite/向量）；静态全包审计测试强制保障 `backend/curator/` 零接触主导师记忆/人设表与模块。
+  2. **档案库零 Emoji「教务整理（白提子）」工作台 ([KnowledgeLibraryModal.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) / [index.css](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css))**：一屏集成一键整理教案与术语、自然语言调整 `Settings` 配置、工作日志时间轴、展开查看 Git Diff 与一键线性撤销回滚。
+  3. **收口 `#64` 与 `#65` ([course_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py) / [routers/course.py](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py) / [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) / [02_learning_engine_arch.md](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md))**：新增 `list_unified_courses()` 统一合并 DB 与磁盘课程列表；`POST /api/chat/course/active` 补齐 `is_in_lesson` 409 上课锁；删除 `App.jsx` 遗留死回调 `onFileClick`；在 `PLAN-02` 明确裁剪 `<community_delegate>` 并由原生 `web_search` + `read_url_content` 取代。
+  4. **TDD 回归闭环**：新增 [test_curator_engine.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_engine.py) 并扩展 [KnowledgeLibraryModal.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)；实测后端 `pytest -m "not slow" -q` **`290 passed, 2 deselected`**（49.20s），前端 `11` 个测试文件 **`129 passed`**（9.62s），Vite 生产构建通过（482ms）。

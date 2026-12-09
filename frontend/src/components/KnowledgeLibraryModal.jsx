@@ -82,6 +82,11 @@ const Icons = {
     <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
       <path d="M11 5.466V4H5a4 4 0 0 0-3.584 5.777.5.5 0 1 1-.896.446A5 5 0 0 1 5 3h6V1.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384l-2.36 1.966a.25.25 0 0 1-.41-.192zm3.81.086a.5.5 0 0 1 .67.225A5 5 0 0 1 11 13H5v1.466a.25.25 0 0 1-.41.192l-2.36-1.966a.25.25 0 0 1 0-.384l2.36-1.966a.25.25 0 0 1 .41.192V12h6a4 4 0 0 0 3.585-5.777.5.5 0 0 1 .225-.67z" />
     </svg>
+  ),
+  Curator: () => (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+      <path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h9A1.5 1.5 0 0 1 14 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-11zM3.5 2a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-11a.5.5 0 0 0-.5-.5h-9zM5 5h6v1H5V5zm0 2.5h6v1H5v-1zM5 10h4v1H5v-1z" />
+    </svg>
   )
 };
 
@@ -130,11 +135,19 @@ const KnowledgeLibraryModal = ({
   const prevIsOpenRef = React.useRef(false);
 
   // LDR Spaced-Repetition Panel state (ISSUE-72)
-  const [activeWorkbenchView, setActiveWorkbenchView] = useState('file'); // 'file' | 'ldr'
+  const [activeWorkbenchView, setActiveWorkbenchView] = useState('file'); // 'file' | 'ldr' | 'curator'
   const [ldrList, setLdrList] = useState([]);
   const [ldrLoading, setLdrLoading] = useState(false);
   const [ldrFilter, setLdrFilter] = useState('all'); // 'all' | 'active' | 'graduated' | 'dismissed'
   const [ldrBusyId, setLdrBusyId] = useState(null);
+
+  // Independent Academic Curator (白提子) Panel state (ISSUE-74)
+  const [curatorRuns, setCuratorRuns] = useState([]);
+  const [curatorLoading, setCuratorLoading] = useState(false);
+  const [curatorBusy, setCuratorBusy] = useState(false);
+  const [curatorInstruction, setCuratorInstruction] = useState('');
+  const [curatorStatusMsg, setCuratorStatusMsg] = useState(null);
+  const [expandedDiffById, setExpandedDiffById] = useState({});
 
   // Fetch available courses
   const fetchCourses = useCallback(async () => {
@@ -186,6 +199,134 @@ const KnowledgeLibraryModal = ({
     setSaveStatus(null);
     setMobileView('workbench');
     fetchCourseLdrs(currentCourseId);
+  };
+
+  // Independent Curator (白提子) handlers (ISSUE-74)
+  const fetchCuratorRuns = useCallback(async (courseId) => {
+    setCuratorLoading(true);
+    try {
+      const q = courseId ? `?course_id=${encodeURIComponent(courseId)}` : '';
+      const res = await fetch(`${API_BASE}/api/curator/runs${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        setCuratorRuns(data.runs || []);
+      }
+    } catch (e) {
+      console.error('Failed to load curator runs', e);
+    } finally {
+      setCuratorLoading(false);
+    }
+  }, []);
+
+  const handleOpenCuratorPanel = () => {
+    setActiveWorkbenchView('curator');
+    setSelectedFilePath(null);
+    setSaveStatus(null);
+    setCuratorStatusMsg(null);
+    setExpandedDiffById({});
+    setMobileView('workbench');
+    fetchCuratorRuns(currentCourseId);
+  };
+
+  const handleCuratorOrganize = async () => {
+    setCuratorBusy(true);
+    setCuratorStatusMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/curator/organize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ course_id: currentCourseId })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCuratorStatusMsg({ type: 'success', text: data.run?.summary || '教案与术语整理完成' });
+        await fetchCuratorRuns(currentCourseId);
+        fetchTree(currentCourseId);
+        if (onFileSaved) onFileSaved('References/', '', currentCourseId);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setCuratorStatusMsg({ type: 'error', text: err.detail || '整理失败' });
+      }
+    } catch (e) {
+      setCuratorStatusMsg({ type: 'error', text: `网络错误: ${e.message}` });
+    } finally {
+      setCuratorBusy(false);
+    }
+  };
+
+  const handleCuratorSettingsSubmit = async (e) => {
+    e.preventDefault();
+    if (!curatorInstruction.trim()) return;
+    setCuratorBusy(true);
+    setCuratorStatusMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/curator/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ course_id: currentCourseId, instruction: curatorInstruction.trim() })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCuratorInstruction('');
+        setCuratorStatusMsg({ type: 'success', text: data.run?.summary || '课题配置已更新' });
+        await fetchCuratorRuns(currentCourseId);
+        fetchTree(currentCourseId);
+        if (onFileSaved) onFileSaved('Settings/user_mission.md', '', currentCourseId);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setCuratorStatusMsg({ type: 'error', text: err.detail || '更新配置失败' });
+      }
+    } catch (err) {
+      setCuratorStatusMsg({ type: 'error', text: `网络错误: ${err.message}` });
+    } finally {
+      setCuratorBusy(false);
+    }
+  };
+
+  const handleToggleCuratorDiff = async (runId) => {
+    if (expandedDiffById[runId] !== undefined) {
+      setExpandedDiffById(prev => {
+        const next = { ...prev };
+        delete next[runId];
+        return next;
+      });
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/curator/runs/${runId}/diff`);
+      if (res.ok) {
+        const data = await res.json();
+        setExpandedDiffById(prev => ({ ...prev, [runId]: data.diff || '(无文本差异)' }));
+      }
+    } catch (e) {
+      setExpandedDiffById(prev => ({ ...prev, [runId]: `加载 Diff 失败: ${e.message}` }));
+    }
+  };
+
+  const handleCuratorRollback = async (runId) => {
+    setCuratorBusy(true);
+    setCuratorStatusMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/curator/rollback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_id: runId })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCuratorStatusMsg({ type: 'success', text: data.run?.summary || '已线性回滚并重刷向量' });
+        await fetchCuratorRuns(currentCourseId);
+        fetchTree(currentCourseId);
+        if (onFileSaved) onFileSaved('Settings/user_mission.md', '', currentCourseId);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setCuratorStatusMsg({ type: 'error', text: err.detail || '回滚失败' });
+      }
+    } catch (e) {
+      setCuratorStatusMsg({ type: 'error', text: `网络错误: ${e.message}` });
+    } finally {
+      setCuratorBusy(false);
+    }
   };
 
   const handleDismissLdr = async (ldrId) => {
@@ -273,8 +414,10 @@ const KnowledgeLibraryModal = ({
     fetchTree(currentCourseId);
     if (activeWorkbenchView === 'ldr') {
       fetchCourseLdrs(currentCourseId);
+    } else if (activeWorkbenchView === 'curator') {
+      fetchCuratorRuns(currentCourseId);
     }
-  }, [isOpen, currentCourseId, initialCourseId, initialFilePath, initialMode, isDrafting, fetchCourses, fetchTree, activeWorkbenchView, fetchCourseLdrs, loadFileContent]);
+  }, [isOpen, currentCourseId, initialCourseId, initialFilePath, initialMode, isDrafting, fetchCourses, fetchTree, activeWorkbenchView, fetchCourseLdrs, fetchCuratorRuns, loadFileContent]);
 
   // Handle course switch inside modal (display-only, does not alter external course state)
   const handleCourseChange = (e) => {
@@ -286,6 +429,8 @@ const KnowledgeLibraryModal = ({
     setSaveStatus(null);
     if (activeWorkbenchView === 'ldr') {
       fetchCourseLdrs(nextCourseId);
+    } else if (activeWorkbenchView === 'curator') {
+      fetchCuratorRuns(nextCourseId);
     } else {
       setMobileView('tree');
     }
@@ -585,6 +730,14 @@ const KnowledgeLibraryModal = ({
                 <span className="kl-ldr-nav-icon"><Icons.Repeat /></span>
                 <span>易错点复习追踪</span>
               </button>
+              <button
+                type="button"
+                className={`kl-ldr-nav-btn ${activeWorkbenchView === 'curator' ? 'active' : ''}`}
+                onClick={handleOpenCuratorPanel}
+              >
+                <span className="kl-ldr-nav-icon"><Icons.Curator /></span>
+                <span>教务整理（白提子）</span>
+              </button>
             </div>
 
             <div className="kl-tree-content">
@@ -665,7 +818,145 @@ const KnowledgeLibraryModal = ({
 
           {/* Right Pane: Workbench */}
           <main className="kl-workbench">
-            {activeWorkbenchView === 'ldr' ? (
+            {activeWorkbenchView === 'curator' ? (
+              <>
+                <div className="kl-workbench-toolbar">
+                  <div className="kl-toolbar-left-group">
+                    <button
+                      type="button"
+                      className="kl-back-tree-btn"
+                      onClick={() => setMobileView('tree')}
+                      title="返回目录大纲"
+                      aria-label="返回目录大纲"
+                    >
+                      <Icons.ChevronLeft />
+                      <span>返回大纲</span>
+                    </button>
+                    <div className="kl-breadcrumb">
+                      <span className="kl-bc-course">
+                        {courses.find(c => c.id === currentCourseId)?.name || currentCourseId}
+                      </span>
+                      <span className="kl-bc-sep">/</span>
+                      <span className="kl-bc-file">教务整理（白提子）</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="kl-content-container kl-curator-panel">
+                  <section className="kl-curator-card">
+                    <div className="kl-curator-card-row">
+                      <div>
+                        <div className="kl-curator-card-title">一键整理当前课题档案</div>
+                        <div className="kl-curator-card-desc">
+                          独立执行 References 去冗余合并、术语分级、Lessons 索引对齐（绝对保留 USER_OWNED）、Git 快照与 ChromaDB 重刷；物理隔离主导师记忆。
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="kl-btn-primary"
+                        disabled={curatorBusy || isDrafting}
+                        onClick={handleCuratorOrganize}
+                      >
+                        {curatorBusy ? '整理执行中...' : '一键整理教案与术语'}
+                      </button>
+                    </div>
+                  </section>
+
+                  <section className="kl-curator-card">
+                    <div className="kl-curator-card-title">自然语言调整课题配置 (Settings)</div>
+                    <form className="kl-curator-settings-form" onSubmit={handleCuratorSettingsSubmit}>
+                      <input
+                        type="text"
+                        className="kl-curator-input"
+                        value={curatorInstruction}
+                        onChange={(e) => setCuratorInstruction(e.target.value)}
+                        placeholder="告诉白提子你想怎么调整本课题配置（例如：每天改学 30 分钟，多举实战案例）..."
+                        disabled={curatorBusy || isDrafting}
+                      />
+                      <button
+                        type="submit"
+                        className="kl-btn-primary"
+                        disabled={curatorBusy || isDrafting || !curatorInstruction.trim()}
+                      >
+                        提交配置需求
+                      </button>
+                    </form>
+                  </section>
+
+                  {curatorStatusMsg && (
+                    <div className={`kl-alert-banner ${curatorStatusMsg.type}`}>
+                      {curatorStatusMsg.type === 'success' ? <Icons.Check /> : <Icons.Lock />}
+                      <span>{curatorStatusMsg.text}</span>
+                    </div>
+                  )}
+
+                  <section className="kl-curator-runs-section">
+                    <div className="kl-curator-section-heading">工作日志与安全回滚 ({curatorRuns.length})</div>
+                    {curatorLoading ? (
+                      <div className="kl-ldr-empty">正在加载教务工作日志...</div>
+                    ) : curatorRuns.length === 0 ? (
+                      <div className="kl-ldr-empty">暂无整理记录，点击上方按钮即可开始首次整理。</div>
+                    ) : (
+                      <div className="kl-ldr-list">
+                        {curatorRuns.map((run) => {
+                          const actionLabels = {
+                            organize: '整理教案',
+                            settings_update: '更新配置',
+                            rollback: '撤销回滚',
+                          };
+                          return (
+                            <div key={run.id} className="kl-ldr-card">
+                              <div className="kl-ldr-card-header">
+                                <div className="kl-ldr-card-title-group">
+                                  <span className="kl-ldr-topic">#{run.id} · {actionLabels[run.action] || run.action}</span>
+                                  <span className={`kl-ldr-status-pill status-${run.status === 'completed' ? 'graduated' : 'active'}`}>
+                                    {run.status}
+                                  </span>
+                                  {run.rag_reindexed ? (
+                                    <span className="kl-ldr-lesson-tag">RAG 已重刷</span>
+                                  ) : null}
+                                </div>
+                                <div className="kl-ldr-card-actions">
+                                  {run.git_commit_after && (
+                                    <button
+                                      type="button"
+                                      className="kl-ldr-action-btn"
+                                      onClick={() => handleToggleCuratorDiff(run.id)}
+                                    >
+                                      查看 Diff
+                                    </button>
+                                  )}
+                                  {run.action !== 'rollback' && run.git_commit_before && (
+                                    <button
+                                      type="button"
+                                      className="kl-ldr-action-btn dismiss"
+                                      disabled={curatorBusy}
+                                      onClick={() => handleCuratorRollback(run.id)}
+                                    >
+                                      撤销回滚
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="kl-ldr-field">{run.summary}</div>
+                              <div className="kl-ldr-meta">
+                                时间：{run.created_at}
+                                {Array.isArray(run.affected_files) && run.affected_files.length > 0
+                                  ? ` · 涉及文件：${run.affected_files.join(', ')}`
+                                  : ''}
+                              </div>
+                              {expandedDiffById[run.id] !== undefined && (
+                                <pre className="kl-curator-diff">{expandedDiffById[run.id]}</pre>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              </>
+            ) : activeWorkbenchView === 'ldr' ? (
               <>
                 <div className="kl-workbench-toolbar">
                   <div className="kl-toolbar-left-group">

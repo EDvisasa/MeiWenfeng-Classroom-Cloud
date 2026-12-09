@@ -540,4 +540,127 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
     });
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
+
+  it('14. Opens Curator (白提子) workbench, runs organize, submits settings instruction, views diff, and triggers rollback with zero emoji (ISSUE-74)', async () => {
+    let runsState = [];
+    const baseFetch = global.fetch;
+    global.fetch = vi.fn((url, options) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/curator/organize')) {
+        const newRun = {
+          id: 101,
+          course_id: 'default',
+          action: 'organize',
+          summary: '已合并2份冗余教案并重刷向量',
+          git_commit_before: 'aaaa1111',
+          git_commit_after: 'bbbb2222',
+          affected_files: ['References/unified.md'],
+          rag_reindexed: 1,
+          status: 'completed',
+          created_at: '2026-12-10 02:30:00'
+        };
+        runsState = [newRun, ...runsState];
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success', run: newRun })
+        });
+      }
+      if (urlStr.includes('/api/curator/settings')) {
+        const newRun = {
+          id: 102,
+          course_id: 'default',
+          action: 'settings_update',
+          summary: '已调整为每天学习 30 分钟',
+          git_commit_before: 'bbbb2222',
+          git_commit_after: 'cccc3333',
+          affected_files: ['Settings/user_mission.md'],
+          rag_reindexed: 0,
+          status: 'completed',
+          created_at: '2026-12-10 02:31:00'
+        };
+        runsState = [newRun, ...runsState];
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success', run: newRun })
+        });
+      }
+      if (urlStr.includes('/api/curator/runs/101/diff')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ run: runsState.find(r => r.id === 101), diff: '+ # 合并后的教案' })
+        });
+      }
+      if (urlStr.includes('/api/curator/rollback')) {
+        const rbRun = {
+          id: 103,
+          course_id: 'default',
+          action: 'rollback',
+          summary: '已线性回滚工作日志 #101',
+          git_commit_before: 'cccc3333',
+          git_commit_after: 'dddd4444',
+          affected_files: ['References/unified.md'],
+          rag_reindexed: 1,
+          status: 'completed',
+          created_at: '2026-12-10 02:32:00'
+        };
+        runsState = [rbRun, ...runsState];
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success', run: rbRun })
+        });
+      }
+      if (urlStr.includes('/api/curator/runs')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ course_id: 'default', runs: runsState })
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    const { container } = render(
+      <KnowledgeLibraryModal isOpen={true} onClose={vi.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /教务整理（白提子）/ })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /教务整理（白提子）/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /一键整理教案与术语/ })).toBeInTheDocument();
+    });
+
+    // 1. Trigger organize
+    fireEvent.click(screen.getByRole('button', { name: /一键整理教案与术语/ }));
+    await waitFor(() => {
+      expect(screen.getAllByText('已合并2份冗余教案并重刷向量').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // 2. Submit natural-language settings instruction
+    fireEvent.change(screen.getByPlaceholderText(/告诉白提子你想怎么调整本课题配置/), {
+      target: { value: '每天改学 30 分钟' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: '提交配置需求' }));
+    await waitFor(() => {
+      expect(screen.getAllByText('已调整为每天学习 30 分钟').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // 3. View Diff on run #101
+    const diffBtns = screen.getAllByRole('button', { name: '查看 Diff' });
+    fireEvent.click(diffBtns[1]); // run #101 is second (newest #102 first)
+    await waitFor(() => {
+      expect(screen.getByText(/\+ # 合并后的教案/)).toBeInTheDocument();
+    });
+
+    // 4. Rollback run #101
+    const rbBtns = screen.getAllByRole('button', { name: '撤销回滚' });
+    fireEvent.click(rbBtns[1]);
+    await waitFor(() => {
+      expect(screen.getAllByText('已线性回滚工作日志 #101').length).toBeGreaterThanOrEqual(1);
+    });
+
+    expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
+  });
 });

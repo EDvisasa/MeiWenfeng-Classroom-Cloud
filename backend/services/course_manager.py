@@ -239,6 +239,51 @@ def list_courses() -> list[dict]:
     finally:
         conn.close()
 
+
+def list_unified_courses() -> list[dict]:
+    """
+    Single Source of Truth (Bug #64 / ISSUE-74): merges SQLite `courses` and disk course directories
+    deduplicated by id, always placing 'default' first and remaining sorted consistently by id.
+    """
+    from backend.services.materials_manager import MaterialsManager
+
+    merged: dict[str, dict] = {}
+    try:
+        for disk_c in MaterialsManager.list_courses():
+            cid = disk_c.get("id")
+            if cid:
+                merged[cid] = {
+                    "id": cid,
+                    "name": disk_c.get("name") or cid,
+                    "status": "active",
+                    "is_default": cid == "default",
+                }
+    except Exception:
+        pass
+
+    for db_c in list_courses():
+        cid = db_c.get("id")
+        if cid:
+            merged[cid] = {
+                **merged.get(cid, {}),
+                **db_c,
+                "is_default": cid == "default",
+            }
+
+    if "default" not in merged:
+        merged["default"] = {
+            "id": "default",
+            "name": "全局日常记录文件（通用）",
+            "status": "active",
+            "is_default": True,
+        }
+
+    ordered = sorted(
+        merged.values(),
+        key=lambda item: (0 if item["id"] == "default" else 1, item["id"]),
+    )
+    return ordered
+
 def get_course(course_id: str) -> dict | None:
     """Retrieves course details by id."""
     conn = _get_conn()

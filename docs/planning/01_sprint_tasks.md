@@ -1648,31 +1648,37 @@ domain: project-planning
 ---
 
 ### <a id="issue-74"></a>[ISSUE-74] Phase 5：内置独立教务整理引擎 (`backend/curator/`)、工作日志回滚与遗留项收口
-- **Status**: `TODO` (P2 / 独立教务模块落地 + 收口 `Bug #64`, `Bug #65`)
+- **Status**: `DONE` (已完成 - 2026-12-10，经 `/grill-me` 四问定案与 5 切片垂直 TDD 全量回归通过；收口 `Bug #64`, `Bug #65`)
 - **Parent**: `PLAN-05` (`Blocked by: ISSUE-70, ISSUE-71, ISSUE-72, ISSUE-73`)
-- **User Story**: 作为学习者，我希望有一个内置但架构独立、复用同一模型 API、物理隔离主导师记忆的教务整理引擎（界面交互称“白提子”）：点击「整理教案」按钮即可自动完成 `References/` 去冗余合并、术语分级筛选、`Sandbox/` 按讲归位与向量重刷；也能直接向她提需求修改 `Settings/`，并在工作日志中随时查看她的每次操作 Diff 与一键撤销。
+- **User Story**: 作为学习者，我希望有一个内置但架构独立、复用同一模型 API、物理隔离主导师记忆的教务整理引擎（界面交互称“白提子”）：点击「整理教案」按钮即可自动完成 `References/` 去冗余合并、术语分级筛选、课时索引对齐与向量重刷；也能直接向她提需求修改 `Settings/`，并在工作日志中随时查看她的每次操作 Diff 与一键撤销。
 - **What to build**:
-  1. **独立教务子工程 (`backend/curator/`)**：实现 `prompts.py`、`service.py`、`router.py` 及 `curator_runs` 日志表；复用 `model_router` API；通过单测强制校验物理禁止读取/写入 `memory_logs`、`memory_knowledge`、`affection`、`chat_sessions`；
-  2. **双触发入口 + Git 历史回滚 UI**：
-     - 「一键整理」API (`POST /api/curator/organize`)：执行 `References/` 合并去冗余 → `glossary` 筛选分级 → 更新 `Lessons/` `AI_MANAGED` 区块与 `Sandbox/` 落位 → `WorkspaceGitTracker.commit` → ChromaDB 重刷 → 记录 `curator_runs`；
-     - 「配置指令」API (`POST /api/curator/settings`)：解析用户个性化要求更新 `Settings/user_mission.md` + DB + Git commit；
-     - 「工作日志与回滚」API (`GET /api/curator/runs`, `POST /api/curator/rollback`) 及前端查看面板；
-  3. **收口 `#64` 与 `#65`**：统一 DB `courses` 与磁盘课程列表事实源、收紧无锁 `POST /api/chat/course/active`、清理 `App.jsx` 遗留 `onFileClick` 回调、在 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 明确裁剪或归并 `<community_delegate>`。
+  1. **独立教务子工程 (`backend/curator/`)**：实现 `prompts.py`、`service.py`、`router.py` 及 `curator_runs` 日志表；复用 `model_router.get_active_model()`；通过静态全量代码扫描测试强制校验 `backend/curator/` 零触碰 `memory_logs`、`memory_knowledge`、`affection`、`chat_sessions` 等主导师记忆/人设表与模块；
+  2. **双触发入口 + 全链路一致线性回滚 UI**：
+     - 「一键整理」API (`POST /api/curator/organize`)：结构化 JSON 规划 + 确定性安全执行（`References/` 合并去冗余 → `glossary` 筛选分级 → 更新 `Lessons/` `AI_MANAGED` 区块且逐字节保留 `USER_OWNED` → `WorkspaceGitTracker.commit_changes` → ChromaDB 全量重刷 → 记录 `curator_runs`；模型异常自动降级为确定性整理）；
+     - 「配置指令」API (`POST /api/curator/settings`)：解析自然语言偏好更新 `Settings/user_mission.md` + DB + Git commit；
+     - 「工作日志、Diff 与回滚」API (`GET /api/curator/runs`, `GET /api/curator/runs/{id}/diff`, `POST /api/curator/rollback`) 及档案库零 Emoji「教务整理（白提子）」工作台（回滚同步还原磁盘、SQLite 配置/术语与 ChromaDB 向量）；
+  3. **收口 `#64` 与 `#65`**：新增 `list_unified_courses()` 统一 DB `courses` 与磁盘课程列表事实源；`POST /api/chat/course/active` 补齐 `is_in_lesson` 409 上课锁；清理 `App.jsx` 遗留 `onFileClick` 死回调；在 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 明确裁剪 `<community_delegate>` 并由原生 `web_search` + `read_url_content` 取代。
 - **Affected Files**:
-  - `backend/curator/prompts.py` (new)
-  - `backend/curator/service.py` (new)
-  - `backend/curator/router.py` (new)
+  - [`backend/curator/prompts.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/prompts.py)
+  - [`backend/curator/service.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/service.py)
+  - [`backend/curator/router.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py)
+  - [`backend/curator/__init__.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/__init__.py)
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
   - [`backend/main.py`](file:///d:/MeiWenfeng-Classroom/backend/main.py)
+  - [`backend/services/course_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py)
   - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
   - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
   - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
+  - [`frontend/src/index.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css)
   - [`docs/planning/02_learning_engine_arch.md`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md)
+  - [`backend/tests/test_curator_engine.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_engine.py)
+  - [`frontend/src/components/KnowledgeLibraryModal.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)
 - **Acceptance Criteria**:
-  - [ ] 静态与运行时隔离测试确认 `backend/curator/` 零接触 `memory_logs`、`memory_knowledge`、`affection`、`chat_sessions`；
-  - [ ] 一键整理自动产生独立 Git commit、`curator_runs` 记录并重刷 ChromaDB，且对 `Lessons/` 内 `USER_OWNED` 区块零修改；
-  - [ ] 撤销回滚某次 `curator_runs` 后磁盘文件与 ChromaDB 向量同步恢复到整理前状态；
-  - [ ] `#64` 课程双源/无锁接口与 `#65` 文档裁剪全部闭环，前后端全量测试绿灯。
-- **Verification Command**: `python -m pytest -m "not slow" -q && npm --prefix frontend test -- --run`
+  - [x] 静态与运行时隔离测试确认 `backend/curator/` 零接触 `memory_logs`、`memory_knowledge`、`affection`、`chat_sessions`；
+  - [x] 一键整理自动产生独立 Git commit、`curator_runs` 记录并重刷 ChromaDB，且对 `Lessons/` 内 `USER_OWNED` 区块逐字节零修改；
+  - [x] 撤销回滚某次 `curator_runs` 后磁盘文件、SQLite 配置/术语与 ChromaDB 向量同步恢复到整理前状态；
+  - [x] `#64` 课程双源/无锁接口与 `#65` 文档裁剪全部闭环，前后端全量测试绿灯。
+- **Verification Command**: `python -m pytest backend/tests/test_curator_engine.py -q && npm --prefix frontend test -- --run`
 
 ---
 

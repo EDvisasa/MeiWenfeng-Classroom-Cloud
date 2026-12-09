@@ -45,7 +45,8 @@ def get_status_summary():
         is_in_lesson = course_state["is_in_lesson"]
         display_course_id = active_course_id if is_in_lesson else selected_course_id
 
-        courses = db_list_courses()
+        from backend.services.course_manager import list_unified_courses
+        courses = list_unified_courses()
         active_lesson = get_active_course(display_course_id)
         course_progress = list_course_progress(display_course_id)
 
@@ -109,9 +110,14 @@ def select_course_preview(payload: Dict[str, Any] = Body(...)):
 
 @router.post("/course/active")
 def switch_active_course(payload: Dict[str, Any] = Body(...)):
-    """切换当前全局活跃课程"""
+    """切换当前全局活跃课程（受上课锁保护，Bug #64 / ISSUE-74）"""
     course_id = payload.get("course_id", "default")
-    from backend.services.course_manager import set_active_course_id
+    from backend.services.course_manager import get_active_course_id, is_in_lesson, set_active_course_id
+    if is_in_lesson() and course_id != get_active_course_id():
+        raise HTTPException(
+            status_code=409,
+            detail="当前正在上课锁定中，请先输入 /end_lesson 下课解锁后再切换活跃课程",
+        )
     set_active_course_id(course_id)
     return {"status": "success", "active_course_id": course_id}
 
@@ -283,9 +289,10 @@ def save_lesson_user_summary(payload: Dict[str, Any] = Body(...)):
 
 @router.get("/materials/courses")
 def list_courses():
-    """获取所有可用课程项目列表（包含全局基础课程与独立课程项目）"""
+    """获取所有可用课程项目列表（统一合并 SQLite 与磁盘课程目录，Bug #64 / ISSUE-74）"""
     try:
-        courses = MaterialsManager.list_courses()
+        from backend.services.course_manager import list_unified_courses
+        courses = list_unified_courses()
         return {"courses": courses}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

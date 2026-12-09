@@ -23,7 +23,7 @@ domain: project-planning
 4. **知识 (Knowledge)、技能 (Skill) 与智慧 (Wisdom) 的降维拆解**：
    - **知识获取**：通过结构化的 Reference Docs 降低认知负载。
    - **技能固化**：通过高强度的交互式测验 (Quiz) 和本地执行循环建立肌肉记忆。
-   - **智慧沉淀**：当用户提问触及主观架构选择或工程玄学时，系统不应强答，而应输出 `<community_delegate>` 标签，精准推送相关的 Reddit、GitHub Issues 或开源社区链接，让用户在真实社区中碰撞出"智慧"。
+   - **智慧沉淀**：当用户提问触及主观架构选择或工程玄学时，系统不应强答，而应主动检索真实开源社区与一手讨论让用户在社区中碰撞出"智慧"。（*架构收口注 [2026-12-10 / `ISSUE-74` / `Bug #65`]：早期规划的孤立标签 `<community_delegate>` 已正式裁剪，统一由系统原生 `web_search` 与 `read_url_content` 工具体系承接，不再维护无运行时支持的自定义标签。*）
 5. **教导细节法则 (Micro-Pedagogy Rules)**：
 - **反提示测验 (Anti-Tell Quizzes)**：大模型出题时有一个致命弱点——正确答案往往字数最多、最详细。必须在 Prompt 中强制约束："所有测验选项的字数和字符数必须极其接近，绝不能通过排版格式暴露正确答案"。
 - **单一主信源 (One Primary Source)**：微课不应该是冗长的知识堆砌。只教完成当前技能所需的最少知识，并在文末推荐**唯一一个**最高质量的主信源（Primary Source）供深研。
@@ -52,7 +52,7 @@ domain: project-planning
 | `learning-records/` (学习日志) | **学习决策记录 (LDR)**：利用 SQLite 存储突破的关键认知。**其表结构必须包含**：`evidence`（用户是如何证明自己掌握的，防止大模型幻觉）、`implications`（该认知解锁了什么新能力）、以及 `superseded_by`（当对某概念的认知深化时，用于废弃/覆盖早期的浅层认知记录）。 |
 | `lessons/*.html` (单节微课) | **交互式 Markdown/React 卡片**：废弃静态 HTML。后端实时生成具有高亮、沙盒运行或测验表单（Checkbox/Input）的 React 组件流。 |
 | `reference/` (速查表/知识卡片) | **混合精炼知识库 (Hybrid Reference)**：大模型通过 `<explainer>` 输出独立的 Markdown 备忘录文件（供用户翻阅），系统后台自动将其向量化并沉淀进 ChromaDB 供 RAG 调用。<br>**纯度审查 (High-trust only)**：严格执行白名单过滤机制，剔除浅层或营销性质教程，只沉淀高信噪比文档。 |
-| `RESOURCES.md` (信源白名单) | **高可信度信源库**：区分「知识来源 (Knowledge)」与「智慧社区 (Wisdom)」两类，每条资源必须附带元注释（涵盖内容 + 适用场景），禁止裸链接。对应系统中的 ChromaDB 白名单准入机制，以及 `<community_delegate>` 推送的社区列表。 |
+| `RESOURCES.md` (信源白名单) | **高可信度信源库**：区分「知识来源 (Knowledge)」与「智慧社区 (Wisdom)」两类，每条资源必须附带元注释（涵盖内容 + 适用场景），禁止裸链接。对应系统中的 ChromaDB 白名单准入机制与原生 `web_search` / `read_url_content` 检索链（原 `<community_delegate>` 标签已裁剪收口）。 |
 | `GLOSSARY.md` (术语表) | **教条式术语表 (Opinionated Glossary)**：绝非预习词典。仅在用户证明掌握后由 AI 提取。强制设定 `avoid`（弃用词）属性，并在后续对话中严格复用唯一标准词汇，实现知识语言的压缩。 |
 | `assets/` (复用资产) | 前端现有的 UI 组件（如 `ChatPanel` 内嵌的小工具）将被复用为测验题板、流程图渲染器等。 |
 
