@@ -773,11 +773,35 @@ class SubmitCommandStrategy(CommandStrategy):
 
     def execute(self, ctx: SlashCommandContext) -> StreamingResponse:
         cctx = _resolve_course_context(ctx, allow_course_arg=False)
+        homework_context = ""
+        aid_match = re.search(r"assignment_id\s*=\s*\"?(\d+)\"?", ctx.last_user_msg or "", re.IGNORECASE)
+        if aid_match:
+            try:
+                from backend.services.assignment_manager import AssignmentManager
+                aid = int(aid_match.group(1))
+                hw = AssignmentManager.get_by_id(aid)
+                if hw:
+                    homework_context = (
+                        "\n<homework_submission_context>\n"
+                        f"Assignment ID: {hw['id']} (Course: {hw['course_id']}, Lesson {hw['lesson_no']})\n"
+                        f"Title: {hw['title']}\n"
+                        f"Requirements: {hw.get('requirements') or '按课堂协商要求完成'}\n"
+                        f"Entry File: {hw['entry_file']}\n"
+                        "Mandatory Grading Protocol:\n"
+                        f"1. You MUST call `read_file` on `{hw['entry_file']}` first to inspect the student's actual submission before giving any judgment.\n"
+                        "2. Evaluate rigor and completeness across whatever discipline this course covers (code, math proof, essay, Bazi/humanities case study, etc.).\n"
+                        f"3. After inspecting and grading, emit ONE `<grade_homework id=\"{hw['id']}\" status=\"verified\" summary=\"简洁评语概括\" />` if passing, "
+                        f"OR `<grade_homework id=\"{hw['id']}\" status=\"revision_needed\" summary=\"明确需修改点\" />` if revisions are needed.\n"
+                        "</homework_submission_context>\n"
+                    )
+            except Exception as he:
+                logger.debug(f"Failed loading assignment context for /submit: {he}")
+
         system_injection = f"""<system_directive mode="socratic_strict_mentor">
 Event: The user triggered the `/submit` command, indicating they are ready for assessment.
 Current Assessment Topic: {cctx['topic_name']}
 User's Ultimate Mission: {cctx['user_mission']}
-{cctx['file_context']}
+{cctx['file_context']}{homework_context}
 
 <critical_rules>
 1. NEVER GIVE DIRECT ANSWERS.

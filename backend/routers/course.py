@@ -1,3 +1,5 @@
+import os
+import logging
 from fastapi import APIRouter, HTTPException, Body, BackgroundTasks
 from typing import Dict, Any, Optional
 from backend.database import get_db_connection
@@ -5,6 +7,7 @@ from backend.services.mission_manager import MissionManager
 from backend.services.materials_manager import MaterialsManager
 from backend.services.rag_factory import get_rag_client
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/chat", tags=["course", "status", "materials"])
 
 @router.get("/status")
@@ -54,6 +57,10 @@ def get_status_summary():
         # 获取知识树（聚焦在当前展示课题）
         knowledge_tree = MaterialsManager.build_knowledge_tree(course_id=display_course_id)
 
+        # 获取当前展示课题的未完成待办作业 (ISSUE-73)
+        from backend.services.assignment_manager import AssignmentManager
+        pending_hw = AssignmentManager.get_pending_summary(display_course_id)
+
         return {
             "affection": affection,
             "social_status": social_status,
@@ -67,6 +74,8 @@ def get_status_summary():
             "courses": courses,
             "active_lesson": active_lesson,
             "course_progress": course_progress,
+            "assignments": pending_hw["items"],
+            "assignment_backlog_blocked": pending_hw["is_blocked"],
             "mission": {
                 "current_mission": user_mission,
                 "parsed_goal": parsed_mission.get("goal") or user_mission,
@@ -168,6 +177,109 @@ def restore_course_ldr(ldr_id: int):
     if not updated:
         raise HTTPException(status_code=404, detail="LDR record not found")
     return {"status": "success", "ldr": updated}
+
+
+@router.get("/course/assignments")
+def list_course_assignments(course_id: Optional[str] = None, only_pending: bool = False):
+    """列出指定课程的协商式课后作业列表与滞留状态 (ISSUE-73)。"""
+    from backend.services.course_manager import get_active_course_id, get_selected_course_id, is_in_lesson
+    from backend.services.assignment_manager import AssignmentManager
+
+    target_cid = course_id or (get_active_course_id() if is_in_lesson() else get_selected_course_id())
+    try:
+        items = AssignmentManager.list_assignments(target_cid, only_pending=only_pending)
+        pending = AssignmentManager.get_pending_summary(target_cid)
+        return {
+            "course_id": target_cid,
+            "assignments": items,
+            "pending_count": pending["count"],
+            "is_blocked": pending["is_blocked"],
+            "threshold": pending["threshold"],
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/course/assignments/{assignment_id}/submit")
+def submit_course_assignment(assignment_id: int):
+    """标记作业为已提交并返回精确 /submit 批改触发指令。"""
+    from backend.services.assignment_manager import AssignmentManager
+
+    updated = AssignmentManager.submit_assignment(assignment_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    submit_cmd = f"/submit [assignment_id={updated['id']}] {updated['entry_file']}\n我已完成并提交了作业「{updated['title']}」，请用 read_file 检查并批改。"
+    return {"status": "success", "assignment": updated, "submit_command": submit_cmd}
+
+
+@router.post("/course/assignments/{assignment_id}/cancel")
+def cancel_course_assignment(assignment_id: int):
+    """取消指定待办作业。"""
+    from backend.services.assignment_manager import AssignmentManager
+
+    updated = AssignmentManager.cancel_assignment(assignment_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    return {"status": "success", "assignment": updated}
+
+
+@router.post("/course/lesson/user_summary")
+def save_lesson_user_summary(payload: Dict[str, Any] = Body(...)):
+    """用户点击草案卡按钮后，受控写入本讲 Lessons/XX.md 的 USER_OWNED 区域并记录 Git 快照 (ISSUE-73)。"""
+    from backend.services.course_manager import (
+        get_active_course,
+        get_active_course_id,
+        get_selected_course_id,
+        is_in_lesson,
+        list_course_progress,
+    )
+    from backend.curator.lesson_doc import update_user_owned_section
+    from backend.curator.git_tracker import WorkspaceGitTracker
+
+    content = (payload.get("content") or "").strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Summary content cannot be empty")
+
+    target_cid = payload.get("course_id") or (get_active_course_id() if is_in_lesson() else get_selected_course_id())
+    mode = (payload.get("mode") or "append").strip().lower()
+    if mode not in ("append", "replace"):
+        mode = "append"
+
+    active_lesson = get_active_course(target_cid)
+    lesson_no = payload.get("lesson_no") or (active_lesson.get("lesson_no") if active_lesson else 1)
+    lesson_no = int(lesson_no)
+
+    topic = (payload.get("topic") or "").strip()
+    phase = ""
+    key_points = ""
+    for row in list_course_progress(target_cid):
+        if int(row.get("lesson_no") or 0) == lesson_no:
+            topic = topic or (row.get("topic") or f"课时 {lesson_no}")
+            phase = row.get("phase") or ""
+            key_points = row.get("key_points") or ""
+            break
+    if not topic:
+        topic = (active_lesson.get("topic") if active_lesson else f"课时 {lesson_no}")
+
+    try:
+        abs_path = update_user_owned_section(
+            course_id=target_cid,
+            lesson_no=lesson_no,
+            topic=topic,
+            user_markdown=content,
+            mode=mode,
+            phase=phase,
+            key_points=key_points,
+        )
+        course_dir = MaterialsManager._get_materials_dir(target_cid)
+        rel_path = os.path.relpath(abs_path, course_dir).replace("\\", "/")
+        try:
+            WorkspaceGitTracker(course_dir).commit_changes(f"lesson: save user summary to {rel_path}")
+        except Exception as ge:
+            logger.debug(f"Git snapshot skipped on user summary save: {ge}")
+        return {"status": "success", "course_id": target_cid, "lesson_no": lesson_no, "path": rel_path}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/materials/courses")
 def list_courses():

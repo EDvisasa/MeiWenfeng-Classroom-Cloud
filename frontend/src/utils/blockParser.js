@@ -23,7 +23,7 @@ function splitSelfClosingCardSegments(segments, tagName, blockType) {
   const tagRegex = new RegExp(`<${tagName}\\b([^>]*?)(?:\\s*\\/>|>(?:\\s*<\\/${tagName}>)?)`, 'gi');
   const result = [];
   segments.forEach(seg => {
-    if (seg.isQuiz || seg.blockType || seg.isExplainer || seg.isGlossary) {
+    if (seg.isQuiz || seg.blockType || seg.isExplainer || seg.isGlossary || seg.isSummaryDraft) {
       result.push(seg);
       return;
     }
@@ -62,6 +62,9 @@ function stripControlTags(text, options = {}) {
   cleaned = cleaned.replace(/\s*<reset_pending_syllabus\b[^>]*\/?>(\s*<\/reset_pending_syllabus>)?\s*/gi, '');
   cleaned = cleaned.replace(/\s*<ldr_record\b[^>]*\/?>(\s*<\/ldr_record>)?\s*/gi, '');
   cleaned = cleaned.replace(/\s*<ldr_review\b[^>]*\/?>(\s*<\/ldr_review>)?\s*/gi, '');
+  cleaned = cleaned.replace(/\s*<assign_homework\b[^>]*\/?>(\s*<\/assign_homework>)?\s*/gi, '');
+  cleaned = cleaned.replace(/\s*<update_homework\b[^>]*\/?>(\s*<\/update_homework>)?\s*/gi, '');
+  cleaned = cleaned.replace(/\s*<grade_homework\b[^>]*\/?>(\s*<\/grade_homework>)?\s*/gi, '');
   if (options.stripFinalizeMission) {
     cleaned = cleaned.replace(/[ \t]*<finalize_mission\b[^>]*?(?:\s*\/>|>(?:\s*<\/finalize_mission>)?)[ \t]*/gi, '');
     cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
@@ -161,6 +164,32 @@ function parseBodyCards(bodyText, options = {}) {
   });
   segments = glossarySegments;
 
+  // Extract <lesson_summary_draft title="...">...</lesson_summary_draft> cards (ISSUE-73)
+  const summaryDraftRegex = /<lesson_summary_draft(?:\s+[^>]*?title=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?[^>]*?>([\s\S]*?)(?:<\/lesson_summary_draft>|$)/gi;
+  let summarySegments = [];
+  segments.forEach(seg => {
+    if (seg.isQuiz || seg.isExplainer || seg.isGlossary) {
+      summarySegments.push(seg);
+      return;
+    }
+    let subText = seg.content;
+    let lastIdx = 0;
+    let match;
+    while ((match = summaryDraftRegex.exec(subText)) !== null) {
+      if (match.index > lastIdx) {
+        summarySegments.push({ isQuiz: false, isExplainer: false, isGlossary: false, content: subText.substring(lastIdx, match.index) });
+      }
+      const title = (match[1] ?? match[2] ?? match[3] ?? '本讲知识梳理').trim();
+      const content = (match[4] || '').trim();
+      summarySegments.push({ isSummaryDraft: true, title, content });
+      lastIdx = summaryDraftRegex.lastIndex;
+    }
+    if (lastIdx < subText.length) {
+      summarySegments.push({ isQuiz: false, isExplainer: false, isGlossary: false, content: subText.substring(lastIdx) });
+    }
+  });
+  segments = summarySegments;
+
   segments = splitSelfClosingCardSegments(segments, 'mission_proposal', 'mission_proposal');
   if (!options.stripFinalizeMission) {
     segments = splitSelfClosingCardSegments(segments, 'finalize_mission', 'finalize_mission');
@@ -188,6 +217,9 @@ function parseBodyCards(bodyText, options = {}) {
     } else if (segment.isGlossary) {
       const cleanedContent = stripControlTags(segment.content || '', { stripFinalizeMission: true }).trim();
       blocks.push({ type: 'glossary', term: segment.term, text: cleanedContent, status: 'done' });
+    } else if (segment.isSummaryDraft) {
+      const cleanedContent = stripControlTags(segment.content || '', { stripFinalizeMission: true }).trim();
+      blocks.push({ type: 'lesson_summary_draft', title: segment.title || '本讲知识梳理', text: cleanedContent, status: 'done' });
     } else {
       const snippet = (segment.content || '').replace(/<\/think>/g, '').trim();
       const cleanedSnippet = stripControlTags(snippet, options);

@@ -1408,4 +1408,75 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
     fireEvent.click(screen.getByRole('button', { name: '一键用 /plan 拆解大纲' }));
     expect(onTriggerPlan).toHaveBeenCalledTimes(1);
   });
+
+  it('TDD 32 [ISSUE-01 & ISSUE-73]: renders Before/After diff card for replace_file_content and one-click save on lesson_summary_draft', async () => {
+    const originalFetch = global.fetch;
+    const mockFetch = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ status: 'success', path: 'Lessons/01_intro.md' })
+      })
+    );
+    global.fetch = mockFetch;
+
+    try {
+      const { container } = render(
+        <ChatPanel
+          {...makeBaseProps({
+            messages: [
+              {
+                role: 'assistant',
+                streaming: false,
+                content: '我为你演进了沙盒并起草了知识梳理：\n<lesson_summary_draft title="第一讲知识框图">\n- 要点一\n- 要点二\n</lesson_summary_draft>',
+                blocks: [
+                  {
+                    type: 'tool',
+                    tool_name: 'replace_file_content',
+                    command: JSON.stringify({
+                      path: 'Sandbox/lesson_01/app.py',
+                      target_content: 'x = 1',
+                      replacement_content: 'x = 42'
+                    }),
+                    output: '[Success] Updated Sandbox/lesson_01/app.py',
+                    status: 'done'
+                  },
+                  {
+                    type: 'lesson_summary_draft',
+                    title: '第一讲知识框图',
+                    text: '- 要点一\n- 要点二',
+                    status: 'done'
+                  }
+                ]
+              }
+            ]
+          })}
+        />
+      );
+
+      // ISSUE-01: Friendly name + expandable Before/After Diff
+      expect(screen.getByText('演进实操沙盒')).toBeInTheDocument();
+      const toolHeader = screen.getByText('演进实操沙盒').closest('.claude-tool-header');
+      fireEvent.click(toolHeader);
+      expect(container.querySelector('.tool-diff-before')).toHaveTextContent('x = 1');
+      expect(container.querySelector('.tool-diff-after')).toHaveTextContent('x = 42');
+
+      // ISSUE-73: Lesson summary draft card + one-click write to USER_OWNED
+      const draftCard = container.querySelector('.lesson-summary-draft-card');
+      expect(draftCard).toBeInTheDocument();
+      expect(/\p{Extended_Pictographic}/u.test(draftCard.textContent)).toBe(false);
+
+      fireEvent.click(screen.getByRole('button', { name: '写入本讲笔记 (USER_OWNED)' }));
+      await waitFor(() => {
+        expect(mockFetch).toHaveBeenCalledWith(
+          expect.stringContaining('/api/chat/course/lesson/user_summary'),
+          expect.objectContaining({ method: 'POST' })
+        );
+      });
+      await waitFor(() => {
+        expect(draftCard.textContent).toContain('已写入本讲笔记');
+      });
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

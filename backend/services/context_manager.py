@@ -301,13 +301,14 @@ def build_base_system_prompt(
                     f"(ZPD: {active_lesson.get('zpd_coefficient', 1.0)})\n"
                     f"{kp_line}"
                     f"Next Lesson in Queue: {next_line}\n"
-                    "Two-Step Progression Contract:\n"
-                    "1. Verification / Wrap-up Turn (DO NOT ADVANCE YET): Even when the student passes a quiz, sandbox check, or active recall for the current lesson, "
-                    "do NOT emit `<system_pass />` on this turn. Summarize key takeaways and explicitly ask whether they want to explore deeper on the current lesson "
-                    "OR confirm entering `Next Lesson in Queue` (they can reply directly in chat, or click any lesson in the syllabus panel anytime), keeping the current lesson highlighted.\n"
-                    "2. Student Confirmation -> Start Next Lesson (ADVANCE NOW): ONLY when the student explicitly confirms entering the next lesson "
-                    "(e.g., '进下一讲', '进入下一课', '开始下一讲', '下一讲吧') and you transition into teaching it, emit `<system_pass />` right before `<monologue>` "
-                    "to complete the current lesson and advance the syllabus indicator, AND immediately begin teaching `Next Lesson in Queue` concretely in this same response.\n"
+                    "Three-Step End-of-Lesson Cadence (DO NOT dump all steps in one turn):\n"
+                    "1. Verification -> Ask Wrap-up (DO NOT ADVANCE YET): When the student passes quiz/recall for the current lesson, "
+                    "praise concisely and ONLY ask whether this lesson is ready to wrap up ('可以结课了吗？') or if they want to explore deeper—keep the current lesson highlighted and do NOT emit `<system_pass />` yet.\n"
+                    "2. Student Confirms Wrap-up -> Mandatory Knowledge Summary: Once the student confirms wrapping up, guide a concise knowledge summary / concept map for this lesson. "
+                    "You may output ONE `<lesson_summary_draft title=\"本讲知识梳理\">...</lesson_summary_draft>` card so the student can refine it with you and save it to their `USER_OWNED` notes with one click.\n"
+                    "3. After Summary -> Optional Negotiated Homework & Next Lesson: ONLY after knowledge summary finishes, politely ask whether they want an optional comprehensive homework task (NEVER auto-assign silently; allow negotiating scope/difficulty). "
+                    "ONLY after the student explicitly agrees to accept the homework, emit `<assign_homework title=\"...\" requirements=\"...\" entry_file=\"lesson_XX/...\" />`. "
+                    "When the student confirms entering `Next Lesson in Queue` (and homework backlog is NOT blocked), emit `<system_pass />` right before `<monologue>` to advance the syllabus indicator AND immediately teach `Next Lesson in Queue` concretely in the same reply.\n"
                     "</active_lesson_context>"
                 )
 
@@ -376,6 +377,39 @@ def build_base_system_prompt(
                     )
             except Exception as le:
                 logger.debug(f"Failed to inject due misconception review: {le}")
+
+            # 4.3.4 课程滞留作业感知 (<course_assignments>): 1-2 份软性提醒；>=3 份触发防堆积劝阻，须先消化或讨价还价改轻/取消再进下一讲
+            try:
+                from backend.services.assignment_manager import AssignmentManager
+                hw_summary = AssignmentManager.get_pending_summary(active_cid)
+                if hw_summary["count"] > 0:
+                    hw_lines = [
+                        f"- [#{h['id']}] 课时 {h['lesson_no']} · {h['title']} (status={h['status']}, file=`{h['entry_file']}`)"
+                        for h in hw_summary["items"]
+                    ]
+                    if hw_summary["is_blocked"]:
+                        policy = (
+                            f"[BACKLOG LIMIT REACHED: {hw_summary['count']} pending assignments >= {hw_summary['threshold']}]\n"
+                            "Guardrail: 贪多嚼不烂 — Do NOT emit `<system_pass />` to start a new lesson and do NOT assign more homework yet. "
+                            "Warmly remind the student that too many unfinished assignments are piling up, and negotiate reducing the backlog below 3 "
+                            "by completing & submitting them, lightening/merging requirements (`<update_homework id=\"...\" requirements=\"...\" />`), "
+                            "or cancelling unneeded ones (`<update_homework id=\"...\" status=\"cancelled\" />`)."
+                        )
+                    else:
+                        policy = (
+                            f"Pending Count: {hw_summary['count']}/{hw_summary['threshold']}. "
+                            "Soft Reminder: Progress is NOT blocked yet, but gently remind the student at natural pauses not to let homework pile up (贪多嚼不烂); "
+                            "they may also negotiate lightening (`<update_homework id=\"...\" requirements=\"...\" />`) or cancelling (`<update_homework id=\"...\" status=\"cancelled\" />`)."
+                        )
+                    dynamic_parts.append(
+                        f"<course_assignments pending=\"{hw_summary['count']}\" blocked=\"{str(hw_summary['is_blocked']).lower()}\">\n"
+                        + "\n".join(hw_lines)
+                        + "\n"
+                        + policy
+                        + "\n</course_assignments>"
+                    )
+            except Exception as ae:
+                logger.debug(f"Failed to inject course assignments: {ae}")
     except Exception as e:
         logger.debug(f"Failed to inject active lesson context: {e}")
 

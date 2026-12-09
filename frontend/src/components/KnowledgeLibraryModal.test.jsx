@@ -477,4 +477,67 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
     // Zero Emoji enforcement
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
+
+  it('13. Opens directly into homework file edit mode and submits via save-and-submit button (ISSUE-73)', async () => {
+    const onSubmitAssignment = vi.fn();
+    const onClose = vi.fn();
+    const baseFetch = global.fetch;
+    global.fetch = vi.fn((url, options) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/materials/content') && urlStr.includes('paginator.py')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ content: '# initial starter\n' })
+        });
+      }
+      if (urlStr.includes('/api/chat/materials/save')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success' })
+        });
+      }
+      if (urlStr.includes('/api/chat/course/assignments/42/submit')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            status: 'success',
+            assignment: { id: 42, status: 'submitted', title: '分页器实现', entry_file: 'Sandbox/lesson_01/paginator.py' },
+            submit_command: '/submit [assignment_id=42] Sandbox/lesson_01/paginator.py'
+          })
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    const { container } = render(
+      <KnowledgeLibraryModal
+        isOpen={true}
+        onClose={onClose}
+        initialCourseId="default"
+        initialFilePath="Sandbox/lesson_01/paginator.py"
+        initialMode="edit"
+        activeAssignment={{
+          id: 42,
+          lesson_no: 1,
+          title: '分页器实现',
+          requirements: '支持边界裁剪',
+          entry_file: 'Sandbox/lesson_01/paginator.py',
+          status: 'assigned'
+        }}
+        onSubmitAssignment={onSubmitAssignment}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/分页器实现/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /保存并提交批改/ })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /保存并提交批改/ }));
+
+    await waitFor(() => {
+      expect(onSubmitAssignment).toHaveBeenCalledWith('/submit [assignment_id=42] Sandbox/lesson_01/paginator.py');
+    });
+    expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
+  });
 });

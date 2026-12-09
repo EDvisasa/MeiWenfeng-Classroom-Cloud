@@ -88,6 +88,10 @@ export default function StatusPanel({
   onSelectLesson,
   onRunSlashCommand,
   onFileClick,
+  assignments = [],
+  assignmentBacklogBlocked = false,
+  onOpenAssignment,
+  onCancelAssignment,
   isStreaming = false,
   autoSummarize = true,
   onToggleAutoSummarize,
@@ -537,6 +541,58 @@ export default function StatusPanel({
                   )}
                 </div>
               )}
+            </div>
+          );
+        })()}
+
+        {/* 课后待办作业提醒卡 (ISSUE-73): 无作业不占位，有作业时轻量化展示 */}
+        {Array.isArray(assignments) && assignments.length > 0 && (() => {
+          const hwStatusLabels = {
+            assigned: '待完成',
+            revision_needed: '待修改',
+            submitted: '已提交'
+          };
+          return (
+            <div className={`course-assignments-card${assignmentBacklogBlocked ? ' blocked' : ''}`} aria-label="课后待办作业">
+              <div className="course-assignments-header">
+                <span className="course-assignments-title">课后待办作业</span>
+                <span className={`course-assignments-count${assignmentBacklogBlocked ? ' blocked' : ''}`}>
+                  {assignments.length}/3{assignmentBacklogBlocked ? ' · 滞留过多' : ''}
+                </span>
+              </div>
+              {assignmentBacklogBlocked && (
+                <div className="course-assignments-warning">
+                  贪多嚼不烂：滞留作业已达上限，请先提交、商量改轻或取消后再开新讲。
+                </div>
+              )}
+              <div className="course-assignments-list" role="list">
+                {assignments.map((hw) => (
+                  <div key={hw.id} className={`course-assignment-item status-${hw.status}`} role="listitem">
+                    <button
+                      type="button"
+                      className="course-assignment-main-btn"
+                      onClick={() => onOpenAssignment && onOpenAssignment(hw)}
+                      title={`打开并编辑 ${hw.entry_file}`}
+                    >
+                      <span className="course-assignment-lesson">课时 {hw.lesson_no}</span>
+                      <span className="course-assignment-title">{hw.title}</span>
+                      <span className={`course-assignment-status status-${hw.status}`}>
+                        {hwStatusLabels[hw.status] || hw.status}
+                      </span>
+                    </button>
+                    {onCancelAssignment && (
+                      <button
+                        type="button"
+                        className="course-assignment-cancel-btn"
+                        onClick={() => onCancelAssignment(hw)}
+                        title="取消该项作业"
+                      >
+                        取消
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           );
         })()}

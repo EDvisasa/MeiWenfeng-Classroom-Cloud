@@ -37,12 +37,23 @@ class MaterialsManager:
 
         return base_materials
 
+    SANDBOX_EDITABLE_EXTS = {
+        ".md", ".txt", ".py", ".c", ".cpp", ".cc", ".h", ".hpp",
+        ".js", ".jsx", ".ts", ".tsx", ".json", ".csv", ".html",
+        ".css", ".sql", ".yaml", ".yml", ".xml", ".java", ".go", ".rs",
+    }
+
     @classmethod
     def _is_allowed_editable_path(cls, rel_path: str, safe_path: str) -> bool:
-        if safe_path.endswith(".md"):
-            return True
         norm_rel = (rel_path or "").replace("\\", "/").strip().lstrip("/")
-        return norm_rel == "Settings/glossary.json"
+        ext = os.path.splitext(safe_path)[1].lower()
+        if ext == ".md":
+            return True
+        if norm_rel == "Settings/glossary.json":
+            return True
+        if norm_rel.startswith("Sandbox/") and ext in cls.SANDBOX_EDITABLE_EXTS:
+            return True
+        return False
 
     @classmethod
     def _get_safe_path(cls, rel_path: str, course_id: Optional[str] = None, require_md: bool = False) -> str:
@@ -51,7 +62,7 @@ class MaterialsManager:
         if not os.path.normcase(safe_path).startswith(os.path.normcase(materials_dir)):
             raise ValueError("Forbidden: Directory traversal attempt")
         if require_md and not cls._is_allowed_editable_path(rel_path, safe_path):
-            raise ValueError("Forbidden: Only .md files can be modified")
+            raise ValueError("Forbidden: File type not allowed for modification")
         return safe_path
 
     @classmethod
@@ -145,15 +156,39 @@ class MaterialsManager:
             cat_path = os.path.join(materials_dir, category)
             files_list = []
             if os.path.exists(cat_path):
-                for file in sorted(os.listdir(cat_path)):
-                    is_md = file.endswith(".md")
-                    is_glossary_json = category == "Settings" and file == "glossary.json"
-                    if is_md or is_glossary_json:
-                        rel_path = f"{category}/{file}"
-                        files_list.append({
-                            "name": file[:-3] if is_md else file,
-                            "path": rel_path
-                        })
+                if category == "Sandbox":
+                    # Recursively surface cross-discipline practice/homework files under Sandbox/lesson_XX/
+                    for walk_root, dirnames, filenames in os.walk(cat_path):
+                        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+                        for file in sorted(filenames):
+                            ext = os.path.splitext(file)[1].lower()
+                            if ext not in cls.SANDBOX_EDITABLE_EXTS:
+                                continue
+                            full_f = os.path.join(walk_root, file)
+                            sub_rel = os.path.relpath(full_f, cat_path).replace("\\", "/")
+                            rel_path = f"{category}/{sub_rel}"
+                            display_name = sub_rel[:-3] if (ext == ".md" and "/" not in sub_rel) else sub_rel
+                            files_list.append({
+                                "name": display_name,
+                                "path": rel_path,
+                            })
+                    files_list.sort(key=lambda item: item["path"])
+                else:
+                    for file in sorted(os.listdir(cat_path)):
+                        full_f = os.path.join(cat_path, file)
+                        if not os.path.isfile(full_f):
+                            continue
+                        ext = os.path.splitext(file)[1].lower()
+                        is_md = ext == ".md"
+                        is_lesson_html = category == "Lessons" and ext == ".html"
+                        is_glossary_json = category == "Settings" and file == "glossary.json"
+                        if is_md or is_lesson_html or is_glossary_json:
+                            rel_path = f"{category}/{file}"
+                            files_list.append({
+                                "name": file[:-3] if is_md else file,
+                                "path": rel_path,
+                                **({"read_only": True} if is_lesson_html else {}),
+                            })
             if files_list or category in preferred_order:
                 tree.append({
                     "category": category,

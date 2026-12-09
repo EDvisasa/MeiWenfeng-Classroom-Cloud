@@ -60,13 +60,13 @@ domain: project-planning
 - **Verification Command**: `pytest backend/tests/test_sandbox_vfs.py backend/tests/test_openclaw_bridge.py backend/tests/test_context_manager.py`
 
 ### <a id="issue-01"></a>[ISSUE-01] `/submit` 判题与沙盒演进的前端深度适配
-- **Status**: `TODO` (高优先级)
+- **Status**: `DONE` (已完成 - 2026-12-10，随 [`ISSUE-73`](#issue-73) 同步闭环)
 - **User Story**: 作为前端学习用户，当后台 AI 调用 `replace_file_content` 升级练习关卡或更新代码沙盒时，我希望在聊天卡片中清晰看到美观的高亮 Diff 对比与友好的组件命名，而不是晦涩的原始参数。
-- **Affected Files**: [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx), `frontend/src/utils/blockParser.js`
+- **Affected Files**: [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx), [`frontend/src/index.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css), [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)
 - **Acceptance Criteria**: 
-  1. `ToolBlock` 正确捕获 `replace_file_content` 并显示为“🛠️ 演进实操沙盒卡片”；
-  2. 点击可展开查看 `Before / After` 差异视图。
-- **Verification Command**: `cd frontend && npm run test`
+  1. [x] `ToolBlock` 正确捕获 `replace_file_content` 并显示为零 Emoji 友好卡片名「演进实操沙盒」；
+  2. [x] 点击可展开查看目标路径与 `Before / After` 差异视图。
+- **Verification Command**: `npm --prefix frontend test -- --run src/components/ChatPanel.test.jsx`
 
 ### <a id="issue-02"></a>[ISSUE-02] 学习决策记录 (LDR) 引擎打通与闭环写入
 - **Status**: `DONE` (已由 [`ISSUE-72`](#issue-72) 演进重构并完整闭环 — 2026-12-10，收口 `Bug #61`)
@@ -1603,28 +1603,47 @@ domain: project-planning
 ---
 
 ### <a id="issue-73"></a>[ISSUE-73] Phase 4：全学科协商式作业闭环、UI 待办提醒、沙盒边界统一与课后总结引导
-- **Status**: `TODO` (P1 / 收口 `Bug #63`, `ISSUE-01`)
+- **Status**: `DONE` (已完成 - 2026-12-10，经 `/grill-me` 六大决策定案与 6 切片垂直 TDD 全量回归通过；收口 `Bug #63`, `ISSUE-01`)
 - **Parent**: `PLAN-05` (`Blocked by: ISSUE-71`)
-- **User Story**: 作为跨学科学习者，我希望单讲结束时系统必提醒做个人总结/知识框图，同时以“先询问、可讨价还价”的方式可选布置综合实战作业（不限于代码）；接下作业后界面清晰挂出待办卡片，点击卡片即可打开对应 `Sandbox/lesson_XX/` 文件编辑并一键提交批改，批改通过后自动将作业进度、项点与导师评语概括归档至 `Lessons/xx.md`。
+- **User Story**: 作为跨学科学习者，我希望单讲结束按「确认结课 → 知识梳理草案一键写入 `USER_OWNED` → 可选协商留作业」的自然节奏推进；接下作业后在右侧栏看到轻量待办卡（1–2 份 AI 软提醒，≥3 份触发防堆积劝阻须先交完/商量改轻/取消），点击直达档案库编辑器修改对应 `Sandbox/lesson_XX/` 文件并一键提交批改，批改通过后自动精准回写所属课时的 `Lessons/XX.md` `AI_MANAGED` 区。
 - **What to build**:
-  1. **作业数据模型与协商状态机 (`course_assignments`)**：新增表记录 `course_id`, `lesson_no`, `title`, `requirements`, `sandbox_dir`, `entry_file`, `status` (`assigned`/`submitted`/`revision_needed`/`verified`/`cancelled`), `feedback_summary`；导师 Prompt 强制遵守“绝不静默强留作业、必先询问并允许讨价还价”，同时固定触发“课后自我总结/知识框图”必要提醒；
-  2. **沙盒物理隔离统一与资料树扩展**：让 [`SandboxVFS`](file:///d:/MeiWenfeng-Classroom/backend/services/sandbox_vfs.py) 及 `ReadFileTool` / `GrepSearchTool` 严格对齐当前 `active_course_id` 沙盒；放开 [`MaterialsManager.build_knowledge_tree`](file:///d:/MeiWenfeng-Classroom/backend/services/materials_manager.py) 与预览编辑器支持代码文件（`.py`/`.c`/`.js` 等）与 `Lessons/*.html`；
-  3. **前端作业卡片与一键提交批改闭环**：状态栏/课堂区显示待完成作业提醒卡片 → 点击直达编辑器修改保存 → 点击「提交批改」回传明确路径触发 AI 真实 `read_file` 核验；批改通过后自动将评语概括与草稿路径写回 `Lessons/xx.md` 的 `AI_MANAGED` 区块；同步优化 `replace_file_content` 卡片 Diff 展示（`ISSUE-01`）。
+  1. **沙盒物理隔离统一与跨学科资料树 (`sandbox_vfs.py` / `agent_tools.py` / `materials_manager.py`)**：`SandboxVFS` 动态绑定活跃课程沙盒；`ReadFileTool` / `GrepSearchTool` 相对路径优先绑定当前课程沙盒并严禁 `..` 穿越（保留绝对路径兼容 `@file`）；`MaterialsManager` 递归扫描 `Sandbox/lesson_XX/` 全学科安全文本/代码白名单（严禁 `.exe/.bat/.ps1/.sh/.dll`）并支持 `Lessons/*.html` 只读展示；
+  2. **作业状态机与精准回写 (`database.py` / `assignment_manager.py` / `lesson_doc.py`)**：新增 `course_assignments` 表与 `AssignmentManager`（立项建初始草稿 + Git 快照、提交、协商改轻/取消、批改通过自动回写所属原课时的 `Lessons/XX.md` `AI_MANAGED` 块且零改动 `USER_OWNED`）；`lesson_doc.py` 新增受控 `update_user_owned_section`；
+  3. **三步结课节奏、两级防堆积感知与批改路由 (`side_effects.py` / `response_pipeline.py` / `context_manager.py` / `slash_handler.py` / `routers/course.py`)**：新增 `<assign_homework>` / `<update_homework>` / `<grade_homework>` 标签处理与记忆清洗；上课态 `<active_lesson_context>` 升级三步自然结课节奏，`<course_assignments>` 注入待办清单（1–2 份软提醒，≥3 份 `BACKLOG LIMIT REACHED` 禁推新课）；`/submit [assignment_id=X]` 注入强制 `read_file` 与 `<grade_homework>` 契约；新增作业与 `USER_OWNED` 笔记 REST 接口；
+  4. **前端全闭环零 Emoji UI (`StatusPanel.jsx` / `KnowledgeLibraryModal.jsx` / `ChatPanel.jsx` / `App.jsx` / `blockParser.js` / `index.css`)**：右侧栏按需挂出零 Emoji 待办作业卡与滞留预警；点击直达 `KnowledgeLibraryModal` 编辑并「保存并提交批改」；`<lesson_summary_draft>` 草案卡支持一键「写入本讲笔记 (`USER_OWNED`)」；`ToolBlock` 为 `replace_file_content` 提供零 Emoji「演进实操沙盒」与 `Before / After` 差异视图（收口 `ISSUE-01`）。
 - **Affected Files**:
-  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/assignment_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/assignment_manager.py)
   - [`backend/services/sandbox_vfs.py`](file:///d:/MeiWenfeng-Classroom/backend/services/sandbox_vfs.py)
   - [`backend/services/agent_tools.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py)
   - [`backend/services/materials_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/materials_manager.py)
+  - [`backend/curator/lesson_doc.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/lesson_doc.py)
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/side_effects.py`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py)
+  - [`backend/services/response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py)
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
   - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
+  - [`backend/services/memory_search_engine.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_search_engine.py)
   - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+  - [`frontend/src/utils/blockParser.js`](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/blockParser.js)
   - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx)
-  - [`frontend/src/components/PreviewEditModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/PreviewEditModal.jsx)
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
   - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/index.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css)
+  - [`backend/tests/test_assignment_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_assignment_manager.py)
+  - [`backend/tests/test_sandbox_vfs.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_sandbox_vfs.py)
+  - [`backend/tests/test_agent_tools.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_agent_tools.py)
+  - [`backend/tests/test_materials_save.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_materials_save.py)
+  - [`backend/tests/test_lesson_course_flow.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_lesson_course_flow.py)
+  - [`frontend/src/utils/blockParser.test.js`](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/blockParser.test.js)
+  - [`frontend/src/components/StatusPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.test.jsx)
+  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)
+  - [`frontend/src/components/KnowledgeLibraryModal.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)
 - **Acceptance Criteria**:
-  - [ ] 未经学生确认不会自动生成作业单；确认后 UI 呈现待办作业卡片，支持全学科文件编辑与一键提交批改；
-  - [ ] 批改通过后 `Lessons/xx.md` 的 `AI_MANAGED` 区自动更新进度、项点、评语概括与 `Sandbox/lesson_XX/` 路径，且 `USER_OWNED` 区零改动；
-  - [ ] `SandboxVFS` 与 `ReadFileTool` / `GrepSearchTool` 严格隔离当前课程沙盒，资料树可见代码与 `.html` 文件。
-- **Verification Command**: `python -m pytest backend/tests/test_sandbox_vfs.py backend/tests/test_agent_tools.py backend/tests/test_materials_save.py -q && npm --prefix frontend test -- --run`
+  - [x] 结课遵循「确认结课 → 知识梳理草案卡一键写 `USER_OWNED` → 可选协商留作业」三步自然节奏；未经确认绝不自动建单；
+  - [x] 待办作业 1–2 份软性提醒，≥3 份触发防堆积劝阻与讨价还价改轻/取消出口；批改通过后精准回写所属原课时 `Lessons/XX.md` `AI_MANAGED` 区且零改动 `USER_OWNED`；
+  - [x] `SandboxVFS` 与 `ReadFileTool` / `GrepSearchTool` 统一课程沙盒隔离，资料树递归展示 `Sandbox/lesson_XX/` 全学科文件与 `Lessons/*.html` 只读微课，且 `replace_file_content` 展示零 Emoji Before/After 差异卡片。
+- **Verification Command**: `python -m pytest backend/tests/test_assignment_manager.py backend/tests/test_sandbox_vfs.py backend/tests/test_agent_tools.py backend/tests/test_materials_save.py backend/tests/test_lesson_course_flow.py -q && npm --prefix frontend test -- --run`
 
 ---
 

@@ -391,4 +391,30 @@ Content inside explainer.
     expect(result[1].data.ldr_id).toBe(12);
     expect(result[1].data.question).toBe('空指针解引用结果？');
   });
+
+  // Behavior 20: ISSUE-73 (strip homework control tags and parse <lesson_summary_draft>)
+  it('should strip homework control tags and parse <lesson_summary_draft> into a structured card block', () => {
+    const input = [
+      '我们来整理一下本讲的知识框图：',
+      '<lesson_summary_draft title="第一讲知识梳理">',
+      '- 核心概念 A',
+      '- 核心概念 B',
+      '</lesson_summary_draft>',
+      '<assign_homework title="综合实战" requirements="完成推演" entry_file="lesson_01/hw.md" />',
+      '<update_homework id="1" status="cancelled" />',
+      '<grade_homework id="2" status="verified" summary="通过" />'
+    ].join('\n');
+
+    const result = parseAndMergeBlocks(input, false);
+
+    expect(result).toEqual([
+      { type: 'text', text: '我们来整理一下本讲的知识框图：' },
+      {
+        type: 'lesson_summary_draft',
+        title: '第一讲知识梳理',
+        text: '- 核心概念 A\n- 核心概念 B',
+        status: 'done'
+      }
+    ]);
+  });
 });

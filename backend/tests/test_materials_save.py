@@ -28,12 +28,21 @@ def test_save_material_content_tracer_bullet():
     assert read_content == test_content
 
 def test_save_material_content_security_guardrails():
-    """Verify that path traversal and non-md extensions are strictly blocked."""
+    """Verify that path traversal, dangerous executables, and non-md outside Sandbox are strictly blocked."""
     with pytest.raises(ValueError, match="Directory traversal attempt"):
         MaterialsManager.save_material_content("../../windows/system32/hack.md", "hack")
-        
-    with pytest.raises(ValueError, match="Only .md files can be modified"):
-        MaterialsManager.save_material_content("Sandbox/hack.py", "print('hack')")
+
+    # Dangerous executable in Sandbox is blocked
+    with pytest.raises(ValueError, match="not allowed"):
+        MaterialsManager.save_material_content("Sandbox/hack.ps1", "Remove-Item *")
+
+    # Non-md code file outside Sandbox is blocked
+    with pytest.raises(ValueError, match="not allowed"):
+        MaterialsManager.save_material_content("References/hack.py", "print('hack')")
+
+    # Safe cross-discipline code/text inside Sandbox/lesson_XX/ IS allowed (ISSUE-73 / Bug #63)
+    assert MaterialsManager.save_material_content("Sandbox/lesson_01/practice.py", "print('ok')") is True
+    assert MaterialsManager.get_material_content("Sandbox/lesson_01/practice.py") == "print('ok')"
 
 def test_api_materials_save_endpoint(monkeypatch):
     """
@@ -77,16 +86,48 @@ def test_api_materials_save_endpoint(monkeypatch):
         assert res_traversal.status_code == 403
         assert "Directory traversal attempt" in res_traversal.json()["detail"]
 
-        # Test extension rejection (403)
-        res_ext = client.post("/api/chat/materials/save", json={"path": "Sandbox/test.py", "content": "print('hack')"})
+        # Test dangerous executable extension rejection (403)
+        res_ext = client.post("/api/chat/materials/save", json={"path": "Sandbox/test.exe", "content": "hack"})
         assert res_ext.status_code == 403
-        assert "Only .md files can be modified" in res_ext.json()["detail"]
+        assert "not allowed" in res_ext.json()["detail"]
+
+        # Test Lessons/*.html read-only protection (403 on write)
+        res_html = client.post("/api/chat/materials/save", json={"path": "Lessons/demo.html", "content": "<h1>hi</h1>"})
+        assert res_html.status_code == 403
 
     finally:
         base_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         full_path = os.path.join(base_root, "data", "materials", rel_path)
         if os.path.exists(full_path):
             os.remove(full_path)
+
+
+def test_knowledge_tree_includes_nested_sandbox_code_and_lesson_html(isolate_materials_root):
+    """TDD [ISSUE-73 / Bug #63]: Knowledge tree recursively surfaces Sandbox/lesson_XX/ code/text and Lessons/*.html."""
+    cid = "tree_cross_discipline"
+    MaterialsManager.create_course(cid, "跨学科目录树测试")
+    base = os.path.join(isolate_materials_root, "courses", cid)
+
+    os.makedirs(os.path.join(base, "Sandbox", "lesson_01"), exist_ok=True)
+    with open(os.path.join(base, "Sandbox", "lesson_01", "homework.py"), "w", encoding="utf-8") as f:
+        f.write("print('hw')\n")
+    with open(os.path.join(base, "Sandbox", "lesson_01", "case_study.md"), "w", encoding="utf-8") as f:
+        f.write("# 案例推演\n")
+    with open(os.path.join(base, "Sandbox", "lesson_01", "bad.exe"), "w", encoding="utf-8") as f:
+        f.write("binary")
+    with open(os.path.join(base, "Lessons", "0001-interactive.html"), "w", encoding="utf-8") as f:
+        f.write("<html><body>demo</body></html>")
+
+    tree = MaterialsManager.build_knowledge_tree(cid)
+    sandbox_group = next(g for g in tree if g["category"] == "Sandbox")
+    sandbox_paths = [f["path"] for f in sandbox_group["files"]]
+    assert "Sandbox/lesson_01/homework.py" in sandbox_paths
+    assert "Sandbox/lesson_01/case_study.md" in sandbox_paths
+    assert "Sandbox/lesson_01/bad.exe" not in sandbox_paths
+
+    lessons_group = next(g for g in tree if g["category"] == "Lessons")
+    lessons_paths = [f["path"] for f in lessons_group["files"]]
+    assert "Lessons/0001-interactive.html" in lessons_paths
 
 
 def test_settings_files_visible_sync_bidirectionally_to_db_and_commit_git(isolate_materials_root, monkeypatch):

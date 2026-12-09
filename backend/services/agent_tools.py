@@ -191,7 +191,12 @@ class ReadFileTool(AgentTool):
         path = params.get("path", "")
         if not path:
             return "[Error] No path provided."
-        
+
+        resolved_path, err = _resolve_workspace_relative_path(path, course_id=params.get("course_id"))
+        if err:
+            return err
+        path = resolved_path
+
         if not os.path.exists(path):
             return f"[Error] File not found: {path}"
         
@@ -388,7 +393,12 @@ class GrepSearchTool(AgentTool):
         query = params.get("query", "")
         if not dir_path or not query:
             return "[Error] dir_path and query are required."
-        
+
+        resolved_dir, err = _resolve_workspace_relative_path(dir_path, course_id=params.get("course_id"))
+        if err:
+            return err
+        dir_path = resolved_dir
+
         if not os.path.isdir(dir_path):
             return f"[Error] Directory not found: {dir_path}"
             
@@ -418,6 +428,54 @@ class GrepSearchTool(AgentTool):
             return f"No results found for '{query}' in {dir_path}."
             
         return "\n".join(results)
+
+def _get_active_course_workspace_dir(course_id: Optional[str] = None) -> str:
+    """Resolves the active course root directory (containing Lessons/, Sandbox/, etc.)."""
+    try:
+        from backend.services.course_manager import get_active_course_id
+        from backend.services.materials_manager import MaterialsManager
+        cid = course_id or get_active_course_id()
+        workspace_dir = os.path.realpath(MaterialsManager._get_materials_dir(cid))
+    except Exception:
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workspace_dir = os.path.realpath(os.path.join(project_root, "data", "materials"))
+    os.makedirs(workspace_dir, exist_ok=True)
+    return workspace_dir
+
+
+def _resolve_workspace_relative_path(raw_path: str, course_id: Optional[str] = None) -> tuple:
+    """
+    Resolves relative tool paths cleanly inside the active course's Sandbox/ (or course workspace
+    for prefixed paths like Sandbox/..., Lessons/..., References/..., LDRs/..., Settings/...),
+    strictly blocking any `..` directory traversal outside the course workspace.
+    Explicit absolute paths (e.g. user-attached PDFs/IDE files) are preserved unchanged.
+    """
+    cleaned = (raw_path or "").strip()
+    if not cleaned:
+        return "", "[Error] Empty path provided."
+    if os.path.isabs(cleaned) or cleaned.startswith("/") or cleaned.startswith("\\"):
+        return cleaned, None
+
+    norm_rel = cleaned.replace("\\", "/")
+    workspace_dir = _get_active_course_workspace_dir(course_id)
+    sandbox_dir = _get_active_sandbox_dir(course_id)
+
+    top_segment = norm_rel.split("/", 1)[0]
+    if top_segment in ("Sandbox", "Lessons", "References", "LDRs", "Settings"):
+        base_dir = workspace_dir
+    else:
+        base_dir = sandbox_dir
+
+    candidate = os.path.realpath(os.path.join(base_dir, norm_rel))
+    try:
+        common = os.path.commonpath([workspace_dir, candidate])
+    except ValueError:
+        return "", f"[Error] GUARDRAIL BLOCKED: Access violation outside active course workspace ({raw_path})"
+    if common != workspace_dir:
+        return "", f"[Error] GUARDRAIL BLOCKED: Access violation outside active course workspace ({raw_path})"
+
+    return candidate, None
+
 
 def _get_active_sandbox_dir(course_id: Optional[str] = None) -> str:
     """Resolves the current active sandbox directory based on active course or course_id parameter."""

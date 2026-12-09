@@ -194,3 +194,40 @@ def test_bash_tool_approval_timeout():
     
     assert result == "[Error] Command approval timed out after 60 seconds."
     assert approval_id not in PENDING_APPROVALS
+
+
+def test_read_and_grep_tools_resolve_relative_paths_inside_active_course_sandbox_and_block_traversal(mock_db_path, tmp_path, monkeypatch):
+    """
+    TDD [ISSUE-73 / Bug #63]:
+    1. ReadFileTool and GrepSearchTool resolve relative paths inside active course's Sandbox/ (or course workspace).
+    2. Relative path traversal (`../..`) is blocked with GUARDRAIL BLOCKED.
+    """
+    from backend.services.materials_manager import MaterialsManager
+    from backend.services.course_manager import create_course, set_active_course_id
+    from backend.services.agent_tools import GrepSearchTool
+
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: str(tmp_path)))
+    create_course("course_hw_iso", "作业隔离测试")
+    set_active_course_id("course_hw_iso")
+
+    sandbox_file = tmp_path / "courses" / "course_hw_iso" / "Sandbox" / "lesson_01" / "notes.md"
+    sandbox_file.parent.mkdir(parents=True, exist_ok=True)
+    sandbox_file.write_text("# 作业笔记\n核心关键词: ALPHA_TOKEN_42\n", encoding="utf-8")
+
+    reader = ReadFileTool()
+    out_rel = reader.execute({"path": "lesson_01/notes.md"})
+    assert "ALPHA_TOKEN_42" in out_rel
+
+    out_prefixed = reader.execute({"path": "Sandbox/lesson_01/notes.md"})
+    assert "ALPHA_TOKEN_42" in out_prefixed
+
+    out_escape = reader.execute({"path": "../../secret.txt"})
+    assert "GUARDRAIL BLOCKED" in out_escape
+
+    grepper = GrepSearchTool()
+    grep_out = grepper.execute({"dir_path": "lesson_01", "query": "ALPHA_TOKEN_42"})
+    assert "ALPHA_TOKEN_42" in grep_out
+
+    grep_escape = grepper.execute({"dir_path": "../../", "query": "secret"})
+    assert "GUARDRAIL BLOCKED" in grep_escape
+

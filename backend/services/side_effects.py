@@ -292,6 +292,104 @@ class LdrReviewHandler:
         return res
 
 
+class AssignHomeworkHandler:
+    """Creates a negotiated homework assignment after explicit student confirmation (ISSUE-73)."""
+
+    def handle(self, attrs: dict, content: str):
+        title = (attrs.get("title") or "").strip()
+        requirements = (attrs.get("requirements") or content or "").strip()
+        if not title and not requirements:
+            return None
+
+        from backend.services.course_manager import get_active_course, get_active_course_id
+        from backend.services.assignment_manager import AssignmentManager
+
+        course_id = attrs.get("course_id") or get_active_course_id()
+        active_lesson = get_active_course(course_id)
+        raw_lno = attrs.get("lesson_no")
+        lesson_no = int(raw_lno) if raw_lno and str(raw_lno).isdigit() else (active_lesson.get("lesson_no") if active_lesson else 1)
+        entry_file = attrs.get("entry_file") or attrs.get("file")
+
+        hw = AssignmentManager.create_assignment(
+            course_id=course_id,
+            lesson_no=lesson_no,
+            title=title or f"课时 {lesson_no} 综合实战作业",
+            requirements=requirements,
+            entry_file=entry_file,
+        )
+        logger.info(f"Created negotiated assignment #{hw['id']} ({hw['entry_file']}) for course={course_id}")
+        return {
+            "type": "system_hint",
+            "icon": "book",
+            "hint_kind": "homework_assigned",
+            "text": f"已建立课后作业：{hw['title']}（草稿文件：{hw['entry_file']}）",
+            "course_id": course_id,
+            "assignment_id": hw["id"],
+        }
+
+
+class UpdateHomeworkHandler:
+    """Updates negotiated homework requirements or cancels an assignment (ISSUE-73)."""
+
+    def handle(self, attrs: dict, content: str):
+        raw_id = attrs.get("id") or attrs.get("assignment_id")
+        if not raw_id or not str(raw_id).strip().isdigit():
+            return None
+        aid = int(str(raw_id).strip())
+        from backend.services.assignment_manager import AssignmentManager
+
+        updated = AssignmentManager.update_assignment(
+            aid,
+            requirements=attrs.get("requirements"),
+            title=attrs.get("title"),
+            status=attrs.get("status"),
+        )
+        if not updated:
+            return None
+        logger.info(f"Updated assignment #{aid}: status={updated['status']}")
+        return {
+            "type": "system_hint",
+            "icon": "book",
+            "hint_kind": "homework_updated",
+            "text": f"作业「{updated['title']}」状态已更新为：{updated['status']}",
+            "course_id": updated["course_id"],
+            "assignment_id": updated["id"],
+        }
+
+
+class GradeHomeworkHandler:
+    """Records AI homework grading outcome and archives verified summary into Lessons/XX.md (ISSUE-73)."""
+
+    def handle(self, attrs: dict, content: str):
+        raw_id = attrs.get("id") or attrs.get("assignment_id")
+        if not raw_id or not str(raw_id).strip().isdigit():
+            return None
+        aid = int(str(raw_id).strip())
+        status = (attrs.get("status") or "").strip().lower()
+        if status not in ("verified", "revision_needed"):
+            return None
+        summary = (attrs.get("summary") or attrs.get("feedback") or content or "").strip()
+
+        from backend.services.assignment_manager import AssignmentManager
+        graded = AssignmentManager.grade_assignment(aid, status=status, feedback_summary=summary)
+        if not graded:
+            return None
+        logger.info(f"Graded assignment #{aid} -> {status}")
+        msg = (
+            f"作业「{graded['title']}」已通过验收，评语已归档至课时 {graded['lesson_no']} 档案。"
+            if status == "verified"
+            else f"作业「{graded['title']}」需进一步修改，请在待办卡片点击打开完善后重新提交。"
+        )
+        return {
+            "type": "system_hint",
+            "icon": "book",
+            "hint_kind": "homework_graded",
+            "text": msg,
+            "course_id": graded["course_id"],
+            "assignment_id": graded["id"],
+        }
+
+
 # Register handlers
 action_registry.register("system_pass", SystemPassHandler())
 action_registry.register("reset_pending_syllabus", ResetPendingSyllabusHandler())
@@ -302,3 +400,6 @@ action_registry.register("property_update", PropertyUpdateHandler())
 action_registry.register("finalize_mission", FinalizeMissionHandler())
 action_registry.register("ldr_record", LdrRecordHandler())
 action_registry.register("ldr_review", LdrReviewHandler())
+action_registry.register("assign_homework", AssignHomeworkHandler())
+action_registry.register("update_homework", UpdateHomeworkHandler())
+action_registry.register("grade_homework", GradeHomeworkHandler())

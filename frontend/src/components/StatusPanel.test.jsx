@@ -380,4 +380,51 @@ describe('StatusPanel Behavior Tests (ISSUE-56 Phase 1)', () => {
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
 
+  it('行为14 [ISSUE-73]：无作业时不占位；有待办作业时展示零 Emoji 作业卡片、滞留预警并支持点击打开与取消', () => {
+    const onOpenAssignment = vi.fn();
+    const onCancelAssignment = vi.fn();
+
+    // 1. No assignments -> card omitted completely
+    const { container, rerender } = render(
+      <StatusPanel
+        {...defaultProps}
+        assignments={[]}
+        assignmentBacklogBlocked={false}
+        onOpenAssignment={onOpenAssignment}
+        onCancelAssignment={onCancelAssignment}
+      />
+    );
+    expect(container.querySelector('.course-assignments-card')).not.toBeInTheDocument();
+
+    // 2. With 3 pending assignments (backlog blocked) -> renders card, warning, click & cancel
+    const hwList = [
+      { id: 11, lesson_no: 1, title: '分页器实现', status: 'revision_needed', entry_file: 'Sandbox/lesson_01/paginator.py' },
+      { id: 12, lesson_no: 2, title: '命理案例推演', status: 'assigned', entry_file: 'Sandbox/lesson_02/case.md' },
+      { id: 13, lesson_no: 2, title: '概念对比表', status: 'submitted', entry_file: 'Sandbox/lesson_02/table.md' },
+    ];
+    rerender(
+      <StatusPanel
+        {...defaultProps}
+        assignments={hwList}
+        assignmentBacklogBlocked={true}
+        onOpenAssignment={onOpenAssignment}
+        onCancelAssignment={onCancelAssignment}
+      />
+    );
+
+    const hwCard = container.querySelector('.course-assignments-card');
+    expect(hwCard).toBeInTheDocument();
+    expect(hwCard.textContent).toContain('分页器实现');
+    expect(hwCard.textContent).toContain('待修改');
+    expect(hwCard.textContent).toContain('滞留过多');
+    expect(/\p{Extended_Pictographic}/u.test(hwCard.textContent)).toBe(false);
+
+    fireEvent.click(screen.getByText(/分页器实现/));
+    expect(onOpenAssignment).toHaveBeenCalledWith(hwList[0]);
+
+    const cancelBtns = screen.getAllByRole('button', { name: '取消' });
+    fireEvent.click(cancelBtns[1]);
+    expect(onCancelAssignment).toHaveBeenCalledWith(hwList[1]);
+  });
+
 });

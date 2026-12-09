@@ -98,8 +98,12 @@ const KnowledgeLibraryModal = ({
   onClose,
   isDrafting = false,
   initialCourseId = 'default',
+  initialFilePath = null,
+  initialMode = 'preview',
+  activeAssignment = null,
   onFileSaved,
-  onCourseCreated
+  onCourseCreated,
+  onSubmitAssignment
 }) => {
   const [courses, setCourses] = useState([]);
   const [currentCourseId, setCurrentCourseId] = useState(initialCourseId);
@@ -121,6 +125,7 @@ const KnowledgeLibraryModal = ({
 
   // Saving state
   const [isSaving, setIsSaving] = useState(false);
+  const [isSubmittingHw, setIsSubmittingHw] = useState(false);
   const [saveStatus, setSaveStatus] = useState(null);
   const prevIsOpenRef = React.useRef(false);
 
@@ -216,7 +221,7 @@ const KnowledgeLibraryModal = ({
   };
 
   // Fetch file content
-  const loadFileContent = useCallback(async (relPath, courseId) => {
+  const loadFileContent = useCallback(async (relPath, courseId, desiredMode = 'preview') => {
     try {
       const q = new URLSearchParams({ path: relPath });
       if (courseId && courseId !== 'default') {
@@ -228,7 +233,7 @@ const KnowledgeLibraryModal = ({
         setFileContent(data.content || '');
         setEditedContent(data.content || '');
         setSelectedFilePath(relPath);
-        setMode('preview');
+        setMode(desiredMode);
         setSaveStatus(null);
       }
     } catch (e) {
@@ -245,11 +250,20 @@ const KnowledgeLibraryModal = ({
     if (justOpened) {
       fetchCourses();
       const targetId = initialCourseId || 'default';
-      setSelectedFilePath(null);
       setActiveWorkbenchView('file');
+      setSaveStatus(null);
+      if (initialFilePath) {
+        setMobileView('workbench');
+        if (targetId !== currentCourseId) {
+          setCurrentCourseId(targetId);
+        }
+        loadFileContent(initialFilePath, targetId, isDrafting ? 'preview' : (initialMode || 'preview'));
+        fetchTree(targetId);
+        return;
+      }
+      setSelectedFilePath(null);
       setFileContent('');
       setEditedContent('');
-      setSaveStatus(null);
       setMobileView('tree');
       if (targetId !== currentCourseId) {
         setCurrentCourseId(targetId);
@@ -260,7 +274,7 @@ const KnowledgeLibraryModal = ({
     if (activeWorkbenchView === 'ldr') {
       fetchCourseLdrs(currentCourseId);
     }
-  }, [isOpen, currentCourseId, initialCourseId, fetchCourses, fetchTree, activeWorkbenchView, fetchCourseLdrs]);
+  }, [isOpen, currentCourseId, initialCourseId, initialFilePath, initialMode, isDrafting, fetchCourses, fetchTree, activeWorkbenchView, fetchCourseLdrs, loadFileContent]);
 
   // Handle course switch inside modal (display-only, does not alter external course state)
   const handleCourseChange = (e) => {
@@ -364,6 +378,50 @@ const KnowledgeLibraryModal = ({
     }
   };
 
+  // Save file and immediately submit linked homework assignment for AI read_file grading (ISSUE-73)
+  const handleSaveAndSubmitHomework = async () => {
+    if (!activeAssignment || isDrafting || !selectedFilePath) return;
+    setIsSubmittingHw(true);
+    setSaveStatus(null);
+    try {
+      const payload = { path: selectedFilePath, content: editedContent };
+      if (currentCourseId && currentCourseId !== 'default') {
+        payload.course_id = currentCourseId;
+      }
+      const saveRes = await fetch(`${API_BASE}/api/chat/materials/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!saveRes.ok) {
+        const err = await saveRes.json().catch(() => ({}));
+        setSaveStatus({ type: 'error', message: `保存失败: ${err.detail || saveRes.statusText}` });
+        return;
+      }
+      setFileContent(editedContent);
+      if (onFileSaved) {
+        onFileSaved(selectedFilePath, editedContent, currentCourseId);
+      }
+      const subRes = await fetch(`${API_BASE}/api/chat/course/assignments/${activeAssignment.id}/submit`, {
+        method: 'POST'
+      });
+      if (!subRes.ok) {
+        const err = await subRes.json().catch(() => ({}));
+        setSaveStatus({ type: 'error', message: `提交批改失败: ${err.detail || subRes.statusText}` });
+        return;
+      }
+      const subData = await subRes.json();
+      if (onSubmitAssignment && subData.submit_command) {
+        onSubmitAssignment(subData.submit_command);
+      }
+      if (onClose) onClose();
+    } catch (e) {
+      setSaveStatus({ type: 'error', message: `网络错误: ${e.message}` });
+    } finally {
+      setIsSubmittingHw(false);
+    }
+  };
+
   // Keyboard shortcut Ctrl+S / Cmd+S in editor
   const handleKeyDown = (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -406,8 +464,38 @@ const KnowledgeLibraryModal = ({
   const activeCategory = selectedFilePath
     ? selectedFilePath.split('/')[0]
     : '';
-  const isJsonFile = activeRawFileName.toLowerCase().endsWith('.json');
+  const activeExt = activeRawFileName.includes('.')
+    ? activeRawFileName.split('.').pop().toLowerCase()
+    : '';
   const isSettingsFile = activeCategory === 'Settings';
+  const isReadOnlyFile = activeCategory === 'Lessons' && activeExt === 'html';
+  const codeLangMap = {
+    json: 'json',
+    py: 'python',
+    js: 'javascript',
+    jsx: 'jsx',
+    ts: 'typescript',
+    tsx: 'tsx',
+    c: 'c',
+    cpp: 'cpp',
+    cc: 'cpp',
+    h: 'c',
+    hpp: 'cpp',
+    css: 'css',
+    html: 'html',
+    sql: 'sql',
+    yaml: 'yaml',
+    yml: 'yaml',
+    txt: 'text',
+    csv: 'text',
+    java: 'java',
+    go: 'go',
+    rs: 'rust',
+  };
+  const previewCodeLang = activeExt && activeExt !== 'md' ? (codeLangMap[activeExt] || null) : null;
+  const isMatchingAssignment = Boolean(
+    activeAssignment && selectedFilePath && activeAssignment.entry_file === selectedFilePath
+  );
 
   return (
     <div className="kl-modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
@@ -743,28 +831,49 @@ const KnowledgeLibraryModal = ({
                         type="button"
                         className={`kl-seg-btn ${mode === 'edit' ? 'active' : ''}`}
                         onClick={() => {
-                          if (!isDrafting) setMode('edit');
+                          if (!isDrafting && !isReadOnlyFile) setMode('edit');
                         }}
-                        disabled={isDrafting}
-                        title={isDrafting ? '目标拟定期禁止编辑' : '切换到编辑模式'}
+                        disabled={isDrafting || isReadOnlyFile}
+                        title={isDrafting ? '目标拟定期禁止编辑' : (isReadOnlyFile ? '交互 HTML 微课仅支持只读预览' : '切换到编辑模式')}
                       >
                         <Icons.Edit /> 编辑
                       </button>
                     </div>
 
                     {/* Action Buttons */}
-                    {mode === 'edit' && (
+                    {mode === 'edit' && !isReadOnlyFile && (
                       <button
                         type="button"
                         className="kl-btn-primary"
                         onClick={handleSave}
-                        disabled={isSaving || isDrafting}
+                        disabled={isSaving || isSubmittingHw || isDrafting}
                       >
                         <Icons.Save /> {isSaving ? '正在保存与同步...' : (isSettingsFile ? '保存并同步配置' : '保存并同步 RAG')}
                       </button>
                     )}
+                    {isMatchingAssignment && !isDrafting && (
+                      <button
+                        type="button"
+                        className="kl-btn-submit-hw"
+                        onClick={handleSaveAndSubmitHomework}
+                        disabled={isSaving || isSubmittingHw}
+                      >
+                        <Icons.Check /> {isSubmittingHw ? '正在提交批改...' : '保存并提交批改'}
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {isMatchingAssignment && (
+                  <div className="kl-assignment-banner">
+                    <div className="kl-assignment-banner-title">
+                      课时 {activeAssignment.lesson_no} 作业：{activeAssignment.title}
+                    </div>
+                    {activeAssignment.requirements && (
+                      <div className="kl-assignment-banner-req">{activeAssignment.requirements}</div>
+                    )}
+                  </div>
+                )}
 
                 {/* Status Notice Banner */}
                 {isDrafting && (
@@ -833,7 +942,7 @@ const KnowledgeLibraryModal = ({
                         }}
                       >
                         {editedContent
-                          ? (isJsonFile ? `\`\`\`json\n${editedContent}\n\`\`\`` : editedContent)
+                          ? (previewCodeLang ? `\`\`\`${previewCodeLang}\n${editedContent}\n\`\`\`` : editedContent)
                           : '*(该文档暂无内容)*'}
                       </ReactMarkdown>
                     </article>

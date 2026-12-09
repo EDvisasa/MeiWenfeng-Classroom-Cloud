@@ -246,6 +246,23 @@ def init_db():
     );
     """)
 
+    # 跨学科协商式作业任务表 (PLAN-05 / ISSUE-73)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS course_assignments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        course_id TEXT NOT NULL DEFAULT 'default',
+        lesson_no INTEGER NOT NULL DEFAULT 1,
+        title TEXT NOT NULL,
+        requirements TEXT DEFAULT '',
+        sandbox_dir TEXT NOT NULL,
+        entry_file TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'assigned',
+        feedback_summary TEXT DEFAULT '',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    """)
+
     # 多课题运行时状态持久表 (Bug #55)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS course_runtime_state (

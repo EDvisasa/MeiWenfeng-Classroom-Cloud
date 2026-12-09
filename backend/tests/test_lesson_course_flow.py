@@ -529,11 +529,13 @@ def test_next_command_strategy_and_progression_prompts(clean_and_reset_env):
     from backend.services.course_manager import enter_lesson_lock
     enter_lesson_lock(course_id)
 
-    # Normal chat context during lesson must carry Current Active Lesson + two-step <system_pass /> contract
+    # Normal chat context during lesson must carry Current Active Lesson + 3-step end-of-lesson cadence
     bundle, _, _ = build_base_system_prompt(last_user_msg="我都明白了", atmosphere_mode="study")
     assert "<active_lesson_context>" in bundle
-    assert "Two-Step Progression Contract" in bundle
+    assert "Three-Step End-of-Lesson Cadence" in bundle
     assert "DO NOT ADVANCE YET" in bundle
+    assert "<lesson_summary_draft" in bundle
+    assert "<assign_homework" in bundle
     assert "第1讲内容" in bundle
     assert "第2讲内容" in bundle
     assert "<system_pass />" in bundle

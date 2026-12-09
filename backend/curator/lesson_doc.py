@@ -75,7 +75,11 @@ def _render_ai_managed_body(
 
     lines.extend(["", "## 2. 作业与实操概括"])
     if assignment_summary and assignment_summary.strip():
-        lines.append(f"- {assignment_summary.strip()}")
+        summary_str = assignment_summary.strip()
+        if summary_str.startswith("-") or "\n" in summary_str:
+            lines.append(summary_str)
+        else:
+            lines.append(f"- {summary_str}")
     else:
         lines.append(f"- 作业状态：暂未布置（演练草稿目录：`Sandbox/lesson_{int(lesson_no):02d}/`）")
     lines.append("")
@@ -146,3 +150,60 @@ def upsert_lesson_document(
     with open(target_path, "w", encoding="utf-8") as f:
         f.write(document)
     return target_path
+
+
+def update_user_owned_section(
+    course_id: str,
+    lesson_no: int,
+    topic: str,
+    user_markdown: str,
+    mode: str = "append",
+    phase: str = "",
+    key_points: str = "",
+    materials_root: Optional[str] = None,
+) -> str:
+    """
+    Explicit user-initiated write to a lesson's USER_OWNED section (e.g. clicking '写入本讲笔记').
+    Guarantees AI_MANAGED stays intact while safely appending or replacing USER_OWNED.
+    """
+    cid = course_id or "default"
+    target_path = upsert_lesson_document(
+        course_id=cid,
+        lesson_no=lesson_no,
+        topic=topic,
+        phase=phase,
+        key_points=key_points,
+        materials_root=materials_root,
+    )
+    with open(target_path, "r", encoding="utf-8", errors="ignore") as f:
+        existing_text = f.read()
+
+    clean_incoming = (user_markdown or "").strip()
+    if not clean_incoming:
+        return target_path
+
+    current_user_inner = _extract_preserved_user_block(existing_text)
+    is_default_placeholder = "<!-- 人类主权区：" in current_user_inner and len(current_user_inner.strip().splitlines()) <= 2
+
+    if mode == "replace" or is_default_placeholder:
+        if "## 3." in clean_incoming:
+            new_user_inner = f"\n{clean_incoming}\n"
+        else:
+            new_user_inner = f"\n## 3. 我的知识总结与知识框图\n\n{clean_incoming}\n"
+    else:
+        new_user_inner = f"{current_user_inner.rstrip()}\n\n{clean_incoming}\n"
+
+    if USER_OWNED_START in existing_text and USER_OWNED_END in existing_text:
+        prefix = existing_text.split(USER_OWNED_START, 1)[0]
+        suffix = existing_text.split(USER_OWNED_END, 1)[1]
+        updated_doc = f"{prefix}{USER_OWNED_START}{new_user_inner}{USER_OWNED_END}{suffix}"
+    else:
+        updated_doc = (
+            f"{existing_text.rstrip()}\n\n"
+            f"{USER_OWNED_START}{new_user_inner}{USER_OWNED_END}\n"
+        )
+
+    with open(target_path, "w", encoding="utf-8") as f:
+        f.write(updated_doc)
+    return target_path
+

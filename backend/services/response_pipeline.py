@@ -35,6 +35,9 @@ class TagStreamInterceptor:
         "reset_pending_syllabus",
         "ldr_record",
         "ldr_review",
+        "assign_homework",
+        "update_homework",
+        "grade_homework",
     }
 
     def __init__(self, target_tags: List[str] = None):
@@ -295,6 +298,9 @@ class ResponsePipeline:
             c = re.sub(r'\s*<system_pass\b[^>]*\/?>(\s*</system_pass>)?\s*', '', c, flags=re.IGNORECASE)
             c = re.sub(r'\s*<ldr_record\b[^>]*\/?>(\s*</ldr_record>)?\s*', '', c, flags=re.IGNORECASE)
             c = re.sub(r'\s*<ldr_review\b[^>]*\/?>(\s*</ldr_review>)?\s*', '', c, flags=re.IGNORECASE)
+            c = re.sub(r'\s*<assign_homework\b[^>]*\/?>(\s*</assign_homework>)?\s*', '', c, flags=re.IGNORECASE)
+            c = re.sub(r'\s*<update_homework\b[^>]*\/?>(\s*</update_homework>)?\s*', '', c, flags=re.IGNORECASE)
+            c = re.sub(r'\s*<grade_homework\b[^>]*\/?>(\s*</grade_homework>)?\s*', '', c, flags=re.IGNORECASE)
             c = re.sub(r'\s*\[SYSTEM_PASS\]\s*', '', c, flags=re.IGNORECASE)
             return c.strip()
 
@@ -374,7 +380,9 @@ class ResponsePipeline:
                             attrs["_quiz_is_correct"] = quiz_is_correct
                         elif tag_name == "ldr_review":
                             attrs["_already_reviewed_ldr_ids"] = reviewed_ldr_ids
-                        handler_obj.handle(attrs, item["content"])
+                        res = handler_obj.handle(attrs, item["content"])
+                        if isinstance(res, dict) and res.get("type") == "system_hint":
+                            emitted_hints.append(res)
                     except Exception as e:
                         logger.error(f"Error handling tag <{tag_name}> via registry: {e}")
             elif tag_name in self.handlers:

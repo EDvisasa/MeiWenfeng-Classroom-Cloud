@@ -145,6 +145,8 @@ const TOOL_FRIENDLY_NAMES = {
   'default_api:run_command': 'Bash',
   read_file: 'Read',
   grep_search: 'Grep',
+  replace_file_content: '演进实操沙盒',
+  create_file: '创建沙盒练习',
   web_search: 'Web',
   read_url_content: 'Browser',
   call_openclaw_agent: 'OpenClaw',
@@ -180,16 +182,36 @@ const groupConsecutiveMemoryTools = (blocks) => {
   return grouped;
 };
 
+const parseReplaceDiffPayload = (toolName, rawCommand) => {
+  if (toolName !== 'replace_file_content' || !rawCommand || typeof rawCommand !== 'string') {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(rawCommand);
+    if (parsed && typeof parsed === 'object' && ('target_content' in parsed || 'replacement_content' in parsed)) {
+      return {
+        path: parsed.path || '',
+        before: String(parsed.target_content ?? ''),
+        after: String(parsed.replacement_content ?? ''),
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+};
+
 const ToolBlock = ({ block, idx }) => {
   const steps = Array.isArray(block.steps) && block.steps.length > 0 ? block.steps : [block];
   const isMultiStep = steps.length > 1;
   const isRunning = steps.some((s) => s.status === 'running');
   const isMemoryTool = MEMORY_TOOL_NAMES.has(block.tool_name);
   const friendlyName = TOOL_FRIENDLY_NAMES[block.tool_name] || block.tool_name;
+  const firstDiff = parseReplaceDiffPayload(steps[0]?.tool_name || block.tool_name, steps[0]?.command);
 
   const [isExpanded, setIsExpanded] = React.useState(false);
   const THRESHOLD = 30;
-  const hasExpandableDetails = isMultiStep || Boolean(steps[0].output && (steps[0].output.length > THRESHOLD || isMemoryTool));
+  const hasExpandableDetails = isMultiStep || Boolean(firstDiff) || Boolean(steps[0].output && (steps[0].output.length > THRESHOLD || isMemoryTool));
   const latestStep = steps[steps.length - 1];
 
   return (
@@ -222,27 +244,113 @@ const ToolBlock = ({ block, idx }) => {
             <span className="claude-tool-io-content">{latestStep.command}</span>
           </div>
         ) : (
-          steps.map((step, stepIdx) => (
-            <div key={stepIdx} className={isMultiStep ? 'claude-tool-step-group' : undefined}>
-              {isMultiStep && (
-                <div className="claude-tool-step-label">Step {stepIdx + 1}</div>
-              )}
-              <div className="claude-tool-io-row">
-                <span className="claude-tool-io-label">IN</span>
-                <span className="claude-tool-io-content">{step.command}</span>
+          steps.map((step, stepIdx) => {
+            const diffData = parseReplaceDiffPayload(step.tool_name || block.tool_name, step.command);
+            return (
+              <div key={stepIdx} className={isMultiStep ? 'claude-tool-step-group' : undefined}>
+                {isMultiStep && (
+                  <div className="claude-tool-step-label">Step {stepIdx + 1}</div>
+                )}
+                {diffData ? (
+                  <div className="tool-diff-view">
+                    {diffData.path && (
+                      <div className="tool-diff-path">{diffData.path}</div>
+                    )}
+                    {isExpanded ? (
+                      <div className="tool-diff-panels">
+                        <div className="tool-diff-block tool-diff-before">
+                          <div className="tool-diff-label">Before (修改前)</div>
+                          <pre>{diffData.before}</pre>
+                        </div>
+                        <div className="tool-diff-block tool-diff-after">
+                          <div className="tool-diff-label">After (修改后)</div>
+                          <pre>{diffData.after}</pre>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="claude-tool-io-row">
+                        <span className="claude-tool-io-label">DIFF</span>
+                        <span className="claude-tool-io-content">点击展开查看 Before / After 差异对比</span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="claude-tool-io-row">
+                    <span className="claude-tool-io-label">IN</span>
+                    <span className="claude-tool-io-content">{step.command}</span>
+                  </div>
+                )}
+                {step.output && (
+                  <div className="claude-tool-io-row">
+                    <span className="claude-tool-io-label">OUT</span>
+                    <span className="claude-tool-io-content" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                      {step.output}
+                    </span>
+                  </div>
+                )}
               </div>
-              {step.output && (
-                <div className="claude-tool-io-row">
-                  <span className="claude-tool-io-label">OUT</span>
-                  <span className="claude-tool-io-content" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                    {step.output}
-                  </span>
-                </div>
-              )}
-            </div>
-          ))
+            );
+          })
         )}
       </div>
+    </div>
+  );
+};
+
+const LessonSummaryDraftBlock = ({ block, markdownComponents }) => {
+  const [saving, setSaving] = React.useState(false);
+  const [savedPath, setSavedPath] = React.useState('');
+  const [errorMsg, setErrorMsg] = React.useState('');
+
+  const handleSaveToUserOwned = async () => {
+    setSaving(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/course/lesson/user_summary`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: block.text, mode: 'append' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSavedPath(data.path || 'Lessons/');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setErrorMsg(err.detail || '写入失败');
+      }
+    } catch (e) {
+      setErrorMsg(`网络错误: ${e.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="lesson-summary-draft-card">
+      <div className="lesson-summary-draft-header">
+        <span className="lesson-summary-draft-title">{block.title || '本讲知识梳理'}</span>
+        <button
+          type="button"
+          className="lesson-summary-draft-save-btn"
+          disabled={saving}
+          onClick={handleSaveToUserOwned}
+        >
+          {saving ? '正在写入...' : '写入本讲笔记 (USER_OWNED)'}
+        </button>
+      </div>
+      <div className="lesson-summary-draft-body">
+        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>
+          {block.text}
+        </ReactMarkdown>
+      </div>
+      {savedPath && (
+        <div className="lesson-summary-draft-status success">
+          已写入本讲笔记：{savedPath}（仅更新 USER_OWNED 人类主权区并保留 Git 快照）
+        </div>
+      )}
+      {errorMsg && (
+        <div className="lesson-summary-draft-status error">{errorMsg}</div>
+      )}
     </div>
   );
 };
@@ -1134,6 +1242,8 @@ export default function ChatPanel({
         return <ExplainerBlock key={`exp_${idx}`} block={block} idx={idx} markdownComponents={MarkdownComponents} />;
       } else if (block.type === 'glossary') {
         return <GlossaryBlock key={`glos_${idx}`} block={block} idx={idx} />;
+      } else if (block.type === 'lesson_summary_draft') {
+        return <LessonSummaryDraftBlock key={`sumdraft_${idx}`} block={block} markdownComponents={MarkdownComponents} />;
       } else if (block.type === 'finalize_mission') {
         return <MissionFinalizedCard key={`fin_${idx}`} data={block.data} />;
       }

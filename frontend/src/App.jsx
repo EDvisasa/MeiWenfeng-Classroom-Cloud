@@ -373,6 +373,9 @@ export default function App() {
   const [activeSubModel, setActiveSubModel] = useState('');
   const [models, setModels] = useState([]);
   const [courseProgress, setCourseProgress] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [assignmentBacklogBlocked, setAssignmentBacklogBlocked] = useState(false);
+  const [libraryInitialTarget, setLibraryInitialTarget] = useState({ filePath: null, mode: 'preview', assignment: null });
   const [affection, setAffection] = useState(100);
   const [personaType, setPersonaType] = useState(localStorage.getItem('persona_type') || 'simplified');
   const [atmosphereMode, setAtmosphereMode] = useState(localStorage.getItem('atmosphere_mode') || 'daily');
@@ -642,6 +645,8 @@ export default function App() {
         setActiveModel(data.active_model);
         setActiveSubModel(data.active_sub_model || '');
         setCourseProgress(data.course_progress || []);
+        setAssignments(data.assignments || []);
+        setAssignmentBacklogBlocked(Boolean(data.assignment_backlog_blocked));
         setCourses(data.courses || []);
         if (data.selected_course_id) setSelectedCourseId(data.selected_course_id);
         if (data.active_course_id) setActiveCourseId(data.active_course_id);
@@ -1390,6 +1395,7 @@ export default function App() {
                     (parsed.type === 'system_hint' &&
                       (parsed.icon === 'check' ||
                         parsed.icon === 'zpd' ||
+                        (parsed.hint_kind && parsed.hint_kind.startsWith('homework_')) ||
                         typeof parsed.in_lesson === 'boolean'))
                   ) {
                     fetchStatus();
@@ -1846,6 +1852,26 @@ export default function App() {
                 activeCourseId={activeCourseId}
                 isInLesson={isInLesson}
                 courseProgress={courseProgress}
+                assignments={assignments}
+                assignmentBacklogBlocked={assignmentBacklogBlocked}
+                onOpenAssignment={(hw) => {
+                  setLibraryInitialTarget({
+                    filePath: hw.entry_file,
+                    mode: 'edit',
+                    assignment: hw,
+                  });
+                  setShowKnowledgeLibrary(true);
+                }}
+                onCancelAssignment={async (hw) => {
+                  try {
+                    const res = await fetch(`${API_BASE}/api/chat/course/assignments/${hw.id}/cancel`, { method: 'POST' });
+                    if (res.ok) {
+                      fetchStatus();
+                    }
+                  } catch (e) {
+                    console.error('Failed to cancel assignment:', e);
+                  }
+                }}
                 onSelectCourse={handleSelectCourse}
                 onSelectLesson={handleSelectLesson}
                 onRunSlashCommand={executeSlashCommand}
@@ -2493,9 +2519,27 @@ export default function App() {
 
       <KnowledgeLibraryModal
         isOpen={showKnowledgeLibrary}
-        onClose={() => setShowKnowledgeLibrary(false)}
+        onClose={() => {
+          setShowKnowledgeLibrary(false);
+          setLibraryInitialTarget({ filePath: null, mode: 'preview', assignment: null });
+        }}
         isDrafting={Boolean(mission?.is_drafting)}
-        initialCourseId={isInLesson ? (activeCourseId || 'default') : 'default'}
+        initialCourseId={
+          libraryInitialTarget.assignment
+            ? (libraryInitialTarget.assignment.course_id || (isInLesson ? activeCourseId : selectedCourseId) || 'default')
+            : (isInLesson ? (activeCourseId || 'default') : 'default')
+        }
+        initialFilePath={libraryInitialTarget.filePath}
+        initialMode={libraryInitialTarget.mode}
+        activeAssignment={libraryInitialTarget.assignment}
+        onSubmitAssignment={(submitCmd) => {
+          setShowKnowledgeLibrary(false);
+          setLibraryInitialTarget({ filePath: null, mode: 'preview', assignment: null });
+          fetchStatus();
+          if (submitCmd) {
+            handleSendMessage(submitCmd);
+          }
+        }}
         onCourseCreated={() => {
           fetchStatus();
         }}
