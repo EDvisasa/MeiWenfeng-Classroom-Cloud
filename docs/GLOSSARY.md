@@ -3,7 +3,7 @@ id: DOC-GLOSSARY
 title: 全局领域通用语言字典
 status: active
 created: 2026-07-04
-updated: 2026-10-22
+updated: 2026-12-09
 domain: core-architecture
 ---
 # 📚 媚吻锋随身课堂 —— 全局领域通用语言字典 (Ubiquitous Language Dictionary)
@@ -42,6 +42,12 @@ domain: core-architecture
 | **最近发展区难度追踪** | `course_progress` <br>(SQLite ZPD 指标列) | 依据最近发展区理论 (ZPD)，对用户学习难度与掌握度进行自适应评估与跟踪的指标体系。 | ❌ 严禁称作“破境等级”或“道行”。 |
 | **实操编程沙盒空间** | `data/materials/Sandbox/` <br>(受控工作区) | AI 导师唯一被授权操作代码创建与演练示例输出的隔离文件目录。 | ❌ 严禁称作“炼丹炉”或“练功房”。 |
 | **跨智能体协同网关桥接** | `call_openclaw_agent` / `<openclaw_gateway_status>` | 负责向外部 OpenClaw 智能体网关分派任务及健康状态探测的连接通道 (`Inter-Agent Gateway Bridge`)。 | ❌ 底层类或接口严禁带角色昵称。 |
+| **独立教务整理引擎** | `CurriculumCurator` <br>(`backend/curator/`, `curator_runs`) | 内置在后端、与主导师共享模型 API 但物理隔离主导师情感/记忆库的独立教务子模块，按固定流程维护教案去冗余、术语分级、配置更新与向量重刷。 | ❌ 底层代码与数据表严禁使用角色昵称命名，亦严禁读写 `memory_logs`/`affection`。 |
+| **块级所有权隔离** | `Block-Level Ownership Isolation` <br>(`AI_MANAGED` / `USER_OWNED`) | `Lessons/` 单讲主文件内的双锚点保护机制：教务整理引擎仅可改写 `AI_MANAGED` 区块，代码级强制只读保留 `USER_OWNED` 个人总结与知识框图区块。 | ❌ 严禁允许后台整理任务覆写或删除 `USER_OWNED` 内容。 |
+| **工作区独立 Git 追溯层** | `WorkspaceGitTracker` <br>(`data/materials/.git`) | 独立于项目源码仓库的本地课程资产 Git 版本控制层，自动为教务整理与配置修改生成提交记录并支持 Diff 查验与一键回滚。 | ❌ 严禁将 `data/materials/` 纳入主源码 Git 仓库。 |
+| **间隔复习易错点调度器** | `Spaced-Repetition Misconception Scheduler` <br>(`learning_decision_records`) | 基于 5 阶遗忘曲线间隔（`1d/3d/7d/15d/30d`）调度错题驱动 `LDR` 的回测引擎，支持 5 阶毕业归档与用户一键 `dismiss` 取消误判。 | ❌ 严禁写入正常学习流水账或在同一堂课反复死磕同一知识点。 |
+| **全学科协商式作业单** | `CourseAssignment` <br>(SQLite `course_assignments` 表) | 记录经师生协商确认后建立的综合实践作业（支持文科/数学/代码等任意文件形态）、`Sandbox/lesson_XX/` 路径、提交核验状态与评语概括。 | ❌ 严禁未经询问协商自动强留作业，亦严禁将其限定为仅编程代码题。 |
+| **单轮副作用回执** | `TurnSideEffectReceipt` <br>(SQLite `turn_side_effects` 表) | 绑定于单条 AI 回复的副作用清单快照（关联 `memory_logs`、`References/` Git 提交、`glossary`、`LDR` 与进度快照），支持 👎 软撤回与二次点击无损恢复。 | ❌ 严禁对单轮撤回执行不可逆物理硬删导致误点无法恢复。 |
 
 ### 1.3 虚拟角色扮演与人设数值演化术语 (Roleplay Persona & Character Mechanics)
 

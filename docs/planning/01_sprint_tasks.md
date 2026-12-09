@@ -1495,3 +1495,171 @@ domain: project-planning
   - [x] `test_memory_search_tool.py` 全量 21 项单测（含新增 `test_search_memory_prefers_newer_timestamp_over_higher_id`）全部通过。
 - **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_memory_search_tool.py -v`
 
+---
+
+## [下一阶段主线] 课程工作区重构、独立教务整理引擎与全学科作业闭环 (`PLAN-05`)
+
+> **架构蓝图 SSOT**：[`docs/planning/05_workspace_curator_and_homework_arch.md`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md)  
+> 以下 `[ISSUE-70]`–`[ISSUE-74]` 按 5 期渐进交付，依次收口 [`bug-tracker.md`](file:///d:/MeiWenfeng-Classroom/docs/planning/bug-tracker.md) 中的 `#59`–`#65` 与 `[ISSUE-01]`/`[ISSUE-02]`。
+
+### <a id="issue-70"></a>[ISSUE-70] Phase 1：工作区独立 Git 追溯层与 `<explainer>` / ChromaDB 课程 RAG 重刷闭环
+- **Status**: `TODO` (P0 / 收口 `Bug #59`)
+- **Parent**: `PLAN-05`
+- **User Story**: 作为教学引擎底座，我希望 `data/materials/` 具备独立于项目源码的本地 Git 版本追溯与回滚能力，同时 `<explainer>` 讲义落盘、`/prepare` 与记忆同步均严格携带 `course_id` 并按相对路径作为 `source_file` 自动重刷 ChromaDB，彻底消除新讲义搜不到与跨目录同名覆盖问题。
+- **What to build**:
+  1. **工作区独立 Git 追溯层 (`backend/curator/git_tracker.py`)**：封装 `WorkspaceGitTracker`，在 `data/materials/` 初始化独立 `.git`（与主仓库 `.gitignore` 互不冲突），提供 `ensure_repo`、`commit_changes`、`list_commits`、`get_diff`、`rollback_to` 原语；
+  2. **`<explainer>` 自动入库与 RAG 重刷器 (`backend/curator/rag_reindexer.py` & `side_effects.py`)**：`ExplainerHandler` 落盘 `References/*.md` 后立即按相对路径键同步写入当前 `course_id` 的 `Classroom_Knowledge`；
+  3. **修复 `course_id` 漏传与截断覆盖**：修补 [`slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)（`/prepare`）、[`routers/rag.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py) 与 [`memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) 的 `course_id` 透传；重构 [`chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py) 不再以 `.split("/")[-1]` 截断 `source_file`，并支持删旧建新重刷指定课程/文件向量；
+  4. **历史残留留档不误删**：默认保留既有 14 条缺键 STM32 切片与 `course_a` 目录，仅提供可选的显式清理脚本/命令供用户确认后执行。
+- **Affected Files**:
+  - `backend/curator/git_tracker.py` (new)
+  - `backend/curator/rag_reindexer.py` (new)
+  - [`backend/services/chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py)
+  - [`backend/services/side_effects.py`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py)
+  - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
+  - [`backend/routers/rag.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py)
+  - [`backend/services/memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py)
+  - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+- **Acceptance Criteria**:
+  - [ ] `WorkspaceGitTracker` 在临时沙盒目录可完成自动初始化、提交、查看 Diff 与一键回滚，绝不污染主仓库 `.git`；
+  - [ ] `<explainer>` 落盘后可在当前课程 RAG 立即检索命中，且同课程不同子目录的同名文件（如各处 `README.md`）互不覆盖；
+  - [ ] `/prepare`、`/api/rag/*` 与 `memory_decay` 均正确传递并隔离 `course_id`；
+  - [ ] 后端既有及新增 RAG / Git 回归测试全量绿灯。
+- **Verification Command**: `python -m pytest backend/tests/test_chroma_isolation.py backend/tests/test_rag_course_isolation.py backend/tests/test_rag_retrieval.py -q`
+
+---
+
+### <a id="issue-71"></a>[ISSUE-71] Phase 2：`Lessons/` 单文件块级主权规范、`Settings/` 双向同步与分级 `glossary` 精准上下文注入
+- **Status**: `TODO` (P1 / 收口 `Bug #60`, `Bug #62`)
+- **Parent**: `PLAN-05` (`Blocked by: ISSUE-70`)
+- **User Story**: 作为学习者，我希望每一讲在 `Lessons/` 只保留 1 个完整档案（内含本讲知识点拆解 + 教案索引 + 作业评语概括 + 受保护的 `USER_OWNED` 个人总结与知识框图区），在档案库修改 `Settings/` 配置能双向同步到 SQLite，且只要进入上课状态（与生活/研学氛围按钮无关），AI 就能持续看到我的目标约束与按“全局核心 + 本讲局部”分级筛选后的精炼术语表。
+- **What to build**:
+  1. **`Lessons/` 块级主权解析器 (`backend/curator/lesson_doc.py`)**：确立 `<!-- AI_MANAGED:START/END -->` 与 `<!-- USER_OWNED:START/END -->` 双锚点格式；改造 `/plan` 规划颗粒度，为每讲生成带知识点拆解的唯一 `.md` 文件，任何 AI 写操作强制原样保留 `USER_OWNED` 区块；
+  2. **`Settings/` 双向同步与消除 `id=1` 硬编码**：用户保存 `Settings/user_mission.md` 或 `Settings/glossary.json` 时自动回写 SQLite 对应课程行；清理 [`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py) 中 `default` 的 `WHERE id = 1` 硬编码；
+  3. **分级术语表与去重 (`database.py` & `side_effects.py`)**：为 `glossary` 表扩展 `scope` (`global`/`local`)、`category`、`lesson_no`、`aliases`、`status` 字段，入库增加同课程规范化去重；
+  4. **按上课态精准注入上下文 (`context_manager.py`)**：当 `is_in_lesson() == True`（解耦 `atmosphere_mode` 氛围按钮）时，于尾部动态区注入精简 `<course_settings>` 与 `<course_glossary>`（仅含 `global` 核心词 + 当前课时 `local` 词，严控 Token 防止稀释注意力）。
+- **Affected Files**:
+  - `backend/curator/lesson_doc.py` (new)
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py)
+  - [`backend/services/course_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py)
+  - [`backend/services/side_effects.py`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py)
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
+  - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
+  - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+- **Acceptance Criteria**:
+  - [ ] 修改 `Lessons/xx.md` 的 `AI_MANAGED` 区块时，`USER_OWNED` 区块逐字节无损保留；
+  - [ ] 前端保存 `Settings/user_mission.md` 后，SQLite `user_mission` 同步更新并在下一轮上课上下文立即生效；
+  - [ ] 上课锁定态（无论生活还是研学氛围）普通对话均携带精简 `<course_settings>` 与当前讲相关的 `<course_glossary>`，下课后零注入；
+  - [ ] `glossary` 重复词条写入自动合并/更新，不再产生重复行。
+- **Verification Command**: `python -m pytest backend/tests/test_context_manager.py backend/tests/test_mission_manager.py backend/tests/test_lesson_course_flow.py -q`
+
+---
+
+### <a id="issue-72"></a>[ISSUE-72] Phase 3：错题驱动 `LDRs`、5 阶间隔复习调度与用户一键取消机制
+- **Status**: `TODO` (P1 / 收口 `Bug #61`, `ISSUE-02`)
+- **Parent**: `PLAN-05` (`Blocked by: ISSUE-71`)
+- **User Story**: 作为学习者，我希望系统只在真正做错或暴露认知误区时记录 `LDR`，并通过记忆曲线间隔在后续课堂随堂测验中偶尔穿插回测巩固（答对 5 阶自动毕业不再打扰），同时我能随时一键取消被 AI 误判记录的 `LDR`。
+- **What to build**:
+  1. **扩展 `learning_decision_records` 表与服务 (`database.py` & `ldr_manager.py`)**：补齐 `course_id`, `lesson_no`, `misconception`, `correction`, `review_stage` (0..5), `next_review_at`, `status` (`active`/`graduated`/`dismissed`) 字段，并同步镜像可读 `.md` 至课程 `LDRs/`；
+  2. **错题触发写入 + 5 阶间隔调度**：仅在 Quiz 答错、作业踩坑或目标漂移时写入；按 `1d → 3d → 7d → 15d → 30d` 计算 `next_review_at`；上课时每轮最多向 `<due_misconception_review>` 注入 **1 条** 到期记录，答对升阶（满 5 阶 `graduated`），答错回退；
+  3. **人类一键取消 (`dismiss`) 接口与 UI**：新增 `GET /api/chat/course/ldrs` 与 `POST /api/chat/course/ldrs/{id}/dismiss`，前端可浏览并一键屏蔽误判记录。
+- **Affected Files**:
+  - `backend/services/ldr_manager.py` (new)
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
+  - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
+- **Acceptance Criteria**:
+  - [ ] 仅做错或认知纠偏触发写入，正常答对不会制造流水账 `LDR`；
+  - [ ] 到期记录按 5 阶间隔推进并自动毕业，未到期记录不注入上下文，且单次最多注入 1 条；
+  - [ ] 点击 `dismiss` 后该条 `LDR` 状态置为 `dismissed`，不再被回测调度选中。
+- **Verification Command**: `python -m pytest backend/tests/test_lesson_course_flow.py backend/tests/test_zpd_tracking.py -q`
+
+---
+
+### <a id="issue-73"></a>[ISSUE-73] Phase 4：全学科协商式作业闭环、UI 待办提醒、沙盒边界统一与课后总结引导
+- **Status**: `TODO` (P1 / 收口 `Bug #63`, `ISSUE-01`)
+- **Parent**: `PLAN-05` (`Blocked by: ISSUE-71`)
+- **User Story**: 作为跨学科学习者，我希望单讲结束时系统必提醒做个人总结/知识框图，同时以“先询问、可讨价还价”的方式可选布置综合实战作业（不限于代码）；接下作业后界面清晰挂出待办卡片，点击卡片即可打开对应 `Sandbox/lesson_XX/` 文件编辑并一键提交批改，批改通过后自动将作业进度、项点与导师评语概括归档至 `Lessons/xx.md`。
+- **What to build**:
+  1. **作业数据模型与协商状态机 (`course_assignments`)**：新增表记录 `course_id`, `lesson_no`, `title`, `requirements`, `sandbox_dir`, `entry_file`, `status` (`assigned`/`submitted`/`revision_needed`/`verified`/`cancelled`), `feedback_summary`；导师 Prompt 强制遵守“绝不静默强留作业、必先询问并允许讨价还价”，同时固定触发“课后自我总结/知识框图”必要提醒；
+  2. **沙盒物理隔离统一与资料树扩展**：让 [`SandboxVFS`](file:///d:/MeiWenfeng-Classroom/backend/services/sandbox_vfs.py) 及 `ReadFileTool` / `GrepSearchTool` 严格对齐当前 `active_course_id` 沙盒；放开 [`MaterialsManager.build_knowledge_tree`](file:///d:/MeiWenfeng-Classroom/backend/services/materials_manager.py) 与预览编辑器支持代码文件（`.py`/`.c`/`.js` 等）与 `Lessons/*.html`；
+  3. **前端作业卡片与一键提交批改闭环**：状态栏/课堂区显示待完成作业提醒卡片 → 点击直达编辑器修改保存 → 点击「提交批改」回传明确路径触发 AI 真实 `read_file` 核验；批改通过后自动将评语概括与草稿路径写回 `Lessons/xx.md` 的 `AI_MANAGED` 区块；同步优化 `replace_file_content` 卡片 Diff 展示（`ISSUE-01`）。
+- **Affected Files**:
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/sandbox_vfs.py`](file:///d:/MeiWenfeng-Classroom/backend/services/sandbox_vfs.py)
+  - [`backend/services/agent_tools.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py)
+  - [`backend/services/materials_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/materials_manager.py)
+  - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
+  - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+  - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx)
+  - [`frontend/src/components/PreviewEditModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/PreviewEditModal.jsx)
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+- **Acceptance Criteria**:
+  - [ ] 未经学生确认不会自动生成作业单；确认后 UI 呈现待办作业卡片，支持全学科文件编辑与一键提交批改；
+  - [ ] 批改通过后 `Lessons/xx.md` 的 `AI_MANAGED` 区自动更新进度、项点、评语概括与 `Sandbox/lesson_XX/` 路径，且 `USER_OWNED` 区零改动；
+  - [ ] `SandboxVFS` 与 `ReadFileTool` / `GrepSearchTool` 严格隔离当前课程沙盒，资料树可见代码与 `.html` 文件。
+- **Verification Command**: `python -m pytest backend/tests/test_sandbox_vfs.py backend/tests/test_agent_tools.py backend/tests/test_materials_save.py -q && npm --prefix frontend test -- --run`
+
+---
+
+### <a id="issue-74"></a>[ISSUE-74] Phase 5：内置独立教务整理引擎 (`backend/curator/`)、工作日志回滚与遗留项收口
+- **Status**: `TODO` (P2 / 独立教务模块落地 + 收口 `Bug #64`, `Bug #65`)
+- **Parent**: `PLAN-05` (`Blocked by: ISSUE-70, ISSUE-71, ISSUE-72, ISSUE-73`)
+- **User Story**: 作为学习者，我希望有一个内置但架构独立、复用同一模型 API、物理隔离主导师记忆的教务整理引擎（界面交互称“白提子”）：点击「整理教案」按钮即可自动完成 `References/` 去冗余合并、术语分级筛选、`Sandbox/` 按讲归位与向量重刷；也能直接向她提需求修改 `Settings/`，并在工作日志中随时查看她的每次操作 Diff 与一键撤销。
+- **What to build**:
+  1. **独立教务子工程 (`backend/curator/`)**：实现 `prompts.py`、`service.py`、`router.py` 及 `curator_runs` 日志表；复用 `model_router` API；通过单测强制校验物理禁止读取/写入 `memory_logs`、`memory_knowledge`、`affection`、`chat_sessions`；
+  2. **双触发入口 + Git 历史回滚 UI**：
+     - 「一键整理」API (`POST /api/curator/organize`)：执行 `References/` 合并去冗余 → `glossary` 筛选分级 → 更新 `Lessons/` `AI_MANAGED` 区块与 `Sandbox/` 落位 → `WorkspaceGitTracker.commit` → ChromaDB 重刷 → 记录 `curator_runs`；
+     - 「配置指令」API (`POST /api/curator/settings`)：解析用户个性化要求更新 `Settings/user_mission.md` + DB + Git commit；
+     - 「工作日志与回滚」API (`GET /api/curator/runs`, `POST /api/curator/rollback`) 及前端查看面板；
+  3. **收口 `#64` 与 `#65`**：统一 DB `courses` 与磁盘课程列表事实源、收紧无锁 `POST /api/chat/course/active`、清理 `App.jsx` 遗留 `onFileClick` 回调、在 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 明确裁剪或归并 `<community_delegate>`。
+- **Affected Files**:
+  - `backend/curator/prompts.py` (new)
+  - `backend/curator/service.py` (new)
+  - `backend/curator/router.py` (new)
+  - [`backend/main.py`](file:///d:/MeiWenfeng-Classroom/backend/main.py)
+  - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
+  - [`docs/planning/02_learning_engine_arch.md`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md)
+- **Acceptance Criteria**:
+  - [ ] 静态与运行时隔离测试确认 `backend/curator/` 零接触 `memory_logs`、`memory_knowledge`、`affection`、`chat_sessions`；
+  - [ ] 一键整理自动产生独立 Git commit、`curator_runs` 记录并重刷 ChromaDB，且对 `Lessons/` 内 `USER_OWNED` 区块零修改；
+  - [ ] 撤销回滚某次 `curator_runs` 后磁盘文件与 ChromaDB 向量同步恢复到整理前状态；
+  - [ ] `#64` 课程双源/无锁接口与 `#65` 文档裁剪全部闭环，前后端全量测试绿灯。
+- **Verification Command**: `python -m pytest -m "not slow" -q && npm --prefix frontend test -- --run`
+
+---
+
+### <a id="issue-75"></a>[ISSUE-75] Phase 6：消息级 👍/👎 可逆单轮副作用撤回、召回记忆气泡溯源治理与数据库多维筛选
+- **Status**: `TODO` (P1 / 记忆与知识库防污染交互闭环)
+- **Parent**: `PLAN-05` (`Blocked by: ISSUE-70`)
+- **User Story**: 作为学习者，当 AI 某轮回答不好或召回了错误的历史记忆时，我希望在回复下方点击纯 SVG 👎 按钮即可一键撤回该轮对记忆、`References/`、`glossary`、`LDR` 及状态的影响（且手误点错时再点一次 👎 可完整取消撤回、恢复正常）；点击「本次召回记忆」系统气泡可查看召回明细并对单条历史记忆就地 👍 收藏或 👎 标为 `rolled_back`；并在数据库查看器中按日期、关键词、状态（激活/回滚/压缩）与点赞收藏多维筛选记录。
+- **What to build**:
+  1. **单轮副作用回执与可逆撤回 (`turn_side_effects` & `memory_logs.is_liked`)**：
+     - 在 `database.py` 新增 `turn_side_effects` 表与 `memory_logs.is_liked` 列；`ResponsePipeline` 执行完副作用后持久化回执（`memory_log_id`, `chroma_doc_id`, `git_commit_before/after`, `affected_files`, `glossary_ids`, `ldr_ids`, `progress_snapshot`, `affection_snapshot`, `is_rolled_back`）；
+     - 新增 `POST /api/chat/turns/{turn_id}/feedback`（支持 `like` / `toggle_rollback`）：首次 👎 执行软撤回（`memory_logs`、`glossary`、`LDR` 标 `'rolled_back'`、Git 撤回本轮文件并摘除 Chroma 切片、无冲突时恢复进度/属性快照）；再次点击 👎 取消撤回并原路恢复（状态还原 `'active'`、Git 恢复文档并重刷向量）；点 👍 记录 `is_liked = 1` 供白提子高权重保留与收藏查询；
+  2. **可点击「召回记忆气泡」溯源与治理弹窗 (`chat.py` & `ChatPanel.jsx`)**：
+     - `chat.py` 在召回提示 `system_hint` 附带精简 `recalled_items` 列表；
+     - `ChatPanel.jsx` 点击该提示气泡弹出召回历史明细弹窗，支持对每条历史记忆直接调用单条 `👍 收藏` / `👎 标为 rolled_back（可再次点击恢复）` 接口 (`POST /api/chat/memory/{memory_id}/feedback`)，阻断错误记忆被持续召回；
+  3. **数据库查看器组合筛选 (`db_viewer.py` & `DatabaseViewer.jsx`)**：
+     - `GET /api/chat/db/tables/{table_name}` 支持可选查询参数 `date_from`、`date_to`、`keyword`、`status`（`active`/`rolled_back`/`compressed`/`archived`）、`liked`（`1`/`0`）；
+     - `DatabaseViewer.jsx` 在表格顶部新增对应筛选控件（零 Emoji，纯图标/文字）。
+- **Affected Files**:
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py)
+  - [`backend/routers/chat.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py)
+  - [`backend/routers/memory.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py)
+  - [`backend/routers/db_viewer.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/db_viewer.py)
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/components/DatabaseViewer.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/DatabaseViewer.jsx)
+- **Acceptance Criteria**:
+  - [ ] 点击回复下方 👎 SVG 按钮后，本轮记忆（`rolled_back`）、`References/`、`glossary`、`LDR` 均被撤回且不再参与后续召回与上下文；再次点击 👎 可无损恢复正常；
+  - [ ] 点击聊天气泡中的「成功检索并加载…」可弹出本次召回明细，对任意历史记录点 👎 后后续检索不再召回该条，点 👍 记录收藏；
+  - [ ] `DatabaseViewer` 支持按日期、关键词、状态（激活/回滚/压缩）及点赞收藏组合筛选并准确分页。
+- **Verification Command**: `python -m pytest backend/tests/test_memory_rollback.py backend/tests/test_db_viewer.py backend/tests/test_chroma_isolation.py -q && npm --prefix frontend test -- --run`
+
+

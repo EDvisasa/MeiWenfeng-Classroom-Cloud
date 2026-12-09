@@ -11,9 +11,11 @@ domain: project-planning
 
 ## 🔴 当前处理中：待修复 Bug 与架构重构工单 (Active Issues & Refactorings)
 
-> **排查记录 (2026-12-02)**：以下 `#59`–`#65` 源自“教学引擎设计偏移”与“数据库/ChromaDB vs `data/materials/` 文件夹指向”的 QA 审计。`#58`（含 `study` 模式提示词降噪、`/lesson`→`/plan` 引导与三色进度 UI、以及移除冗余 RAGFlow）已在 **2026-12-03** 作为首批闭环落地；涉及 5 个文件夹职责重新划分的重构（影响 `#59`–`#63` 文件整理流）暂行冻结，待体验新授课进度流后再行重审。
+> **排查与定案记录 (2026-12-02 → 2026-12-09)**：
+> - `#58`（含 `study` 模式提示词降噪、`/lesson`→`/plan` 引导与三色进度 UI、移除冗余 RAGFlow，提交 `5b36a1e`）及后续“点击大纲任意讲切换 + 两步确认自然推进”（提交 `3e0e2ac`）均已完成并实机验收通过。
+> - **2026-12-09 架构定案**：针对 `#59`–`#65` 及五文件夹/课后整理大讨论已正式定案，完整蓝图落档于 [`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md)，并拆解为 5 期工单 [`ISSUE-70` – `ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70) 依次落地。
 
-### 59. [P0 / 待讨论] `<explainer>` 未自动入库 RAG、`/prepare` 与记忆同步漏传 `course_id` 及 Chroma 元数据/覆盖污染
+### 59. [P0 / 已定案 → `ISSUE-70`] `<explainer>` 未自动入库 RAG、`/prepare` 与记忆同步漏传 `course_id` 及 Chroma 元数据/覆盖污染
 - **现象描述**：
   按 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 与 [`References/README.md`](file:///d:/MeiWenfeng-Classroom/data/materials/References/README.md) 设计，`<explainer>` 应实现“Markdown + ChromaDB 混合引用”，但目前新课程讲义生成后向量库搜不到，同时历史孤儿向量被过滤屏蔽且跨目录同名文件会互相覆盖。
 - **根因与现场证据**：
@@ -21,47 +23,47 @@ domain: project-planning
   2. **14 条孤儿切片缺少 `course_id` 键导致过滤失效**：[`chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py#L325-L334) 的 `retrieve(..., course_id=...)` 使用 `where={"course_id": "default"}` 或 `{"$or": [{"course_id": cid}, {"course_id": "default"}]}`。而实库 `classroom_knowledge` 现存 `14` 条缺 `course_id` 元数据键（`has_course_id_key=0`）的历史 STM32 文档（如 `01_硬件_GPIO_GPIO初始化结构体与模式解析.md`、`01_第一阶_时钟树...md`，磁盘已不存在），被 Chroma `where` 过滤全部跳过。
   3. **多处同步入口漏传 `course_id`**：[`PrepareLessonCommandStrategy`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py#L276)（`/prepare`）与 [`rag.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py#L17)（及第 36 行）调用 `sync_knowledge(..., dataset_name="Classroom_Knowledge")` 均未传 `course_id`，在专属课程下仍硬编码落入 `"default"`；[`memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py#L216)（及第 293 行）同步 `Memory_Knowledge` 同样未传 `course_id`（`memory_knowledge` 现存 `183` 条中仅 `102` 条带 `course_id`）。
   4. **按纯文件名截断引发覆盖冲突**：[`save_material`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py#L168) 传入 `rag_key = f"{course_id}/{path}"`，但 [`sync_knowledge`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py#L250) 用 `.split("/")[-1]` 截断成纯文件名 `short_name` 作为 `source_file`，导致同课程不同子目录的同名文件（如 `Lessons/README.md` 与 `Sandbox/README.md`）相互覆盖。
-- **待讨论收敛方向**：
-  - 确定 `<explainer>` 是否改为落盘后即时入库、哪些目录（`References/` vs `Sandbox/` vs `Lessons/`）允许进 RAG、`source_file` 是否统一用相对路径键，以及如何安全清洗/迁移现有 `14` 条缺键历史切片。
+- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-70`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70)）**：
+  - `<explainer>` 落盘 `References/*.md` 后立即入库 ChromaDB；`Sandbox/` 草稿不自动入 `Classroom_Knowledge`；统一以课程相对路径作 `source_file` 并补齐所有同步入口的 `course_id`；每次变更/整理自动重刷受影响向量。既有 `14` 条缺键 STM32 测试切片已于 2026-12-09 经用户确认清理归零。
 
-### 60. [P1 / 待讨论] `glossary` 表与 `Settings/glossary.json` 双写零读、缺乏去重且未注入教学上下文
+### 60. [P1 / 已定案 → `ISSUE-71` / `ISSUE-74`] `glossary` 表与 `Settings/glossary.json` 双写零读、缺乏去重且未注入教学上下文
 - **现象描述**：
   系统会在 AI 输出 `<glossary>` 时持久化术语，但后续对话与备课完全不会读取或复用已沉淀术语，导致 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 中“Opinionated Glossary 递归复用与 `avoid` 弃用词约束”停留在文档层，且术语库已出现重复词条。
 - **根因与现场证据**：
   1. **全链路只写不读**：[`GlossaryHandler`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py#L18-L74) 将词条插入 [`database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py#L228-L230) 的 `glossary` 表并镜像写入 `Settings/glossary.json`，但全库非测试代码中零 `SELECT ... FROM glossary` 及零 `glossary.json` 读取（仅 DDL、[`verify_response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/scripts/verify_response_pipeline.py#L90) 与写入端涉及）。
   2. **重复词条写入**：实库 `glossary` 已有 `16` 行（含 `'default'` 的 `id=1..10` 与 `'ditiansui_bazi'` 的 `id=11..15` 等），已出现近似重复词条（`id=11` `三元（天元、地元、人元）` 与 `id=14` `三元`）。
-- **待讨论收敛方向**：
-  - 明确 `glossary`（SQLite）与 `Settings/glossary.json` 谁作权威单一来源（或单向导出）、是否按课程注入精简术语清单到上下文尾注，以及是否需要同课程去重/编辑删除入口。
+- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-71`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-71) & [`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）**：
+  - SQLite `glossary` 扩展 `scope`（`global` / `local`）、`category`、`lesson_no`、`aliases`、`status` 并与 `Settings/glossary.json` 双向同步；上课时仅注入精炼的 `global` 核心词 + 当前课时 `local` 词防稀释注意力；由独立教务整理引擎定期筛除水词与合并重复词条。
 
-### 61. [P1 / 待讨论] `learning_decision_records` 表与 `LDRs/` 目录彻底割裂且均不回流上下文
+### 61. [P1 / 已定案 → `ISSUE-72`] `learning_decision_records` 表与 `LDRs/` 目录彻底割裂且均不回流上下文
 - **现象描述**：
   数据库表 `learning_decision_records` 与磁盘目录 `LDRs/` 原本承载 [`GLOSSARY.md`](file:///d:/MeiWenfeng-Classroom/docs/GLOSSARY.md) 与 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 的认知纠偏与目标漂移记录（含 `evidence`、`implications`、`superseded_by`），但两者当前完全脱离、互不知晓且都不回流上下文。
 - **根因与现场证据**：
   1. **DB 表彻底闲置且缺 `course_id`**：[`database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py#L217-L224) 定义的 `learning_decision_records(id, topic, evidence, implications, superseded_by, created_at)` 在全工程路由器与服务层中**零插入、零查询**；实库仅留有 `2026-06-21` 的 2 条旧 `Mission Drift` 记录，且字段缺 `course_id`。
   2. **文件写入零读取**：[`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py#L179-L184) 将目标漂移只写为 `<course>/LDRs/{timestamp}_mission_drift.md`（例如 [`20260909113015_mission_drift.md`](file:///d:/MeiWenfeng-Classroom/data/materials/courses/navier_stokes/LDRs/20260909113015_mission_drift.md)，根目录 `data/materials/LDRs/` 仅含 `README.md`，`ditiansui_bazi/LDRs/` 不存在或为空），且全系统没有任何代码读取 `LDRs/` 注入 Prompt。
-- **待讨论收敛方向**：
-  - 决定 `LDRs` 的终局定位：是启用“SQLite（加 `course_id`）+ 单向镜像 `.md` + 注入近期认知纠偏摘要”，还是精简废弃未用的 DB 表仅保留轻量 `LDRs/*.md` 检索。
+- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-72`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-72)）**：
+  - 采用 SQLite 主调度 + `LDRs/*.md` 镜像导出；严格**错题驱动写入**（绝不记流水账）；引入 5 阶记忆曲线间隔复习（`1d/3d/7d/15d/30d`，每次上课最多穿插 1 条到期回测，满 5 阶自动毕业）；前端提供用户一键 `dismiss` 取消误判记录。
 
-### 62. [P1 / 待讨论] `user_mission` 表与 `Settings/user_mission.md` 双写单读割裂，及 `default` 硬编码 `id=1` 风险
+### 62. [P1 / 已定案 → `ISSUE-71`] `user_mission` 表与 `Settings/user_mission.md` 双写单读割裂，及 `default` 硬编码 `id=1` 风险
 - **现象描述**：
   目标立项会同时写数据库和 `Settings/user_mission.md`，但运行期 Prompt 只读数据库；用户在前端知识档案库编辑保存 `Settings/user_mission.md` 后，AI 看到的仍是旧目标。
 - **根因与现场证据**：
   1. **双写单读不一致**：[`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py#L120-L176) 的 `finalize_draft` 同时写入 SQLite `user_mission` 与 `Settings/user_mission.md`，但全库非测试代码对 `user_mission.md` 只写不读，[`MissionManager.get_user_mission`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py) 仅查询 SQLite 表。
   2. **`default` 仍残余 `id=1` 硬编码**：[`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py#L138-L144) 当 `cid` 为 `None`（`'default'`）时仍执行 `SELECT / UPDATE ... WHERE id = 1`。
-- **待讨论收敛方向**：
-  - 明确用户通过资料库保存 `Settings/user_mission.md` 时是否双向回写 DB `user_mission`（或将其标注为只读投影），并清除 `id=1` 硬编码。
+- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-71`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-71)）**：
+  - 保存 `Settings/user_mission.md` 自动双向回写 DB `user_mission`，清除 `default` 硬编码 `id=1`；只要处于上课锁定态（`is_in_lesson == True`，解耦氛围按钮），上下文持续注入精简 `<course_settings>`；并支持通过独立教务引擎口头更新配置。
 
-### 63. [P1 / 待讨论] 沙盒物理隔离不完整：`SandboxVFS` 与读检索工具未跟随课程隔离，且资料树屏蔽代码与 `.html` 微课
+### 63. [P1 / 已定案 → `ISSUE-71` / `ISSUE-73`] 沙盒物理隔离不完整：`SandboxVFS` 与读检索工具未跟随课程隔离，且资料树屏蔽代码与 `.html` 微课
 - **现象描述**：
   创建/修改文件工具已隔离进各课程独立沙盒，但 VFS 接口、读/搜工具与前端资料库列表仍各自为政，导致代码练习与交互微课无法在前端看到，且读工具可越出当前课程沙盒。
 - **根因与现场证据**：
   1. **写隔离 vs VFS/读搜不隔离**：[`CreateFileTool` / `ReplaceFileContentTool`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py#L422-L561) 通过 `_get_active_sandbox_dir` 写入 `courses/<cid>/Sandbox/`（`default` 在根目录 `data/materials/Sandbox/`），但 [`SandboxVFS`](file:///d:/MeiWenfeng-Classroom/backend/services/sandbox_vfs.py#L14-L65)（服务于 MCP server 与 [`routers/openclaw.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/openclaw.py#L25-L29)）仍硬编码根路径 `data/materials/Sandbox`；[`ReadFileTool`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py#L190-L243) 与 [`GrepSearchTool`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py#L386-L420) 无沙盒边界校验，相对路径按当前工作目录解析而非课程 `Sandbox/`。
   2. **资料树仅扫描 `.md`**：[`MaterialsManager.build_knowledge_tree`](file:///d:/MeiWenfeng-Classroom/backend/services/materials_manager.py#L142) 硬编码 `if file.endswith(".md"):`，导致 `Sandbox/` 内实操代码（`.py`/`.c`/`.js`）及 [`0001-sandbox-vfs-deep-module.html`](file:///d:/MeiWenfeng-Classroom/data/materials/Lessons/0001-sandbox-vfs-deep-module.html) 在 [`KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) 中不可见。
   3. **目录放置偏移**：部分纯文本阅读笔记（如 `ditiansui_bazi/Sandbox/01_通神论_天道篇.md`）落入 `Sandbox/` 而非 `References/`。
-- **待讨论收敛方向**：
-  - 统一 `SandboxVFS` 动态跟随当前 `active_course_id`、明确 `ReadFileTool` / `GrepSearchTool` 允许范围，并放开 `Sandbox/` 常见代码扩展名与 `Lessons/*.html` 的资料库可见性及纯文/实操边界约束。
+- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-71`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-71) & [`ISSUE-73`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-73)）**：
+  - 保留 5 目录架构不新增目录：`Lessons/` 每讲 1 文件并实行 `AI_MANAGED` / `USER_OWNED` 块级主权隔离（承载知识点拆解 + 教案索引 + 作业评语概括 + 用户知识框图）；`Sandbox/` 定位为全学科按讲演练与交作业区（`Sandbox/lesson_XX/`），统一 `SandboxVFS` 与读搜工具隔离，放开资料树代码与 `.html` 展示，并建立协商式作业单与 UI 提交批改闭环。
 
-### 64. [P2 / 待讨论] 课程列表双源并存、`/course/active` 绕过上课锁及会话与全局课程态弱耦合
+### 64. [P2 / 已定案 → `ISSUE-74`] 课程列表双源并存、`/course/active` 绕过上课锁及会话与全局课程态弱耦合
 - **现象描述**：
   系统存在两套获取课程列表的入口，部分切换接口未受上课锁定保护，且单次对话与全局课程状态的绑定关系不够清晰。
 - **根因与现场证据**：
@@ -69,14 +71,14 @@ domain: project-planning
   2. **接口绕过上课锁**：[`POST /api/chat/course/active`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py#L98-L104) 直接调用 `set_active_course_id(course_id)`，绕过 `is_in_lesson` 锁校验。
   3. **全局单例 vs 会话列弱耦合**：[`course_runtime_state`](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py)（`id=1`）为全局单例；[`slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py#L42-L52) 会在 `/lesson` 与 `<finalize_mission>` 更新 `chat_sessions.course_id`（实库 `39` 条 `'default'`、`1` 条 `'ditiansui_bazi'`），[`POST /sessions/{session_id}/course`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py#L314-L325) 也存在但前端未调用，且切换历史会话不改变右侧全局课程态。
   4. **遗留未传 `course_id` 回调**：[`App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx#L1836) 传给 `StatusPanel` 的 `onFileClick` 仍请求 `/api/chat/materials/content?path=...` 且未传 `course_id`（目前 `StatusPanel` 已不再调用）。
-- **待讨论收敛方向**：
-  - 确立 `courses`（DB）与 `courses/` 目录的单一事实源及补偿同步策略、收紧或下线无锁 `/course/active` 接口、清理历史回调并厘清 `chat_sessions.course_id` 是否保留作会话归档元数据。
+- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）**：
+  - 在 Phase 5 一并统一 DB `courses` 与磁盘目录事实源、收紧无锁 `/course/active`、清理 `App.jsx` 遗留回调；空测试目录 `data/materials/courses/course_a/` 已于 2026-12-09 经用户确认删除。
 
-### 65. [P2 / 待讨论] `PLAN-02` `<community_delegate>` 规划设计未落地运行时机制
+### 65. [P2 / 已定案 → `ISSUE-74`] `PLAN-02` `<community_delegate>` 规划设计未落地运行时机制
 - **现象描述**：
   [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 中设计的 `<community_delegate>`（超出导师本地能力边界时的外派/降级契约）在当前 `backend/` 与 `frontend/` 运行时代码中没有任何解析、处理或 UI 承接实现。
-- **待讨论收敛方向**：
-  - 评估在已有 `call_openclaw_agent` 工具与独立课程引擎的当前架构下，`<community_delegate>` 是继续保留、交由工具系统吸收，还是正式从规划文档中裁剪废弃。
+- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）**：
+  - 随 Phase 5 统一在 `PLAN-02` 评估裁剪或并入现有工具体系，不再维护无运行时承接的孤立标签设计。
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
