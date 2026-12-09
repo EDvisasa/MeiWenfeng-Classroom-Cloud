@@ -831,8 +831,8 @@ Existing Course Materials Index: {material_index}
 2. COMPLETED LESSONS PROTECTION (Completed & Active Locked):
    - Any topics marked as `[已完成]` or `[当前]` MUST NEVER be removed, overwritten, or emitted again.
 3. TWO CLEAN MODES TO UPDATE `[未修]` SYLLABUS:
-   - **Append Mode** (adding next stages/lessons after existing `[未修]` lessons): output each new lesson directly with `<new_course phase="Phase Name" topic="Topic Name" />`.
-   - **Rebuild Pending Mode** (reorganizing, subdividing, or replacing existing `[未修]` lessons so old unstarted rows don't duplicate): emit `<reset_pending_syllabus />` ONCE before outputting the revised `<new_course phase="Phase Name" topic="Topic Name" />` sequence.
+   - **Append Mode** (adding next stages/lessons after existing `[未修]` lessons): output each new lesson directly with `<new_course phase="Phase Name" topic="Topic Name" points="核心知识点1;核心知识点2;核心知识点3" />` (include 2-4 concise semicolon-separated key points per lesson).
+   - **Rebuild Pending Mode** (reorganizing, subdividing, or replacing existing `[未修]` lessons so old unstarted rows don't duplicate): emit `<reset_pending_syllabus />` ONCE before outputting the revised `<new_course phase="Phase Name" topic="Topic Name" points="核心知识点1;核心知识点2;核心知识点3" />` sequence.
 4. HANDOFF CLARITY:
    - Summarize the updated phase roadmap cleanly and remind the user they can inspect the updated status timeline on the right panel and send `/lesson` anytime to start or resume class.
 </critical_rules_for_planning>

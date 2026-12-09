@@ -87,3 +87,81 @@ def test_api_materials_save_endpoint(monkeypatch):
         full_path = os.path.join(base_root, "data", "materials", rel_path)
         if os.path.exists(full_path):
             os.remove(full_path)
+
+
+def test_settings_files_visible_sync_bidirectionally_to_db_and_commit_git(isolate_materials_root, monkeypatch):
+    """Behavior (ISSUE-71 / Bug #62): Editing Settings/user_mission.md and Settings/glossary.json syncs to SQLite, creates git snapshots, rejects invalid JSON, and exposes glossary.json in tree."""
+    import json
+    from fastapi.testclient import TestClient
+    from backend.curator.git_tracker import WorkspaceGitTracker
+    from backend.main import app
+    from backend.services.glossary_manager import GlossaryManager
+    from backend.services.mission_manager import MissionManager
+
+    cid = "settings_sync_course"
+    MaterialsManager.create_course(cid, "配置双向同步测试")
+
+    sync_rag_calls = []
+    class DummyRag:
+        def sync_knowledge(self, files_content, dataset_name="Classroom_Knowledge", course_id=None):
+            sync_rag_calls.append((files_content, dataset_name, course_id))
+            return {"status": "success"}
+
+    import backend.routers.course as course_mod
+    monkeypatch.setattr(course_mod, "get_rag_client", lambda: DummyRag(), raising=False)
+
+    client = TestClient(app)
+
+    # 1. Save Settings/user_mission.md -> updates SQLite user_mission + commits git, skips Classroom_Knowledge RAG
+    new_mission = "# Mission Objective\n\n**Goal**: 精通八字原典\n\n**Time Budget**: 每日40分钟\n\n**Constraints**: 不看视频\n\n**Verified Skill Level**: 入门\n"
+    r_m = client.post(
+        "/api/chat/materials/save",
+        json={"path": "Settings/user_mission.md", "content": new_mission, "course_id": cid},
+    )
+    assert r_m.status_code == 200
+    assert "每日40分钟" in MissionManager.get_user_mission(cid)
+    assert sync_rag_calls == []
+
+    # 2. Save invalid JSON to Settings/glossary.json -> rejected with 400
+    r_bad = client.post(
+        "/api/chat/materials/save",
+        json={"path": "Settings/glossary.json", "content": "{bad json", "course_id": cid},
+    )
+    assert r_bad.status_code == 400
+
+    # 3. Save valid structured Settings/glossary.json -> syncs to SQLite + visible in knowledge tree + git snapshot created
+    glossary_payload = {
+        "用神": {
+            "definition": "八字命局中平衡扶抑的关键五行枢纽。",
+            "scope": "global",
+            "category": "核心格局",
+            "lesson_no": 1,
+            "aliases": [],
+            "status": "active",
+        }
+    }
+    r_g = client.post(
+        "/api/chat/materials/save",
+        json={
+            "path": "Settings/glossary.json",
+            "content": json.dumps(glossary_payload, ensure_ascii=False, indent=2),
+            "course_id": cid,
+        },
+    )
+    assert r_g.status_code == 200
+    assert sync_rag_calls == []
+
+    globals_db, _ = GlossaryManager.get_injection_glossary(cid, lesson_no=1)
+    assert [g["term"] for g in globals_db] == ["用神"]
+
+    # Knowledge tree exposes Settings/glossary.json
+    tree = MaterialsManager.build_knowledge_tree(course_id=cid)
+    settings_cat = next((c for c in tree if c["category"] == "Settings"), None)
+    assert settings_cat is not None
+    assert any(f["path"] == "Settings/glossary.json" for f in settings_cat["files"])
+
+    # Independent WorkspaceGitTracker recorded snapshot commits inside isolated materials root
+    tracker = WorkspaceGitTracker(isolate_materials_root)
+    commits = tracker.list_commits(limit=10)
+    assert len(commits) >= 2
+

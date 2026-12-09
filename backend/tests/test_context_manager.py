@@ -489,3 +489,135 @@ def test_study_mode_preserves_full_traits_and_drops_climax_triggers():
     assert 'climax="true"' in bundle_daily.dynamic_tail
     assert "Example Cooldown:" in bundle_daily.dynamic_tail
     assert "<post_intimacy_cooldown_directive>" in bundle_daily.dynamic_tail
+
+
+def test_in_lesson_injects_course_settings_glossary_and_key_points_decoupled_from_atmosphere(mock_db_path, tmp_path, monkeypatch):
+    """
+    TDD [ISSUE-71 Slice 4]:
+    1. Whenever is_in_lesson() is True (in BOTH atmosphere_mode='daily' and atmosphere_mode='study'),
+       build_base_system_prompt injects:
+       - Key Points inside <active_lesson_context>
+       - <course_settings> from active course's user_mission
+       - <course_glossary> capped to global<=15 + current lesson local<=10 (excluding other lessons & deprecated)
+    2. Whenever is_in_lesson() is False, ZERO <active_lesson_context>, <course_settings>, or <course_glossary>
+       are injected (preserving off-class daily KV cache).
+    """
+    from backend.services.materials_manager import MaterialsManager
+    from backend.services.course_manager import (
+        create_course,
+        append_to_syllabus,
+        enter_lesson_lock,
+        exit_lesson_lock,
+        ensure_active_lesson,
+    )
+    from backend.services.mission_manager import MissionManager
+    from backend.services.glossary_manager import GlossaryManager
+
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: str(tmp_path)))
+
+    cid = "course_ctx_71"
+    create_course(cid, "系统架构实战")
+    MissionManager.upsert_user_mission(
+        cid,
+        "# Mission Objective\n\n"
+        "**Goal**: 掌握高可靠架构设计与状态隔离\n\n"
+        "**Time Budget**: 每天 45 分钟\n\n"
+        "**Constraints**: 优先实战案例，拒绝空泛理论\n\n"
+        "**Verified Skill Level**: 后端中级\n",
+        course_name="系统架构实战",
+    )
+    append_to_syllabus(
+        "Phase 1",
+        "状态隔离与边界契约",
+        course_id=cid,
+        key_points="模块边界;单一事实来源;幂等性",
+    )
+    append_to_syllabus(
+        "Phase 1",
+        "日志与追踪体系",
+        course_id=cid,
+        key_points="结构化日志;TraceID",
+    )
+
+    # Seed 17 global terms (cap=15), 12 local terms for lesson 1 (cap=10), 2 local terms for lesson 2, 1 deprecated
+    for i in range(1, 18):
+        GlossaryManager.upsert_term(
+            f"全局核心{i:02d}",
+            f"全局定义{i:02d}",
+            course_id=cid,
+            scope="global",
+            allow_global=True,
+            sync_json=False,
+        )
+    for i in range(1, 13):
+        GlossaryManager.upsert_term(
+            f"本讲概念{i:02d}",
+            f"本讲定义{i:02d}",
+            course_id=cid,
+            scope="local",
+            lesson_no=1,
+            allow_global=False,
+            sync_json=False,
+        )
+    GlossaryManager.upsert_term(
+        "下讲概念",
+        "第二讲专属概念",
+        course_id=cid,
+        scope="local",
+        lesson_no=2,
+        allow_global=False,
+        sync_json=False,
+    )
+    GlossaryManager.upsert_term(
+        "废弃术语",
+        "已废弃定义",
+        course_id=cid,
+        scope="global",
+        status="deprecated",
+        allow_global=True,
+        sync_json=False,
+    )
+
+    ensure_active_lesson(cid)
+
+    # Off-class: ZERO course settings / glossary / lesson context
+    exit_lesson_lock()
+    bundle_off, _, _ = build_base_system_prompt(last_user_msg="晚上好", atmosphere_mode="daily")
+    assert "<active_lesson_context>" not in bundle_off.dynamic_tail
+    assert "<course_settings>" not in bundle_off.dynamic_tail
+    assert "<course_glossary>" not in bundle_off.dynamic_tail
+
+    # In-lesson: injected in BOTH daily and study atmosphere modes (strictly decoupled)
+    enter_lesson_lock(cid)
+    for mode in ("daily", "study"):
+        bundle_on, _, _ = build_base_system_prompt(last_user_msg="开始这一讲吧", atmosphere_mode=mode)
+        tail = bundle_on.dynamic_tail
+
+        # Active lesson context includes key_points
+        assert "<active_lesson_context>" in tail
+        assert "模块边界" in tail
+        assert "单一事实来源" in tail
+        assert "幂等性" in tail
+
+        # Course settings injected
+        assert "<course_settings>" in tail
+        assert "掌握高可靠架构设计与状态隔离" in tail
+        assert "每天 45 分钟" in tail
+        assert "优先实战案例，拒绝空泛理论" in tail
+        assert "后端中级" in tail
+
+        # Course glossary injected & strictly capped (15 global + 10 local for lesson 1)
+        assert "<course_glossary>" in tail
+        assert "全局核心01" in tail
+        assert "全局核心15" in tail
+        assert "全局核心16" not in tail
+        assert "全局核心17" not in tail
+
+        assert "本讲概念01" in tail
+        assert "本讲概念10" in tail
+        assert "本讲概念11" not in tail
+        assert "本讲概念12" not in tail
+
+        assert "下讲概念" not in tail
+        assert "废弃术语" not in tail
+

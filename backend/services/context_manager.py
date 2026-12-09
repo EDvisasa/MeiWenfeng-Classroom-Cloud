@@ -270,7 +270,7 @@ def build_base_system_prompt(
         )
         dynamic_parts.append(cooldown_injection)
 
-    # 4.3 授课进度与自动推进上下文 (Active Lesson Context) — 仅在上课锁定状态下注入，避免影响生活模式 KV 缓存
+    # 4.3 授课进度、课程设置与分级术语表上下文 (In-Lesson Context) — 仅在上课锁定状态下注入，与生活/研学氛围按钮解耦，避免污染课外 KV 缓存
     try:
         from backend.services.course_manager import (
             get_active_course,
@@ -278,22 +278,28 @@ def build_base_system_prompt(
             get_next_pending_lesson,
             is_in_lesson,
         )
+        from backend.curator.lesson_doc import parse_key_points
 
         if is_in_lesson():
             active_cid = get_active_course_id()
             active_lesson = get_active_course(active_cid)
+            active_lesson_no = None
             if active_lesson:
+                active_lesson_no = active_lesson.get("lesson_no") or 1
                 next_pending = get_next_pending_lesson(active_cid, after_lesson=active_lesson)
                 next_line = (
                     f"课时 {next_pending['lesson_no']} - {next_pending['topic']}"
                     if next_pending and next_pending.get("lesson_no")
                     else (next_pending["topic"] if next_pending else "暂无后续未修课时（本阶段即将结课）")
                 )
+                kp_list = parse_key_points(active_lesson.get("key_points"))
+                kp_line = f"Key Points: {' | '.join(kp_list)}\n" if kp_list else ""
                 dynamic_parts.append(
                     "<active_lesson_context>\n"
                     f"Course ID: {active_cid}\n"
-                    f"Current Active Lesson: 课时 {active_lesson.get('lesson_no') or 1} - {active_lesson.get('topic', '')} "
+                    f"Current Active Lesson: 课时 {active_lesson_no} - {active_lesson.get('topic', '')} "
                     f"(ZPD: {active_lesson.get('zpd_coefficient', 1.0)})\n"
+                    f"{kp_line}"
                     f"Next Lesson in Queue: {next_line}\n"
                     "Two-Step Progression Contract:\n"
                     "1. Verification / Wrap-up Turn (DO NOT ADVANCE YET): Even when the student passes a quiz, sandbox check, or active recall for the current lesson, "
@@ -304,6 +310,51 @@ def build_base_system_prompt(
                     "to complete the current lesson and advance the syllabus indicator, AND immediately begin teaching `Next Lesson in Queue` concretely in this same response.\n"
                     "</active_lesson_context>"
                 )
+
+            # 4.3.1 课程个性化设置 (<course_settings>)
+            try:
+                from backend.services.mission_manager import MissionManager
+                raw_mission = MissionManager.get_user_mission(active_cid)
+                if raw_mission and raw_mission.strip() and raw_mission.strip() != "未知目标":
+                    parsed_m = MissionManager.parse_mission_markdown(raw_mission)
+                    settings_lines = []
+                    if parsed_m.get("goal"):
+                        settings_lines.append(f"- Goal: {parsed_m['goal']}")
+                    if parsed_m.get("time_budget"):
+                        settings_lines.append(f"- Time Budget: {parsed_m['time_budget']}")
+                    if parsed_m.get("constraints"):
+                        settings_lines.append(f"- Constraints: {parsed_m['constraints']}")
+                    if parsed_m.get("skill_level"):
+                        settings_lines.append(f"- Verified Skill Level: {parsed_m['skill_level']}")
+                    if settings_lines:
+                        dynamic_parts.append(
+                            "<course_settings>\n" + "\n".join(settings_lines) + "\n</course_settings>"
+                        )
+            except Exception as me:
+                logger.debug(f"Failed to inject course settings: {me}")
+
+            # 4.3.2 课程分级术语表 (<course_glossary>): 全局核心(<=15) + 当前课时局部(<=10)
+            try:
+                from backend.services.glossary_manager import GlossaryManager
+                global_terms, local_terms = GlossaryManager.get_injection_glossary(
+                    active_cid,
+                    lesson_no=active_lesson_no,
+                    global_limit=15,
+                    local_limit=10,
+                )
+                glossary_sections = []
+                if global_terms:
+                    lines = [f"- {t['term']}: {t['definition']}" for t in global_terms]
+                    glossary_sections.append("[Global Core Terms]\n" + "\n".join(lines))
+                if local_terms:
+                    lines = [f"- {t['term']}: {t['definition']}" for t in local_terms]
+                    glossary_sections.append(f"[Current Lesson Terms (课时 {active_lesson_no})]\n" + "\n".join(lines))
+                if glossary_sections:
+                    dynamic_parts.append(
+                        "<course_glossary>\n" + "\n".join(glossary_sections) + "\n</course_glossary>"
+                    )
+            except Exception as ge:
+                logger.debug(f"Failed to inject course glossary: {ge}")
     except Exception as e:
         logger.debug(f"Failed to inject active lesson context: {e}")
 

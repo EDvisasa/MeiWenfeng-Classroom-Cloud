@@ -103,6 +103,36 @@ class MissionManager:
             raise
 
     @staticmethod
+    def upsert_user_mission(course_id: str | None, mission_markdown: str, course_name: str | None = None) -> str | None:
+        """Persists user_mission to SQLite for the target course without hardcoded id=1, returning prior mission text if any."""
+        from backend.services.course_manager import create_course as db_create_course
+
+        cid = course_id if course_id and course_id != "default" else "default"
+        old_mission = None
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            if cid != "default":
+                if course_name:
+                    db_create_course(cid, course_name)
+                cursor.execute("SELECT id, mission_text FROM user_mission WHERE course_id = ? ORDER BY id DESC LIMIT 1", (cid,))
+            else:
+                cursor.execute("SELECT id, mission_text FROM user_mission WHERE (course_id = 'default' OR course_id IS NULL) ORDER BY id DESC LIMIT 1")
+            row = cursor.fetchone()
+            if not row:
+                cursor.execute("INSERT INTO user_mission (mission_text, course_id) VALUES (?, ?)", (mission_markdown, cid))
+            else:
+                old_mission = row["mission_text"]
+                cursor.execute(
+                    "UPDATE user_mission SET mission_text = ?, course_id = ?, last_updated = datetime('now') WHERE id = ?",
+                    (mission_markdown, cid, row["id"]),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        return old_mission
+
+    @staticmethod
     def finalize_draft(
         final_goal: str,
         final_time: str,
@@ -111,7 +141,7 @@ class MissionManager:
         course_id: str | None = None,
         course_name: str | None = None
     ):
-        from backend.services.course_manager import set_active_course_id, set_selected_course_id, create_course as db_create_course
+        from backend.services.course_manager import set_active_course_id, set_selected_course_id
         from backend.services.materials_manager import MaterialsManager
 
         cid = course_id if course_id and course_id != "default" else None
@@ -120,29 +150,9 @@ class MissionManager:
         mission_markdown = f"# Mission Objective\n\n**Goal**: {final_goal}\n\n**Time Budget**: {final_time}\n\n**Constraints**: {final_constraints}\n\n**Verified Skill Level**: {final_skill}\n"
         
         try:
+            old_mission = MissionManager.upsert_user_mission(cid or "default", mission_markdown, course_name=cname)
             conn = get_db_connection()
             cursor = conn.cursor()
-            
-            old_mission = None
-            if cid:
-                # Ensure course exists in courses table
-                db_create_course(cid, cname)
-                cursor.execute("SELECT id, mission_text FROM user_mission WHERE course_id = ?", (cid,))
-                row = cursor.fetchone()
-                if not row:
-                    cursor.execute("INSERT INTO user_mission (mission_text, course_id) VALUES (?, ?)", (mission_markdown, cid))
-                else:
-                    old_mission = row["mission_text"]
-                    cursor.execute("UPDATE user_mission SET mission_text = ?, last_updated = datetime('now') WHERE id = ?", (mission_markdown, row["id"]))
-            else:
-                cursor.execute("SELECT id, mission_text FROM user_mission WHERE id = 1")
-                row = cursor.fetchone()
-                if not row:
-                    cursor.execute("INSERT INTO user_mission (id, mission_text, course_id) VALUES (1, ?, 'default')", (mission_markdown,))
-                else:
-                    old_mission = row["mission_text"]
-                    cursor.execute("UPDATE user_mission SET mission_text = ?, last_updated = datetime('now') WHERE id = 1", (mission_markdown,))
-            
             cursor.execute(
                 "UPDATE mission_draft SET is_active = 0, goal=?, daily_time_budget=?, hard_constraints=?, current_skill_level=?, course_id=? WHERE is_active = 1 OR id = 1",
                 (final_goal, final_time, final_constraints, final_skill, cid or "default")

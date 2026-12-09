@@ -184,15 +184,46 @@ def get_material(path: str, course_id: Optional[str] = None):
 
 @router.post("/materials/save")
 def save_material(payload: Dict[str, Any] = Body(...), background_tasks: BackgroundTasks = None):
-    """保存指定课程下的 Markdown 文件内容并异步同步到 RAG 向量知识库"""
+    """保存指定课程下的文档内容；Settings/ 双向同步 SQLite + Git 快照，其余文档异步同步 RAG"""
     path = payload.get("path")
     content = payload.get("content")
     course_id = payload.get("course_id")
     if not path or content is None:
         raise HTTPException(status_code=400, detail="Missing path or content")
+
+    norm_path = path.replace("\\", "/").strip().lstrip("/")
+    target_cid = course_id or "default"
+    is_settings_mission = norm_path == "Settings/user_mission.md"
+    is_settings_glossary = norm_path == "Settings/glossary.json"
+    is_lesson_doc = norm_path.startswith("Lessons/")
+
     try:
+        # Validate glossary JSON strictly BEFORE persisting to disk
+        if is_settings_glossary:
+            from backend.services.glossary_manager import GlossaryManager
+
+            try:
+                GlossaryManager.sync_from_json(target_cid, content)
+            except ValueError as json_err:
+                raise HTTPException(status_code=400, detail=str(json_err))
+
         MaterialsManager.save_material_content(path, content, course_id=course_id)
-        if background_tasks:
+
+        if is_settings_mission:
+            MissionManager.upsert_user_mission(target_cid, content)
+
+        # Record local workspace git snapshot for Settings/ & Lessons/ edits (ISSUE-71)
+        if is_settings_mission or is_settings_glossary or is_lesson_doc:
+            try:
+                from backend.curator.git_tracker import WorkspaceGitTracker
+
+                tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir())
+                tracker.commit_changes(f"Save {target_cid}/{norm_path}")
+            except Exception:
+                pass
+
+        # Settings/ are injected directly into context (<course_settings> / <course_glossary>), never duplicated into RAG
+        if background_tasks and not (is_settings_mission or is_settings_glossary):
             try:
                 from backend.curator.rag_reindexer import call_sync_knowledge
 
@@ -203,11 +234,13 @@ def save_material(payload: Dict[str, Any] = Body(...), background_tasks: Backgro
                     rag_client,
                     {rag_key: content},
                     "Classroom_Knowledge",
-                    course_id or "default",
+                    target_cid,
                 )
             except Exception:
                 pass
-        return {"status": "success", "message": "Material saved and RAG sync initiated", "course_id": course_id or "default"}
+        return {"status": "success", "message": "Material saved and synced", "course_id": target_cid}
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except Exception as e:

@@ -337,4 +337,58 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
       expect(handleCourseCreated).toHaveBeenCalledWith({ id: 'quantum', name: '量子计算课题' });
     });
   });
+
+  it('11. Renders Settings/glossary.json without appending .md in breadcrumb and highlights JSON preview', async () => {
+    const baseFetch = global.fetch;
+    global.fetch = vi.fn((url, options) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/materials/tree')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            course_id: 'default',
+            knowledge_tree: [
+              ...mockDefaultTree,
+              {
+                category: 'Settings',
+                files: [
+                  { name: 'glossary.json', path: 'Settings/glossary.json' },
+                  { name: 'user_mission', path: 'Settings/user_mission.md' }
+                ]
+              }
+            ]
+          })
+        });
+      }
+      if (urlStr.includes('/api/chat/materials/content') && urlStr.includes('glossary.json')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            content: '{\n  "三元": { "definition": "天元地元人元", "scope": "global" }\n}'
+          })
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    const { container } = render(
+      <KnowledgeLibraryModal isOpen={true} onClose={vi.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('glossary.json')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('glossary.json'));
+
+    await waitFor(() => {
+      const bcFile = container.querySelector('.kl-bc-file');
+      expect(bcFile).toHaveTextContent('glossary.json');
+      expect(bcFile.textContent).not.toContain('.json.md');
+    });
+
+    expect(screen.getByTestId('code-block')).toHaveTextContent('"三元"');
+    fireEvent.click(screen.getByRole('button', { name: /编辑/ }));
+    expect(screen.getByRole('button', { name: /保存并同步配置/ })).toBeInTheDocument();
+  });
 });

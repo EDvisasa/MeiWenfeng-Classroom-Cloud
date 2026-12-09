@@ -15,15 +15,7 @@ domain: project-planning
 > - `#58`（含 `study` 模式提示词降噪、`/lesson`→`/plan` 引导与三色进度 UI、移除冗余 RAGFlow，提交 `5b36a1e`）及后续“点击大纲任意讲切换 + 两步确认自然推进”（提交 `3e0e2ac`）均已完成并实机验收通过。
 > - **2026-12-09 架构定案**：针对 `#59`–`#65` 及五文件夹/课后整理大讨论已正式定案，完整蓝图落档于 [`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md)，拆解为 6 期工单 [`ISSUE-70` – `ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70)。
 > - **2026-12-10 Phase 1 完成**：`#59`（[`ISSUE-70`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-70)）已通过垂直切片 TDD 落地闭环并归档至下方。
-
-### 60. [P1 / 已定案 → `ISSUE-71` / `ISSUE-74`] `glossary` 表与 `Settings/glossary.json` 双写零读、缺乏去重且未注入教学上下文
-- **现象描述**：
-  系统会在 AI 输出 `<glossary>` 时持久化术语，但后续对话与备课完全不会读取或复用已沉淀术语，导致 [`PLAN-02`](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md) 中“Opinionated Glossary 递归复用与 `avoid` 弃用词约束”停留在文档层，且术语库已出现重复词条。
-- **根因与现场证据**：
-  1. **全链路只写不读**：[`GlossaryHandler`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py#L18-L74) 将词条插入 [`database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py#L228-L230) 的 `glossary` 表并镜像写入 `Settings/glossary.json`，但全库非测试代码中零 `SELECT ... FROM glossary` 及零 `glossary.json` 读取（仅 DDL、[`verify_response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/scripts/verify_response_pipeline.py#L90) 与写入端涉及）。
-  2. **重复词条写入**：实库 `glossary` 已有 `16` 行（含 `'default'` 的 `id=1..10` 与 `'ditiansui_bazi'` 的 `id=11..15` 等），已出现近似重复词条（`id=11` `三元（天元、地元、人元）` 与 `id=14` `三元`）。
-- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-71`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-71) & [`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）**：
-  - SQLite `glossary` 扩展 `scope`（`global` / `local`）、`category`、`lesson_no`、`aliases`、`status` 并与 `Settings/glossary.json` 双向同步；上课时仅注入精炼的 `global` 核心词 + 当前课时 `local` 词防稀释注意力；由独立教务整理引擎定期筛除水词与合并重复词条。
+> - **2026-12-10 Phase 2 完成**：`#60`、`#62`（[`ISSUE-71`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-71)）已通过 `/grill-me` 对齐与垂直切片 TDD 落地闭环并归档至下方。
 
 ### 61. [P1 / 已定案 → `ISSUE-72`] `learning_decision_records` 表与 `LDRs/` 目录彻底割裂且均不回流上下文
 - **现象描述**：
@@ -33,15 +25,6 @@ domain: project-planning
   2. **文件写入零读取**：[`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py#L179-L184) 将目标漂移只写为 `<course>/LDRs/{timestamp}_mission_drift.md`（例如 [`20260909113015_mission_drift.md`](file:///d:/MeiWenfeng-Classroom/data/materials/courses/navier_stokes/LDRs/20260909113015_mission_drift.md)，根目录 `data/materials/LDRs/` 仅含 `README.md`，`ditiansui_bazi/LDRs/` 不存在或为空），且全系统没有任何代码读取 `LDRs/` 注入 Prompt。
 - **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-72`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-72)）**：
   - 采用 SQLite 主调度 + `LDRs/*.md` 镜像导出；严格**错题驱动写入**（绝不记流水账）；引入 5 阶记忆曲线间隔复习（`1d/3d/7d/15d/30d`，每次上课最多穿插 1 条到期回测，满 5 阶自动毕业）；前端提供用户一键 `dismiss` 取消误判记录。
-
-### 62. [P1 / 已定案 → `ISSUE-71`] `user_mission` 表与 `Settings/user_mission.md` 双写单读割裂，及 `default` 硬编码 `id=1` 风险
-- **现象描述**：
-  目标立项会同时写数据库和 `Settings/user_mission.md`，但运行期 Prompt 只读数据库；用户在前端知识档案库编辑保存 `Settings/user_mission.md` 后，AI 看到的仍是旧目标。
-- **根因与现场证据**：
-  1. **双写单读不一致**：[`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py#L120-L176) 的 `finalize_draft` 同时写入 SQLite `user_mission` 与 `Settings/user_mission.md`，但全库非测试代码对 `user_mission.md` 只写不读，[`MissionManager.get_user_mission`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py) 仅查询 SQLite 表。
-  2. **`default` 仍残余 `id=1` 硬编码**：[`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py#L138-L144) 当 `cid` 为 `None`（`'default'`）时仍执行 `SELECT / UPDATE ... WHERE id = 1`。
-- **收敛定案（[`PLAN-05`](file:///d:/MeiWenfeng-Classroom/docs/planning/05_workspace_curator_and_homework_arch.md) / [`ISSUE-71`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-71)）**：
-  - 保存 `Settings/user_mission.md` 自动双向回写 DB `user_mission`，清除 `default` 硬编码 `id=1`；只要处于上课锁定态（`is_in_lesson == True`，解耦氛围按钮），上下文持续注入精简 `<course_settings>`；并支持通过独立教务引擎口头更新配置。
 
 ### 63. [P1 / 已定案 → `ISSUE-71` / `ISSUE-73`] 沙盒物理隔离不完整：`SandboxVFS` 与读检索工具未跟随课程隔离，且资料树屏蔽代码与 `.html` 微课
 - **现象描述**：
@@ -711,3 +694,14 @@ domain: project-planning
   3. **统一课程 RAG 重刷器与自动入库 ([rag_reindexer.py](file:///d:/MeiWenfeng-Classroom/backend/curator/rag_reindexer.py) / [side_effects.py](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py))**：提供 `sync_course_file`、`remove_course_file`、`reindex_course_references`、`resolve_sync_course_and_key` 与 `call_sync_knowledge`；`ExplainerHandler` 落盘后自动同步当前课程 `Classroom_Knowledge`。
   4. **全链路 `course_id` 透传与测试残留清理 ([slash_handler.py](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py) / [routers/rag.py](file:///d:/MeiWenfeng-Classroom/backend/routers/rag.py) / [memory_decay.py](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) / [routers/course.py](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py))**：全部补齐 `course_id` 与相对路径键透传；经用户确认精准清空 `14` 条 STM32 旧切片与 `data/materials/courses/course_a/` 空目录。
   5. **TDD 回归闭环**：新增 [test_workspace_git_tracker.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_workspace_git_tracker.py)、[test_rag_reindexer.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_rag_reindexer.py) 并扩展 [test_rag_course_isolation.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_rag_course_isolation.py)；实测后端 `pytest -m "not slow" -q` 共 **`267 passed, 2 deselected`**（22.47s）。
+
+### 60 & 62. [已解决 / PLAN-05 Phase 2 · `ISSUE-71`] `Lessons/` 单文件块级主权、`Settings/` 双向同步、分级去重 `glossary` 与上课态精准上下文注入
+- **现象描述**：
+  1. `#60`：`glossary` 表与 `Settings/glossary.json` 长期双写零读、缺乏规范化去重与分级筛选，且从未回流教学上下文；
+  2. `#62`：`user_mission` 表与 `Settings/user_mission.md` 存在双写单读割裂，档案库修改配置不回写 DB，`default` 课程仍硬编码 `WHERE id = 1`。
+- **解决路线（`/grill-me` 四问定案 + 垂直切片 TDD 落地）**：
+  1. **`Lessons/` 单文件块级主权与按需懒建档 ([lesson_doc.py](file:///d:/MeiWenfeng-Classroom/backend/curator/lesson_doc.py) / [course_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py) / [slash_handler.py](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py))**：`/plan` 输出结构化 `key_points` 落入 `course_progress.key_points`；激活课时才懒创建 `Lessons/XX_topic.md`，以 `AI_MANAGED` / `USER_OWNED` 锚点严格保障任何 AI 刷新对用户总结与知识框图区块逐字节无损。
+  2. **分级去重术语引擎 ([glossary_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/glossary_manager.py) / [database.py](file:///d:/MeiWenfeng-Classroom/backend/database.py) / [side_effects.py](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py))**：为 `glossary` 幂等迁移 `scope`/`category`/`lesson_no`/`aliases`/`status`；同课程规范化去重（剥离尾缀括号合并别名）；课堂 `<glossary>` 强制归入当前课时 `local`，仅由用户编辑 `Settings/glossary.json` 或后续教务整理引擎 (`ISSUE-74`) 升格 `global`。
+  3. **`Settings/` 双向同步、Git 快照与前端适配 ([materials_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/materials_manager.py) / [mission_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py) / [routers/course.py](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py) / [KnowledgeLibraryModal.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx))**：档案库暴露 `Settings/glossary.json`（修复 `.json.md` 面包屑并提供 JSON 语法高亮与「保存并同步配置」按钮）；保存 `Settings/` 先校验再双向回写 SQLite + 自动生成 `WorkspaceGitTracker` 快照并跳过无效 RAG 推送；新增 `MissionManager.upsert_user_mission` 彻底消除 `WHERE id = 1` 硬编码。
+  4. **上课态解耦精准注入 ([context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py))**：仅当 `is_in_lesson() == True`（与生活/研学氛围按钮解耦）时，动态注入带 `Key Points` 的 `<active_lesson_context>`、精简 `<course_settings>` 与上限受控（`global <= 15` + 当前课时 `local <= 10`）的 `<course_glossary>`；下课态零注入。
+  5. **TDD 回归闭环**：新增 [test_lesson_doc.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_lesson_doc.py)、[test_glossary_manager.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_glossary_manager.py) 并扩展 [test_materials_save.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_materials_save.py)、[test_context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py)、[KnowledgeLibraryModal.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)；实测后端 `pytest -m "not slow" -q` **`273 passed, 2 deselected`**（23.24s），前端 `11` 个测试文件 **`122 passed`**（9.42s），Vite 构建通过（674ms）。

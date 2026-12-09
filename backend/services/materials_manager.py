@@ -38,12 +38,19 @@ class MaterialsManager:
         return base_materials
 
     @classmethod
+    def _is_allowed_editable_path(cls, rel_path: str, safe_path: str) -> bool:
+        if safe_path.endswith(".md"):
+            return True
+        norm_rel = (rel_path or "").replace("\\", "/").strip().lstrip("/")
+        return norm_rel == "Settings/glossary.json"
+
+    @classmethod
     def _get_safe_path(cls, rel_path: str, course_id: Optional[str] = None, require_md: bool = False) -> str:
         materials_dir = cls._get_materials_dir(course_id)
         safe_path = os.path.abspath(os.path.join(materials_dir, rel_path))
         if not os.path.normcase(safe_path).startswith(os.path.normcase(materials_dir)):
             raise ValueError("Forbidden: Directory traversal attempt")
-        if require_md and not safe_path.endswith(".md"):
+        if require_md and not cls._is_allowed_editable_path(rel_path, safe_path):
             raise ValueError("Forbidden: Only .md files can be modified")
         return safe_path
 
@@ -139,10 +146,12 @@ class MaterialsManager:
             files_list = []
             if os.path.exists(cat_path):
                 for file in sorted(os.listdir(cat_path)):
-                    if file.endswith(".md"):
+                    is_md = file.endswith(".md")
+                    is_glossary_json = category == "Settings" and file == "glossary.json"
+                    if is_md or is_glossary_json:
                         rel_path = f"{category}/{file}"
                         files_list.append({
-                            "name": file[:-3] if file.endswith(".md") else file,
+                            "name": file[:-3] if is_md else file,
                             "path": rel_path
                         })
             if files_list or category in preferred_order:

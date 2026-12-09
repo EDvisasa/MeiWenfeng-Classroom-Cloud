@@ -50,59 +50,29 @@ class GlossaryHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
         term = attrs.get("term", "").strip()
         definition = content.strip()
-        if not term: return
+        if not term:
+            return
 
-        from backend.services.course_manager import get_active_course_id
+        from backend.services.course_manager import get_active_course, get_active_course_id
+        from backend.services.glossary_manager import GlossaryManager
+
         course_id = attrs.get("course_id") or get_active_course_id()
+        active_lesson = get_active_course(course_id)
+        lesson_no = active_lesson.get("lesson_no") if active_lesson else None
+        category = (attrs.get("category") or (active_lesson.get("phase") if active_lesson else "") or "").strip()
 
-        conn = get_db_connection()
-        try:
-            cursor = conn.cursor()
-            cursor.execute("PRAGMA table_info(glossary)")
-            cols = [c[1] for c in cursor.fetchall()]
-            if "course_id" in cols:
-                cursor.execute(
-                    "INSERT INTO glossary (term, definition, course_id) VALUES (?, ?, ?)",
-                    (term, definition, course_id)
-                )
-            else:
-                cursor.execute(
-                    "INSERT OR IGNORE INTO glossary (term, definition) VALUES (?, ?)",
-                    (term, definition)
-                )
-            conn.commit()
-            logger.info(f"术语已收录 [course={course_id}]: {term}")
-        except Exception as e:
-            try:
-                cursor.execute("UPDATE glossary SET definition = ?, course_id = ? WHERE term = ?", (definition, course_id, term))
-                conn.commit()
-            except Exception:
-                logger.warning(f"Glossary insert/update fallback: {e}")
-        finally:
-            conn.close()
-
-        # Mirror to Settings/glossary.json in the course folder
-        try:
-            from backend.services.materials_manager import MaterialsManager
-            materials_base = MaterialsManager._get_materials_dir()
-            if course_id and course_id != "default":
-                settings_dir = os.path.join(materials_base, "courses", course_id, "Settings")
-            else:
-                settings_dir = os.path.join(materials_base, "Settings")
-            os.makedirs(settings_dir, exist_ok=True)
-            glossary_json_path = os.path.join(settings_dir, "glossary.json")
-            glossary_data = {}
-            if os.path.exists(glossary_json_path):
-                try:
-                    with open(glossary_json_path, "r", encoding="utf-8") as f:
-                        glossary_data = json.load(f)
-                except Exception:
-                    glossary_data = {}
-            glossary_data[term] = definition
-            with open(glossary_json_path, "w", encoding="utf-8") as f:
-                json.dump(glossary_data, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            logger.error(f"Failed to mirror glossary to JSON: {e}")
+        # Classroom <glossary> always stores as scope='local' (allow_global=False) to protect global attention budget.
+        GlossaryManager.upsert_term(
+            term=term,
+            definition=definition,
+            course_id=course_id,
+            scope="local",
+            category=category,
+            lesson_no=lesson_no,
+            allow_global=False,
+            sync_json=True,
+        )
+        logger.info(f"术语已收录 [course={course_id}, lesson={lesson_no}]: {term}")
 
 class NewCourseHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
@@ -116,9 +86,10 @@ class NewCourseHandler(SideEffectHandler):
             sync_syllabus_markdown,
         )
         course_id = _resolve_plan_course_id(attrs)
+        key_points = (attrs.get("points") or attrs.get("key_points") or "").strip()
         if attrs.get("_replace_pending_once"):
             clear_pending_syllabus(course_id=course_id)
-        append_to_syllabus(phase, topic, course_id=course_id)
+        append_to_syllabus(phase, topic, course_id=course_id, key_points=key_points)
         logger.info(f"大纲已成功追加新课题 [course={course_id}]: {phase} - {topic}")
         sync_syllabus_markdown(course_id=course_id)
 

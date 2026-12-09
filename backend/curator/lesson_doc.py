@@ -1,0 +1,148 @@
+import os
+import re
+from typing import List, Optional
+
+AI_MANAGED_START = "<!-- AI_MANAGED:START -->"
+AI_MANAGED_END = "<!-- AI_MANAGED:END -->"
+USER_OWNED_START = "<!-- USER_OWNED:START -->"
+USER_OWNED_END = "<!-- USER_OWNED:END -->"
+
+_DEFAULT_USER_OWNED_BODY = (
+    "\n## 3. 我的知识总结与知识框图\n"
+    "<!-- 人类主权区：本讲结束后请在此沉淀个人总结或知识框图；后台教务整理只读禁改 -->\n\n"
+)
+
+
+def parse_key_points(raw: str) -> List[str]:
+    """Splits semicolon/newline/comma-separated key points into a clean ordered list."""
+    if not raw or not isinstance(raw, str):
+        return []
+    parts = re.split(r"[;；\n]+", raw)
+    return [p.strip(" -•*·\t\r") for p in parts if p.strip(" -•*·\t\r")]
+
+
+def lesson_filename(lesson_no: int, topic: str) -> str:
+    """Builds a deterministic, filesystem-safe filename for a single lesson archive."""
+    safe_topic = re.sub(r'[\\/:*?"<>|\r\n]+', "_", (topic or "未命名课时").strip())
+    safe_topic = re.sub(r"\s+", "_", safe_topic).strip("_")[:48] or "lesson"
+    return f"{int(lesson_no):02d}_{safe_topic}.md"
+
+
+def _resolve_lessons_dir(course_id: str, materials_root: Optional[str] = None) -> str:
+    from backend.services.materials_manager import MaterialsManager
+
+    base_dir = materials_root or MaterialsManager._get_materials_dir()
+    if course_id and course_id != "default":
+        return os.path.join(base_dir, "courses", course_id, "Lessons")
+    return os.path.join(base_dir, "Lessons")
+
+
+def _find_existing_lesson_file(lessons_dir: str, lesson_no: int, default_name: str) -> str:
+    """Finds an existing file matching the same lesson_no prefix so each lesson strictly keeps ONE file."""
+    prefix = f"{int(lesson_no):02d}_"
+    if os.path.isdir(lessons_dir):
+        for fname in sorted(os.listdir(lessons_dir)):
+            if fname.startswith(prefix) and fname.endswith(".md"):
+                return os.path.join(lessons_dir, fname)
+    return os.path.join(lessons_dir, default_name)
+
+
+def _render_ai_managed_body(
+    phase: str,
+    key_points: str,
+    reference_files: Optional[List[str]],
+    assignment_summary: str,
+    lesson_no: int,
+) -> str:
+    points = parse_key_points(key_points)
+    lines = ["", "## 1. 本讲知识点拆解与关联教案"]
+    if phase:
+        lines.append(f"- **所属阶段**：{phase}")
+    if points:
+        lines.append("- **核心知识点**：")
+        for pt in points:
+            lines.append(f"  - {pt}")
+    else:
+        lines.append("- **核心知识点**：待开讲或整理时细化补充")
+
+    refs = [r.strip() for r in (reference_files or []) if r and r.strip()]
+    if refs:
+        lines.append("- **关联教案**：")
+        for ref in refs:
+            lines.append(f"  - `{ref}`")
+    else:
+        lines.append("- **关联教案**：暂无（课堂 `<explainer>` 落盘后自动归档至 `References/`）")
+
+    lines.extend(["", "## 2. 作业与实操概括"])
+    if assignment_summary and assignment_summary.strip():
+        lines.append(f"- {assignment_summary.strip()}")
+    else:
+        lines.append(f"- 作业状态：暂未布置（演练草稿目录：`Sandbox/lesson_{int(lesson_no):02d}/`）")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _extract_preserved_user_block(existing_text: str) -> str:
+    """Extracts the exact USER_OWNED inner slice, or safeguards all non-AI text if markers were removed."""
+    if USER_OWNED_START in existing_text and USER_OWNED_END in existing_text:
+        after_start = existing_text.split(USER_OWNED_START, 1)[1]
+        return after_start.split(USER_OWNED_END, 1)[0]
+
+    # User accidentally deleted comment anchors: strip any surviving AI_MANAGED region and preserve every remaining line.
+    cleaned = existing_text
+    if AI_MANAGED_START in cleaned and AI_MANAGED_END in cleaned:
+        before = cleaned.split(AI_MANAGED_START, 1)[0]
+        after = cleaned.split(AI_MANAGED_END, 1)[1]
+        cleaned = (before + "\n" + after).strip()
+    else:
+        cleaned = cleaned.strip()
+
+    if not cleaned:
+        return _DEFAULT_USER_OWNED_BODY
+    return f"\n{cleaned}\n"
+
+
+def upsert_lesson_document(
+    course_id: str,
+    lesson_no: int,
+    topic: str,
+    phase: str = "",
+    key_points: str = "",
+    reference_files: Optional[List[str]] = None,
+    assignment_summary: str = "",
+    materials_root: Optional[str] = None,
+) -> str:
+    """Creates or updates a single lesson's Lessons/XX_*.md file while preserving USER_OWNED byte-for-byte."""
+    cid = course_id or "default"
+    lessons_dir = _resolve_lessons_dir(cid, materials_root=materials_root)
+    os.makedirs(lessons_dir, exist_ok=True)
+
+    target_path = _find_existing_lesson_file(lessons_dir, lesson_no, lesson_filename(lesson_no, topic))
+    if os.path.exists(target_path):
+        with open(target_path, "r", encoding="utf-8", errors="ignore") as f:
+            existing_text = f.read()
+        user_owned_inner = _extract_preserved_user_block(existing_text)
+    else:
+        user_owned_inner = _DEFAULT_USER_OWNED_BODY
+
+    ai_body = _render_ai_managed_body(
+        phase=phase,
+        key_points=key_points,
+        reference_files=reference_files,
+        assignment_summary=assignment_summary,
+        lesson_no=lesson_no,
+    )
+
+    document = (
+        f"# 课时 {int(lesson_no):02d}：{topic}\n\n"
+        f"{AI_MANAGED_START}"
+        f"{ai_body}"
+        f"{AI_MANAGED_END}\n\n"
+        f"{USER_OWNED_START}"
+        f"{user_owned_inner}"
+        f"{USER_OWNED_END}\n"
+    )
+
+    with open(target_path, "w", encoding="utf-8") as f:
+        f.write(document)
+    return target_path

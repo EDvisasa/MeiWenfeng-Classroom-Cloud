@@ -1534,29 +1534,37 @@ domain: project-planning
 ---
 
 ### <a id="issue-71"></a>[ISSUE-71] Phase 2：`Lessons/` 单文件块级主权规范、`Settings/` 双向同步与分级 `glossary` 精准上下文注入
-- **Status**: `TODO` (P1 / 收口 `Bug #60`, `Bug #62`)
+- **Status**: `DONE` (已完成 - 2026-12-10，经垂直切片 TDD 全量回归通过；收口 `Bug #60`, `Bug #62`)
 - **Parent**: `PLAN-05` (`Blocked by: ISSUE-70`)
 - **User Story**: 作为学习者，我希望每一讲在 `Lessons/` 只保留 1 个完整档案（内含本讲知识点拆解 + 教案索引 + 作业评语概括 + 受保护的 `USER_OWNED` 个人总结与知识框图区），在档案库修改 `Settings/` 配置能双向同步到 SQLite，且只要进入上课状态（与生活/研学氛围按钮无关），AI 就能持续看到我的目标约束与按“全局核心 + 本讲局部”分级筛选后的精炼术语表。
 - **What to build**:
-  1. **`Lessons/` 块级主权解析器 (`backend/curator/lesson_doc.py`)**：确立 `<!-- AI_MANAGED:START/END -->` 与 `<!-- USER_OWNED:START/END -->` 双锚点格式；改造 `/plan` 规划颗粒度，为每讲生成带知识点拆解的唯一 `.md` 文件，任何 AI 写操作强制原样保留 `USER_OWNED` 区块；
-  2. **`Settings/` 双向同步与消除 `id=1` 硬编码**：用户保存 `Settings/user_mission.md` 或 `Settings/glossary.json` 时自动回写 SQLite 对应课程行；清理 [`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py) 中 `default` 的 `WHERE id = 1` 硬编码；
-  3. **分级术语表与去重 (`database.py` & `side_effects.py`)**：为 `glossary` 表扩展 `scope` (`global`/`local`)、`category`、`lesson_no`、`aliases`、`status` 字段，入库增加同课程规范化去重；
-  4. **按上课态精准注入上下文 (`context_manager.py`)**：当 `is_in_lesson() == True`（解耦 `atmosphere_mode` 氛围按钮）时，于尾部动态区注入精简 `<course_settings>` 与 `<course_glossary>`（仅含 `global` 核心词 + 当前课时 `local` 词，严控 Token 防止稀释注意力）。
+  1. **`Lessons/` 块级主权解析器 (`backend/curator/lesson_doc.py`)**：确立 `<!-- AI_MANAGED:START/END -->` 与 `<!-- USER_OWNED:START/END -->` 双锚点格式；改造 `/plan` 规划颗粒度（写入 `course_progress.key_points`），在课时激活/开课时按需懒创建唯一 `Lessons/xx.md` 文件，任何 AI 写操作强制原样保留 `USER_OWNED` 区块；
+  2. **`Settings/` 双向同步与消除 `id=1` 硬编码**：档案库暴露 `Settings/glossary.json` 并允许安全编辑（先校验 JSON 再落盘），用户保存 `Settings/user_mission.md` 或 `Settings/glossary.json` 时自动回写 SQLite 对应课程行并产生独立 `WorkspaceGitTracker` 快照提交（跳过无效 RAG 重复写入）；清理 [`mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py) 中 `default` 的 `WHERE id = 1` 硬编码；
+  3. **分级术语表与去重 (`database.py`, `glossary_manager.py` & `side_effects.py`)**：为 `glossary` 表扩展 `scope` (`global`/`local`)、`category`、`lesson_no`、`aliases`、`status` 字段，入库增加同课程规范化去重，课堂 `<glossary>` 强制降级为绑定当前课时的 `local` 词条；
+  4. **按上课态精准注入上下文 (`context_manager.py`)**：当 `is_in_lesson() == True`（严格解耦 `atmosphere_mode` 氛围按钮）时，于尾部动态区注入含 `Key Points` 的 `<active_lesson_context>`、精简 `<course_settings>` 与受上限约束（`global <= 15` + 当前课时 `local <= 10`）的 `<course_glossary>`；下课态零注入保护日常 KV 缓存。
 - **Affected Files**:
-  - `backend/curator/lesson_doc.py` (new)
+  - [`backend/curator/lesson_doc.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/lesson_doc.py)
+  - [`backend/services/glossary_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/glossary_manager.py)
   - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
   - [`backend/services/mission_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/mission_manager.py)
   - [`backend/services/course_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py)
+  - [`backend/services/materials_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/materials_manager.py)
   - [`backend/services/side_effects.py`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py)
   - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
   - [`backend/services/slash_handler.py`](file:///d:/MeiWenfeng-Classroom/backend/services/slash_handler.py)
   - [`backend/routers/course.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py)
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
+  - [`backend/tests/test_lesson_doc.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_lesson_doc.py)
+  - [`backend/tests/test_glossary_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_glossary_manager.py)
+  - [`backend/tests/test_materials_save.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_materials_save.py)
+  - [`backend/tests/test_context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py)
+  - [`frontend/src/components/KnowledgeLibraryModal.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)
 - **Acceptance Criteria**:
-  - [ ] 修改 `Lessons/xx.md` 的 `AI_MANAGED` 区块时，`USER_OWNED` 区块逐字节无损保留；
-  - [ ] 前端保存 `Settings/user_mission.md` 后，SQLite `user_mission` 同步更新并在下一轮上课上下文立即生效；
-  - [ ] 上课锁定态（无论生活还是研学氛围）普通对话均携带精简 `<course_settings>` 与当前讲相关的 `<course_glossary>`，下课后零注入；
-  - [ ] `glossary` 重复词条写入自动合并/更新，不再产生重复行。
-- **Verification Command**: `python -m pytest backend/tests/test_context_manager.py backend/tests/test_mission_manager.py backend/tests/test_lesson_course_flow.py -q`
+  - [x] 修改 `Lessons/xx.md` 的 `AI_MANAGED` 区块时，`USER_OWNED` 区块逐字节无损保留；
+  - [x] 前端保存 `Settings/user_mission.md` / `Settings/glossary.json` 后，SQLite 同步更新、自动生成 Git 快照并在下一轮上课上下文立即生效；
+  - [x] 上课锁定态（无论生活还是研学氛围）普通对话均携带精简 `<course_settings>` 与当前讲相关的 `<course_glossary>`，下课后零注入；
+  - [x] `glossary` 重复词条写入自动合并/更新，不再产生重复行。
+- **Verification Command**: `python -m pytest backend/tests/test_lesson_doc.py backend/tests/test_glossary_manager.py backend/tests/test_materials_save.py backend/tests/test_context_manager.py backend/tests/test_mission_manager.py backend/tests/test_lesson_course_flow.py -q && npm --prefix frontend test -- --run`
 
 ---
 

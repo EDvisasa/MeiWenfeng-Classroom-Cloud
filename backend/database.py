@@ -272,6 +272,25 @@ def init_db():
     except sqlite3.OperationalError:
         pass
 
+    try:
+        cursor.execute("ALTER TABLE course_progress ADD COLUMN key_points TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+
+    # 术语表分级与分类字段迁移 (PLAN-05 / ISSUE-71)
+    glossary_extra_cols = {
+        "scope": "TEXT DEFAULT 'local'",
+        "category": "TEXT DEFAULT ''",
+        "lesson_no": "INTEGER DEFAULT NULL",
+        "aliases": "TEXT DEFAULT '[]'",
+        "status": "TEXT DEFAULT 'active'",
+    }
+    for g_col, g_ddl in glossary_extra_cols.items():
+        try:
+            cursor.execute(f"ALTER TABLE glossary ADD COLUMN {g_col} {g_ddl}")
+        except sqlite3.OperationalError:
+            pass
+
     for tbl in ["user_mission", "course_progress", "glossary", "mission_draft", "chat_sessions"]:
         try:
             cursor.execute(f"UPDATE {tbl} SET course_id = 'default' WHERE course_id IS NULL OR course_id = ''")

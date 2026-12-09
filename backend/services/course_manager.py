@@ -374,7 +374,9 @@ def advance_course_progress_with_details(course_id: str | None = None) -> tuple[
         conn.close()
 
     sync_syllabus_markdown(cid)
-    return completed_lesson, get_active_course(cid)
+    next_active = get_active_course(cid)
+    _ensure_lesson_document_for_row(cid, next_active)
+    return completed_lesson, next_active
 
 
 def advance_course_progress(course_id: str | None = None) -> dict | None:
@@ -437,7 +439,9 @@ def activate_lesson(
         conn.close()
 
     sync_syllabus_markdown(cid)
-    return get_active_course(cid)
+    activated = get_active_course(cid)
+    _ensure_lesson_document_for_row(cid, activated)
+    return activated
 
 
 def list_course_progress(course_id: str | None = None) -> list[dict]:
@@ -511,11 +515,34 @@ def sync_syllabus_markdown(course_id: str | None = None) -> None:
         pass
 
 
+def _ensure_lesson_document_for_row(course_id: str, row: dict | None) -> None:
+    """Lazily creates/refreshes the single Lessons/XX_*.md file for an activated lesson while preserving USER_OWNED."""
+    if not row:
+        return
+    try:
+        from backend.curator.lesson_doc import upsert_lesson_document
+
+        lno = row.get("lesson_no") or 1
+        topic = row.get("topic") or "未命名课时"
+        phase = row.get("phase") or ""
+        key_points = row.get("key_points") or ""
+        upsert_lesson_document(
+            course_id=course_id,
+            lesson_no=int(lno),
+            topic=topic,
+            phase=phase,
+            key_points=key_points,
+        )
+    except Exception:
+        pass
+
+
 def ensure_active_lesson(course_id: str | None = None) -> dict | None:
     """Returns the current active lesson, lazily promoting the first pending lesson when starting /lesson."""
     cid = course_id if course_id is not None else get_active_course_id()
     current = get_active_course(cid)
     if current:
+        _ensure_lesson_document_for_row(cid, current)
         return current
 
     conn = _get_conn()
@@ -537,7 +564,9 @@ def ensure_active_lesson(course_id: str | None = None) -> dict | None:
 
     if promoted:
         sync_syllabus_markdown(cid)
-    return get_active_course(cid)
+    active = get_active_course(cid)
+    _ensure_lesson_document_for_row(cid, active)
+    return active
 
 
 def clear_pending_syllabus(course_id: str | None = None) -> int:
@@ -557,33 +586,49 @@ def clear_pending_syllabus(course_id: str | None = None) -> int:
     sync_syllabus_markdown(cid)
     return deleted
 
-def append_to_syllabus(phase: str, topic: str, course_id: str | None = None, lesson_no: int | None = None) -> None:
-    """Adds a new topic to the syllabus as pending."""
+def append_to_syllabus(
+    phase: str,
+    topic: str,
+    course_id: str | None = None,
+    lesson_no: int | None = None,
+    key_points: str = "",
+) -> None:
+    """Adds a new topic (with optional structured key_points) to the syllabus as pending."""
     cid = course_id if course_id is not None else get_active_course_id()
     conn = _get_conn()
     try:
         cursor = conn.cursor()
         has_cid = _has_column(conn, "course_progress", "course_id")
         has_lno = _has_column(conn, "course_progress", "lesson_no")
+        has_kp = _has_column(conn, "course_progress", "key_points")
 
-        if has_cid and has_lno:
+        if has_cid and has_lno and has_kp:
+            if lesson_no is None:
+                cursor.execute("SELECT MAX(lesson_no) FROM course_progress WHERE course_id = ?", (cid,))
+                max_val = cursor.fetchone()[0]
+                lesson_no = (max_val or 0) + 1
+            cursor.execute(
+                "INSERT INTO course_progress (phase, topic, status, score, course_id, lesson_no, key_points) VALUES (?, ?, 'pending', 0, ?, ?, ?)",
+                (phase, topic, cid, lesson_no, key_points or ""),
+            )
+        elif has_cid and has_lno:
             if lesson_no is None:
                 cursor.execute("SELECT MAX(lesson_no) FROM course_progress WHERE course_id = ?", (cid,))
                 max_val = cursor.fetchone()[0]
                 lesson_no = (max_val or 0) + 1
             cursor.execute(
                 "INSERT INTO course_progress (phase, topic, status, score, course_id, lesson_no) VALUES (?, ?, 'pending', 0, ?, ?)",
-                (phase, topic, cid, lesson_no)
+                (phase, topic, cid, lesson_no),
             )
         elif has_cid:
             cursor.execute(
                 "INSERT INTO course_progress (phase, topic, status, score, course_id) VALUES (?, ?, 'pending', 0, ?)",
-                (phase, topic, cid)
+                (phase, topic, cid),
             )
         else:
             cursor.execute(
                 "INSERT INTO course_progress (phase, topic, status, score) VALUES (?, ?, 'pending', 0)",
-                (phase, topic)
+                (phase, topic),
             )
         conn.commit()
     finally:

@@ -323,12 +323,14 @@ const KnowledgeLibraryModal = ({
   if (!isOpen) return null;
 
   // Selected file details
-  const activeFileName = selectedFilePath
-    ? selectedFilePath.split('/').pop().replace(/\.md$/, '')
+  const activeRawFileName = selectedFilePath
+    ? selectedFilePath.split('/').pop()
     : '';
   const activeCategory = selectedFilePath
     ? selectedFilePath.split('/')[0]
     : '';
+  const isJsonFile = activeRawFileName.toLowerCase().endsWith('.json');
+  const isSettingsFile = activeCategory === 'Settings';
 
   return (
     <div className="kl-modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
@@ -508,7 +510,7 @@ const KnowledgeLibraryModal = ({
                       <span className="kl-bc-sep">/</span>
                       <span className="kl-bc-cat">{activeCategory}</span>
                       <span className="kl-bc-sep">/</span>
-                      <span className="kl-bc-file">{activeFileName}.md</span>
+                      <span className="kl-bc-file">{activeRawFileName}</span>
                     </div>
                   </div>
 
@@ -543,7 +545,7 @@ const KnowledgeLibraryModal = ({
                         onClick={handleSave}
                         disabled={isSaving || isDrafting}
                       >
-                        <Icons.Save /> {isSaving ? '正在保存与同步...' : '保存并同步 RAG'}
+                        <Icons.Save /> {isSaving ? '正在保存与同步...' : (isSettingsFile ? '保存并同步配置' : '保存并同步 RAG')}
                       </button>
                     )}
                   </div>
@@ -615,7 +617,9 @@ const KnowledgeLibraryModal = ({
                           )
                         }}
                       >
-                        {editedContent || '*(该文档暂无内容)*'}
+                        {editedContent
+                          ? (isJsonFile ? `\`\`\`json\n${editedContent}\n\`\`\`` : editedContent)
+                          : '*(该文档暂无内容)*'}
                       </ReactMarkdown>
                     </article>
                   ) : (
