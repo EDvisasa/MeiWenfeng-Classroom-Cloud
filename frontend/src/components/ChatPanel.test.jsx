@@ -1479,4 +1479,100 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('TDD 33 [ISSUE-75]: renders pure-SVG thumbs-up/down on assistant turn, toggles reversible rollback, and opens clickable recalled memory modal with per-item governance', async () => {
+    const onTurnFeedback = vi.fn();
+    const originalFetch = global.fetch;
+    const mockFetch = vi.fn((url) => {
+      const u = String(url);
+      if (u.includes('/api/chat/memory/99/feedback')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success', memory: { id: 99, status: 'rolled_back', is_liked: 0 } })
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    global.fetch = mockFetch;
+
+    try {
+      const { container } = render(
+        <ChatPanel
+          {...makeBaseProps({
+            onTurnFeedback,
+            messages: [
+              {
+                role: 'system_info',
+                type: 'memory_recall',
+                content: '成功检索并加载：1 个讲义片段 和 1 个长期记忆',
+                recalledItems: [
+                  {
+                    source_type: 'memory',
+                    memory_log_id: 99,
+                    chroma_doc_id: 'doc_m99',
+                    content: '上次讨论了错误的推论内容',
+                    timestamp: '2026-12-09 20:00:00',
+                    is_liked: 0,
+                    status: 'active'
+                  },
+                  {
+                    source_type: 'knowledge',
+                    content: '讲义切片：指针与地址对齐'
+                  }
+                ]
+              },
+              {
+                role: 'assistant',
+                streaming: false,
+                content: '这是一条带回执的回复。',
+                turn_id: 'turn_ui_1',
+                is_liked: 0,
+                is_rolled_back: 0,
+              }
+            ]
+          })}
+        />
+      );
+
+      // 1. Pure SVG 👍 / 👎 buttons under assistant message
+      const likeBtn = screen.getByRole('button', { name: '点赞认可' });
+      const rbBtn = screen.getByRole('button', { name: '撤回本轮影响' });
+      expect(likeBtn.querySelector('svg')).toBeInTheDocument();
+      expect(rbBtn.querySelector('svg')).toBeInTheDocument();
+
+      fireEvent.click(likeBtn);
+      expect(onTurnFeedback).toHaveBeenCalledWith('turn_ui_1', 'like');
+      fireEvent.click(rbBtn);
+      expect(onTurnFeedback).toHaveBeenCalledWith('turn_ui_1', 'toggle_rollback');
+
+      // 2. Clickable recalled memory bubble -> opens dual-section modal
+      const recallBtn = container.querySelector('.memory-recall-bubble');
+      expect(recallBtn).toBeInTheDocument();
+      expect(/\p{Extended_Pictographic}/u.test(recallBtn.textContent)).toBe(false);
+      fireEvent.click(recallBtn);
+
+      await waitFor(() => {
+        expect(screen.getByText('上次讨论了错误的推论内容')).toBeInTheDocument();
+        expect(screen.getByText('讲义切片：指针与地址对齐')).toBeInTheDocument();
+      });
+
+      // Click per-memory rollback inside modal
+      const memRbBtn = screen.getByRole('button', { name: '撤回该记忆' });
+      fireEvent.click(memRbBtn);
+      await waitFor(() => {
+        expect(mockFetch).toHaveBeenCalledWith(
+          expect.stringContaining('/api/chat/memory/99/feedback'),
+          expect.objectContaining({ method: 'POST' })
+        );
+      });
+      await waitFor(() => {
+        expect(screen.getByText('已撤回')).toBeInTheDocument();
+      });
+
+      const modalEl = container.querySelector('.memory-recall-modal');
+      expect(/\p{Extended_Pictographic}/u.test(modalEl.textContent)).toBe(false);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

@@ -1357,6 +1357,7 @@ export default function App() {
       setMessages(prev => [...prev, { role: 'assistant', blocks: [], streaming: true, timestamp: _getNowStr() }]);
 
       let currentBlocks = [];
+      let turnReceiptId = null;
 
       while (!done) {
         const { value, done: readerDone } = await reader.read();
@@ -1384,7 +1385,15 @@ export default function App() {
                     if (parsed.type === 'draft_warning') icon = 'draft';
                     const hintMsg = parsed.hint_kind === 'plan_suggestion'
                       ? { role: 'system_info', type: 'plan_suggestion', content: parsed.text, icon: icon, courseId: parsed.course_id }
-                      : { role: 'system_info', content: parsed.text, icon: icon };
+                      : parsed.hint_kind === 'memory_recall'
+                        ? {
+                            role: 'system_info',
+                            type: 'memory_recall',
+                            content: parsed.text,
+                            icon: icon,
+                            recalledItems: Array.isArray(parsed.recalled_items) ? parsed.recalled_items : []
+                          }
+                        : { role: 'system_info', content: parsed.text, icon: icon };
                     updated.push(hintMsg);
                     if (last !== undefined) updated.push(last);
                     return updated;
@@ -1400,6 +1409,28 @@ export default function App() {
                   ) {
                     fetchStatus();
                     fetchMemoryStatus();
+                  }
+                  continue;
+                }
+
+                if (parsed.type === 'turn_receipt') {
+                  turnReceiptId = parsed.turn_id || null;
+                  if (turnReceiptId) {
+                    setMessages(prev => {
+                      const updated = [...prev];
+                      for (let idx = updated.length - 1; idx >= 0; idx -= 1) {
+                        if (updated[idx].role === 'assistant') {
+                          updated[idx] = {
+                            ...updated[idx],
+                            turn_id: turnReceiptId,
+                            is_liked: updated[idx].is_liked || 0,
+                            is_rolled_back: updated[idx].is_rolled_back || 0,
+                          };
+                          break;
+                        }
+                      }
+                      return updated;
+                    });
                   }
                   continue;
                 }
@@ -1536,6 +1567,11 @@ export default function App() {
         return prev.map(msg => {
           if (msg.streaming) {
             const newMsg = { ...msg, streaming: false };
+            if (turnReceiptId && !newMsg.turn_id) {
+              newMsg.turn_id = turnReceiptId;
+              newMsg.is_liked = newMsg.is_liked || 0;
+              newMsg.is_rolled_back = newMsg.is_rolled_back || 0;
+            }
             if (newMsg.blocks) {
               newMsg.blocks.forEach(b => b.status = 'done');
 
@@ -1619,6 +1655,36 @@ export default function App() {
 
   const selectedConfig = models.find(m => m.id === selectedConfigId);
   const selectedConfigIsActive = selectedConfig ? selectedConfig.is_active === 1 : false;
+
+  const handleTurnFeedback = async (turnId, action) => {
+    if (!turnId) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/turns/${encodeURIComponent(turnId)}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.turn_id === turnId
+            ? {
+                ...m,
+                is_liked: data.is_liked ?? m.is_liked,
+                is_rolled_back: data.is_rolled_back ?? m.is_rolled_back,
+              }
+            : m
+        )
+      );
+      if (action === 'toggle_rollback') {
+        fetchStatus();
+        fetchMemoryStatus();
+      }
+    } catch (e) {
+      console.error('Failed to toggle turn feedback:', e);
+    }
+  };
 
   return (
     <>
@@ -1829,6 +1895,7 @@ export default function App() {
             pendingAtmospherePrompt={pendingAtmospherePrompt}
             onConfirmAtmospherePrompt={handleConfirmAtmospherePrompt}
             onCancelAtmospherePrompt={handleCancelAtmospherePrompt}
+            onTurnFeedback={handleTurnFeedback}
           />
 
           {/* 右侧面板：导师人设与课程大纲 */}

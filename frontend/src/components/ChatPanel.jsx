@@ -839,7 +839,8 @@ export default function ChatPanel({
   onTriggerPlan,
   pendingAtmospherePrompt = null,
   onConfirmAtmospherePrompt,
-  onCancelAtmospherePrompt
+  onCancelAtmospherePrompt,
+  onTurnFeedback
 }) {
   const [isEditing, setIsEditing] = React.useState(false);
   const [showShortcuts, setShowShortcuts] = React.useState(false);
@@ -847,6 +848,49 @@ export default function ChatPanel({
   const [editContent, setEditContent] = React.useState('');
   const [showSystemPromptModal, setShowSystemPromptModal] = React.useState(false);
   const [baseSystemPromptContent, setBaseSystemPromptContent] = React.useState('');
+  const [recallModalItems, setRecallModalItems] = React.useState(null);
+  const [recallBusyKey, setRecallBusyKey] = React.useState(null);
+
+  const handleRecalledMemoryAction = React.useCallback(async (item, itemIdx, action) => {
+    const busyKey = `${itemIdx}:${action}`;
+    setRecallBusyKey(busyKey);
+    try {
+      const hasId = item && item.memory_log_id !== null && item.memory_log_id !== undefined;
+      const endpoint = hasId
+        ? `${API_BASE}/api/chat/memory/${encodeURIComponent(item.memory_log_id)}/feedback`
+        : `${API_BASE}/api/chat/memory/feedback_by_doc`;
+      const payload = hasId
+        ? { action }
+        : { chroma_doc_id: item?.chroma_doc_id || '', action };
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const updatedMem = data?.memory;
+      if (updatedMem) {
+        setRecallModalItems((prev) => {
+          if (!Array.isArray(prev)) return prev;
+          return prev.map((entry, idx) =>
+            idx === itemIdx
+              ? {
+                  ...entry,
+                  memory_log_id: updatedMem.id ?? entry.memory_log_id,
+                  status: updatedMem.status ?? entry.status,
+                  is_liked: updatedMem.is_liked ?? entry.is_liked,
+                }
+              : entry
+          );
+        });
+      }
+    } catch (e) {
+      console.error('Failed to update recalled memory feedback:', e);
+    } finally {
+      setRecallBusyKey(null);
+    }
+  }, []);
 
   // 图像输入与画廊模态状态
   const [internalSelectedImages, setInternalSelectedImages] = React.useState([]);
@@ -1527,6 +1571,28 @@ export default function ChatPanel({
               );
             }
 
+            if (msg.type === 'memory_recall' || (Array.isArray(msg.recalledItems) && msg.recalledItems.length > 0)) {
+              const items = Array.isArray(msg.recalledItems) ? msg.recalledItems : [];
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  className="system-info-msg memory-recall-bubble"
+                  onClick={() => setRecallModalItems(items.map((it) => ({ ...it })))}
+                  title="点击查看本次召回的记忆与讲义明细，可对单条记忆点赞或撤回"
+                >
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="7" cy="7" r="4.8" />
+                    <path d="M10.7 10.7L14 14" />
+                  </svg>
+                  <span className="memory-recall-text">
+                    {typeof msg.content === 'string' ? msg.content : '成功检索并加载相关上下文'}
+                  </span>
+                  <span className="memory-recall-cta">查看召回明细</span>
+                </button>
+              );
+            }
+
             return (
               <div
                 key={index}
@@ -1706,7 +1772,7 @@ export default function ChatPanel({
                 </div>
               ) : (
                 <>
-                  <div className="message-bubble">
+                  <div className={`message-bubble${!isUser && msg.is_rolled_back ? ' rolled-back' : ''}`}>
                     {msg.images && Array.isArray(msg.images) && msg.images.length > 0 && (
                       <div className="chat-bubble-images">
                         {msg.images.map((imgUrl, imgIdx) => (
@@ -1743,6 +1809,39 @@ export default function ChatPanel({
                       </button>
                     )}
                   </div>
+                  {!isUser && !msg.streaming && msg.turn_id && (
+                    <div className="message-feedback-bar">
+                      <button
+                        type="button"
+                        className={`msg-feedback-btn${msg.is_liked ? ' liked' : ''}`}
+                        aria-label="点赞认可"
+                        aria-pressed={Boolean(msg.is_liked)}
+                        title={msg.is_liked ? '已认可该回复（点击取消收藏）' : '点赞认可（标记为有价值回复）'}
+                        onClick={() => onTurnFeedback && onTurnFeedback(msg.turn_id, 'like')}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill={msg.is_liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M7 10v12" />
+                          <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        className={`msg-feedback-btn${msg.is_rolled_back ? ' rolled-back' : ''}`}
+                        aria-label={msg.is_rolled_back ? '取消撤回并恢复' : '撤回本轮影响'}
+                        aria-pressed={Boolean(msg.is_rolled_back)}
+                        title={msg.is_rolled_back ? '已撤回本轮副作用（再次点击恢复）' : '撤回本轮影响（记忆、术语、教案与状态，可再次点击恢复）'}
+                        onClick={() => onTurnFeedback && onTurnFeedback(msg.turn_id, 'toggle_rollback')}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill={msg.is_rolled_back ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M17 14V2" />
+                          <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+                        </svg>
+                      </button>
+                      {Boolean(msg.is_rolled_back) && (
+                        <span className="msg-rolled-back-badge">已撤回本轮副作用（再次点击可恢复）</span>
+                      )}
+                    </div>
+                  )}
                   {msg.blocks && msg.blocks.some(b => b.type === 'retry') && (
                     <div style={{ marginTop: '8px' }}>
                       {renderNormalizedBlocks(parseAndMergeBlocks(msg.blocks).filter(b => b.type === 'retry'))}
@@ -2196,6 +2295,126 @@ export default function ChatPanel({
               <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '12px', color: 'var(--text-primary)', fontFamily: 'monospace' }}>
                 {baseSystemPromptContent || "加载中..."}
               </pre>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 召回记忆与讲义溯源治理弹窗 */}
+      {recallModalItems !== null && (
+        <div
+          className="memory-recall-modal-overlay"
+          onClick={() => setRecallModalItems(null)}
+        >
+          <div
+            className="memory-recall-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="本次召回溯源与记忆治理"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="memory-recall-modal-header">
+              <div className="memory-recall-modal-title">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="7" cy="7" r="4.8" />
+                  <path d="M10.7 10.7L14 14" />
+                </svg>
+                <span>本次召回溯源与记忆治理</span>
+              </div>
+              <button
+                type="button"
+                className="memory-recall-modal-close"
+                aria-label="关闭召回溯源"
+                onClick={() => setRecallModalItems(null)}
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
+                </svg>
+              </button>
+            </div>
+            <div className="memory-recall-modal-body">
+              {(() => {
+                const memoryEntries = recallModalItems
+                  .map((item, idx) => ({ item, idx }))
+                  .filter(({ item }) => item && item.source_type === 'memory');
+                const knowledgeEntries = recallModalItems
+                  .map((item, idx) => ({ item, idx }))
+                  .filter(({ item }) => item && item.source_type !== 'memory');
+                return (
+                  <>
+                    <div className="memory-recall-section">
+                      <div className="memory-recall-section-title">长期记忆（可治理）</div>
+                      {memoryEntries.length === 0 ? (
+                        <div className="memory-recall-empty">本轮未召回长期记忆条目</div>
+                      ) : (
+                        <div className="memory-recall-list">
+                          {memoryEntries.map(({ item, idx }) => {
+                            const isRolledBack = item.status === 'rolled_back';
+                            const isLiked = Boolean(item.is_liked);
+                            const isBusy = recallBusyKey === `${idx}:like` || recallBusyKey === `${idx}:toggle_rollback`;
+                            return (
+                              <div key={`mem-${item.memory_log_id ?? item.chroma_doc_id ?? idx}`} className={`memory-recall-card${isRolledBack ? ' is-rolled-back' : ''}`}>
+                                <div className="memory-recall-card-meta">
+                                  <span className="memory-recall-time">{item.timestamp || '历史记忆'}</span>
+                                  <span className={`memory-recall-status-pill ${isRolledBack ? 'rolled-back' : 'active'}`}>
+                                    {isRolledBack ? '已撤回' : '生效中'}
+                                  </span>
+                                </div>
+                                <div className="memory-recall-card-content">{item.content}</div>
+                                <div className="memory-recall-card-actions">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    className={`msg-feedback-btn${isLiked ? ' liked' : ''}`}
+                                    aria-label={isLiked ? '取消收藏记忆' : '收藏该记忆'}
+                                    title={isLiked ? '取消收藏该记忆' : '点赞收藏该记忆'}
+                                    onClick={() => handleRecalledMemoryAction(item, idx, 'like')}
+                                  >
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill={isLiked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <path d="M7 10v12" />
+                                      <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+                                    </svg>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    className={`msg-feedback-btn${isRolledBack ? ' rolled-back' : ''}`}
+                                    aria-label={isRolledBack ? '恢复该记忆' : '撤回该记忆'}
+                                    title={isRolledBack ? '取消撤回并恢复召回' : '撤回该记忆（移出后续向量召回，可再次恢复）'}
+                                    onClick={() => handleRecalledMemoryAction(item, idx, 'toggle_rollback')}
+                                  >
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill={isRolledBack ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <path d="M17 14V2" />
+                                      <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+                                    </svg>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <div className="memory-recall-section">
+                      <div className="memory-recall-section-title">课程讲义片段（只读溯源）</div>
+                      {knowledgeEntries.length === 0 ? (
+                        <div className="memory-recall-empty">本轮未召回课程讲义片段</div>
+                      ) : (
+                        <div className="memory-recall-list">
+                          {knowledgeEntries.map(({ item, idx }) => (
+                            <div key={`kb-${idx}`} className="memory-recall-card readonly">
+                              <div className="memory-recall-card-meta">
+                                <span className="memory-recall-time">{item.source_type === 'memory_knowledge' ? '归档笔记知识' : '课程讲义切片'}</span>
+                                <span className="memory-recall-status-pill readonly">只读溯源</span>
+                              </div>
+                              <div className="memory-recall-card-content">{item.content}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

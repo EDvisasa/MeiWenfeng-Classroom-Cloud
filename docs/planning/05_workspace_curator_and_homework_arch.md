@@ -1,8 +1,9 @@
 ---
 id: PLAN-05
 title: 课程工作区所有权规范、独立教务整理引擎与全学科作业闭环架构蓝图
-status: active
+status: completed
 created: 2026-12-09
+completed: 2026-12-10
 domain: learning-engine
 ---
 # 05 - 课程工作区所有权规范、独立教务整理引擎与全学科作业闭环架构蓝图
@@ -153,12 +154,12 @@ backend/curator/
 
 | 阶段 | 对应工单 | 收口缺陷 | 核心交付物 |
 | :--- | :--- | :--- | :--- |
-| **Phase 1** | **[ISSUE-70]** | `#59` | 工作区独立 Git 追溯层 (`WorkspaceGitTracker`)；`<explainer>` 自动入库 ChromaDB；补全 `/prepare`、`rag.py`、`memory_decay.py` 的 `course_id` 传递；改相对路径 `source_file` 根治覆盖污染。 |
-| **Phase 2** | **[ISSUE-71]** | `#60`, `#62` | `Lessons/` 单文件知识点拆解 + 块级主权解析器 (`AI_MANAGED` / `USER_OWNED`)；`Settings/user_mission.md` 保存双向回写 DB（清 `id=1` 硬编码）；`glossary` 分级 (`global`/`local`)；`is_in_lesson` 精准上下文注入。 |
-| **Phase 3** | **[ISSUE-72]** | `#61`, `ISSUE-02` | `learning_decision_records` 错题写入 + 5 阶间隔复习调度器 + 上课自然穿插回测 + 前端一键 `dismiss` 取消误判 + `LDRs/` 文档镜像。 |
-| **Phase 4** | **[ISSUE-73]** | `#63`, `ISSUE-01` | 全学科协商式作业闭环（`course_assignments`、待办作业提醒 UI、点击编辑提交批改、评语概括写入 `Lessons/`）；`SandboxVFS`/读搜工具课程隔离；资料树放开代码与 `.html`；课后必要总结引导。 |
-| **Phase 5** | **[ISSUE-74]** | `#64`, `#65` | 独立教务整理引擎 (`backend/curator/` 记忆物理隔离、`curator_runs` 日志、一键整理按钮、Settings 配置指令、Git 历史回滚)；统一课程双源、收紧无锁 `/course/active`、文档裁剪 `<community_delegate>`。 |
-| **Phase 6** | **[ISSUE-75]** | 体验闭环 | 消息级 👍/👎 纯 SVG 按钮与**可逆**单轮副作用撤回 (`turn_side_effects`)；可点击「召回记忆气泡」溯源治理弹窗；`DatabaseViewer` 按日期/关键词/状态/收藏多维筛选。 |
+| **Phase 1** | **[ISSUE-70]** (`DONE`) | `#59` | 工作区独立 Git 追溯层 (`WorkspaceGitTracker`)；`<explainer>` 自动入库 ChromaDB；补全 `/prepare`、`rag.py`、`memory_decay.py` 的 `course_id` 传递；改相对路径 `source_file` 根治覆盖污染。 |
+| **Phase 2** | **[ISSUE-71]** (`DONE`) | `#60`, `#62` | `Lessons/` 单文件知识点拆解 + 块级主权解析器 (`AI_MANAGED` / `USER_OWNED`)；`Settings/user_mission.md` 保存双向回写 DB（清 `id=1` 硬编码）；`glossary` 分级 (`global`/`local`)；`is_in_lesson` 精准上下文注入。 |
+| **Phase 3** | **[ISSUE-72]** (`DONE`) | `#61`, `ISSUE-02` | `learning_decision_records` 错题写入 + 5 阶间隔复习调度器 + 上课自然穿插回测 + 前端一键 `dismiss` 取消误判 + `LDRs/` 文档镜像。 |
+| **Phase 4** | **[ISSUE-73]** (`DONE`) | `#63`, `ISSUE-01` | 全学科协商式作业闭环（`course_assignments`、待办作业提醒 UI、点击编辑提交批改、评语概括写入 `Lessons/`）；`SandboxVFS`/读搜工具课程隔离；资料树放开代码与 `.html`；课后必要总结引导。 |
+| **Phase 5** | **[ISSUE-74]** (`DONE`) | `#64`, `#65` | 独立教务整理引擎 (`backend/curator/` 记忆物理隔离、`curator_runs` 日志、一键整理按钮、Settings 配置指令、Git 历史回滚)；统一课程双源、收紧无锁 `/course/active`、文档裁剪 `<community_delegate>`。 |
+| **Phase 6** | **[ISSUE-75]** (`DONE`) | 体验闭环 | 消息级 👍/👎 纯 SVG 按钮与**可逆**单轮副作用撤回 (`turn_side_effects`)；可点击「召回记忆气泡」溯源治理弹窗；`DatabaseViewer` 按日期/关键词/状态/收藏多维筛选。 |
 
 ---
 

@@ -2,10 +2,10 @@ import json
 import logging
 import os
 import re
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Body
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Dict
 from backend.database import get_db_connection
 from backend.services.memory_decay import check_decay_needed
 from backend.services.action_registry import action_registry
@@ -22,6 +22,7 @@ class Message(BaseModel):
     content: Optional[str] = ""
     timestamp: Optional[str] = None
     images: Optional[List[str]] = None
+    turn_id: Optional[str] = None
 
 class SessionSavePayload(BaseModel):
     id: str
@@ -237,11 +238,18 @@ def get_sessions():
         
         sessions = ([trio_sess] if trio_sess else []) + other_sessions
 
+        from backend.services.turn_feedback import TurnFeedbackService
+        msg_cols = {r[1] for r in cursor.execute("PRAGMA table_info(chat_messages)").fetchall()}
+        has_turn_id = "turn_id" in msg_cols
+
+        all_turn_ids: List[str] = []
         for sess in sessions:
-            cursor.execute(
-                "SELECT role, content, timestamp, images FROM chat_messages WHERE session_id = ? ORDER BY id ASC", 
-                (sess["id"],)
+            select_sql = (
+                "SELECT role, content, timestamp, images, turn_id FROM chat_messages WHERE session_id = ? ORDER BY id ASC"
+                if has_turn_id
+                else "SELECT role, content, timestamp, images FROM chat_messages WHERE session_id = ? ORDER BY id ASC"
             )
+            cursor.execute(select_sql, (sess["id"],))
             sess_messages = []
             for row in cursor.fetchall():
                 msg_dict = {
@@ -249,6 +257,9 @@ def get_sessions():
                     "content": row["content"],
                     "timestamp": row["timestamp"]
                 }
+                if has_turn_id and row["turn_id"]:
+                    msg_dict["turn_id"] = row["turn_id"]
+                    all_turn_ids.append(row["turn_id"])
                 raw_images = row["images"]
                 if raw_images:
                     try:
@@ -259,8 +270,18 @@ def get_sessions():
                     msg_dict["images"] = []
                 sess_messages.append(msg_dict)
             sess["messages"] = sess_messages
-            
+
         conn.close()
+
+        if all_turn_ids:
+            fb_map = TurnFeedbackService.get_feedback_map_for_turn_ids(all_turn_ids)
+            for sess in sessions:
+                for m in sess["messages"]:
+                    tid = m.get("turn_id")
+                    if tid and tid in fb_map:
+                        m["is_liked"] = fb_map[tid]["is_liked"]
+                        m["is_rolled_back"] = fb_map[tid]["is_rolled_back"]
+
         return sessions
     except Exception as e:
         logger.error(f"Failed to fetch sessions: {e}")
@@ -290,17 +311,24 @@ def save_session(payload: SessionSavePayload):
         cursor.execute("DELETE FROM chat_messages WHERE session_id = ?", (payload.id,))
         
         # 3. 批量插入新消息
+        msg_cols = {r[1] for r in cursor.execute("PRAGMA table_info(chat_messages)").fetchall()}
+        if "turn_id" not in msg_cols:
+            try:
+                cursor.execute("ALTER TABLE chat_messages ADD COLUMN turn_id TEXT DEFAULT ''")
+            except Exception:
+                pass
         for msg in payload.messages:
             images_json = json.dumps(msg.images, ensure_ascii=False) if msg.images else None
+            tid_val = (msg.turn_id or "").strip()
             if msg.timestamp:
                 cursor.execute(
-                    "INSERT INTO chat_messages (session_id, role, content, images, timestamp) VALUES (?, ?, ?, ?, ?)",
-                    (payload.id, msg.role, msg.content, images_json, msg.timestamp)
+                    "INSERT INTO chat_messages (session_id, role, content, images, timestamp, turn_id) VALUES (?, ?, ?, ?, ?, ?)",
+                    (payload.id, msg.role, msg.content, images_json, msg.timestamp, tid_val)
                 )
             else:
                 cursor.execute(
-                    "INSERT INTO chat_messages (session_id, role, content, images) VALUES (?, ?, ?, ?)",
-                    (payload.id, msg.role, msg.content, images_json)
+                    "INSERT INTO chat_messages (session_id, role, content, images, turn_id) VALUES (?, ?, ?, ?, ?)",
+                    (payload.id, msg.role, msg.content, images_json, tid_val)
                 )
             
         conn.commit()
@@ -508,4 +536,54 @@ def rollback_session_step(session_id: str, payload: Optional[RollbackStepPayload
     except Exception as e:
         logger.error(f"Rollback step failed for session {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/turns/{turn_id}/feedback")
+def submit_turn_feedback(turn_id: str, payload: Dict[str, Any] = Body(...)):
+    """单轮消息级 👍 收藏或 👎 可逆撤回/恢复接口 (PLAN-05 / ISSUE-75)。"""
+    from backend.services.turn_feedback import TurnFeedbackService
+
+    action = str(payload.get("action") or "").strip().lower()
+    if action == "like":
+        receipt = TurnFeedbackService.toggle_turn_like(turn_id)
+    elif action == "toggle_rollback":
+        receipt = TurnFeedbackService.toggle_turn_rollback(turn_id)
+    else:
+        raise HTTPException(status_code=400, detail="Invalid action; expected 'like' or 'toggle_rollback'")
+
+    if not receipt:
+        raise HTTPException(status_code=404, detail="Turn receipt not found")
+    return {"status": "success", "receipt": receipt}
+
+
+@router.post("/memory/{memory_id}/feedback")
+def submit_memory_feedback(memory_id: int, payload: Dict[str, Any] = Body(...)):
+    """召回记忆气泡内对单条历史记忆执行 👍 收藏或 👎 可逆撤回 (PLAN-05 / ISSUE-75)。"""
+    from backend.services.turn_feedback import TurnFeedbackService
+
+    action = str(payload.get("action") or "").strip().lower()
+    if action not in ("like", "toggle_rollback"):
+        raise HTTPException(status_code=400, detail="Invalid action; expected 'like' or 'toggle_rollback'")
+
+    updated = TurnFeedbackService.toggle_memory_feedback(memory_id=memory_id, action=action)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Memory record not found")
+    return {"status": "success", "memory": updated}
+
+
+@router.post("/memory/feedback_by_doc")
+def submit_memory_feedback_by_doc(payload: Dict[str, Any] = Body(...)):
+    """按 chroma_doc_id 兜底定位历史记忆并执行 👍 收藏或 👎 可逆撤回。"""
+    from backend.services.turn_feedback import TurnFeedbackService
+
+    doc_id = str(payload.get("chroma_doc_id") or "").strip()
+    action = str(payload.get("action") or "").strip().lower()
+    if not doc_id or action not in ("like", "toggle_rollback"):
+        raise HTTPException(status_code=400, detail="Missing chroma_doc_id or invalid action")
+
+    updated = TurnFeedbackService.toggle_memory_feedback(chroma_doc_id=doc_id, action=action)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Memory record not found")
+    return {"status": "success", "memory": updated}
+
 

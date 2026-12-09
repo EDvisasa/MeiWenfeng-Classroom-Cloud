@@ -62,7 +62,7 @@ class GlossaryHandler(SideEffectHandler):
         category = (attrs.get("category") or (active_lesson.get("phase") if active_lesson else "") or "").strip()
 
         # Classroom <glossary> always stores as scope='local' (allow_global=False) to protect global attention budget.
-        GlossaryManager.upsert_term(
+        saved = GlossaryManager.upsert_term(
             term=term,
             definition=definition,
             course_id=course_id,
@@ -73,6 +73,7 @@ class GlossaryHandler(SideEffectHandler):
             sync_json=True,
         )
         logger.info(f"术语已收录 [course={course_id}, lesson={lesson_no}]: {term}")
+        return saved
 
 class NewCourseHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:
@@ -156,14 +157,15 @@ class ExplainerHandler(SideEffectHandler):
         logger.info(f"长文参考讲义 Markdown 文件已落地生成: {filepath}")
 
         # Auto-sync newly written lecture reference into course-scoped RAG (ISSUE-70 / Bug #59)
+        rel_key = f"References/{safe_title}"
         if not hasattr(self, "base_dir"):
             try:
                 from backend.curator.rag_reindexer import sync_course_file
 
-                rel_key = f"References/{safe_title}"
                 sync_course_file(rel_key, content, course_id=course_id, dataset_name="Classroom_Knowledge")
             except Exception as e:
                 logger.warning(f"Auto RAG sync failed for explainer {safe_title} [course={course_id}]: {e}")
+        return rel_key
 
 class PropertyUpdateHandler(SideEffectHandler):
     def handle(self, attrs: Dict[str, Any], content: str) -> None:

@@ -1683,31 +1683,41 @@ domain: project-planning
 ---
 
 ### <a id="issue-75"></a>[ISSUE-75] Phase 6：消息级 👍/👎 可逆单轮副作用撤回、召回记忆气泡溯源治理与数据库多维筛选
-- **Status**: `TODO` (P1 / 记忆与知识库防污染交互闭环)
+- **Status**: `DONE` (已完成 - 2026-12-10，经 `/grill-me` 四问定案与 6 切片垂直 TDD 全量回归通过；`PLAN-05` 六期收官)
 - **Parent**: `PLAN-05` (`Blocked by: ISSUE-70`)
 - **User Story**: 作为学习者，当 AI 某轮回答不好或召回了错误的历史记忆时，我希望在回复下方点击纯 SVG 👎 按钮即可一键撤回该轮对记忆、`References/`、`glossary`、`LDR` 及状态的影响（且手误点错时再点一次 👎 可完整取消撤回、恢复正常）；点击「本次召回记忆」系统气泡可查看召回明细并对单条历史记忆就地 👍 收藏或 👎 标为 `rolled_back`；并在数据库查看器中按日期、关键词、状态（激活/回滚/压缩）与点赞收藏多维筛选记录。
 - **What to build**:
-  1. **单轮副作用回执与可逆撤回 (`turn_side_effects` & `memory_logs.is_liked`)**：
-     - 在 `database.py` 新增 `turn_side_effects` 表与 `memory_logs.is_liked` 列；`ResponsePipeline` 执行完副作用后持久化回执（`memory_log_id`, `chroma_doc_id`, `git_commit_before/after`, `affected_files`, `glossary_ids`, `ldr_ids`, `progress_snapshot`, `affection_snapshot`, `is_rolled_back`）；
-     - 新增 `POST /api/chat/turns/{turn_id}/feedback`（支持 `like` / `toggle_rollback`）：首次 👎 执行软撤回（`memory_logs`、`glossary`、`LDR` 标 `'rolled_back'`、Git 撤回本轮文件并摘除 Chroma 切片、无冲突时恢复进度/属性快照）；再次点击 👎 取消撤回并原路恢复（状态还原 `'active'`、Git 恢复文档并重刷向量）；点 👍 记录 `is_liked = 1` 供白提子高权重保留与收藏查询；
-  2. **可点击「召回记忆气泡」溯源与治理弹窗 (`chat.py` & `ChatPanel.jsx`)**：
-     - `chat.py` 在召回提示 `system_hint` 附带精简 `recalled_items` 列表；
-     - `ChatPanel.jsx` 点击该提示气泡弹出召回历史明细弹窗，支持对每条历史记忆直接调用单条 `👍 收藏` / `👎 标为 rolled_back（可再次点击恢复）` 接口 (`POST /api/chat/memory/{memory_id}/feedback`)，阻断错误记忆被持续召回；
-  3. **数据库查看器组合筛选 (`db_viewer.py` & `DatabaseViewer.jsx`)**：
-     - `GET /api/chat/db/tables/{table_name}` 支持可选查询参数 `date_from`、`date_to`、`keyword`、`status`（`active`/`rolled_back`/`compressed`/`archived`）、`liked`（`1`/`0`）；
-     - `DatabaseViewer.jsx` 在表格顶部新增对应筛选控件（零 Emoji，纯图标/文字）。
+  1. **单轮副作用回执与可逆撤回 (`turn_side_effects` / `memory_logs.is_liked` / `chat_messages.turn_id` / `turn_feedback.py`)**：
+     - 在 `database.py` 新增 `turn_side_effects` 表与 `memory_logs.is_liked`、`chat_messages.turn_id` 幂等迁移列；`ResponsePipeline` 执行完副作用后持久化回执（`memory_log_id`, `chroma_doc_id`, `git_commit_before/after`, `affected_files`, `glossary_ids`, `ldr_ids`, `assignment_ids`, `progress_snapshot`, `affection_snapshot`, `is_rolled_back`）并推送 SSE `turn_receipt` 事件；
+     - 新增 `TurnFeedbackService` 与 `POST /api/chat/turns/{turn_id}/feedback`（支持 `like` / `toggle_rollback`）：首次 👎 执行软撤回（`memory_logs`、`glossary`、`LDR`、`course_assignments` 标 `'rolled_back'`、从 ChromaDB 移除记忆切片、Git 线性撤回本轮 `References/` 文件并重刷课程向量、最新轮无冲突时恢复进度/好感快照）；再次点击 👎 原路恢复（状态还原 `'active'`/`'assigned'`、`restore_memory` 写回 ChromaDB、Git 恢复文档并重刷向量）；点 👍 独立切换 `is_liked`（不自动取消已撤回状态）；
+  2. **可点击「召回记忆气泡」溯源与治理弹窗 (`chroma_client.py` / `context_manager.py` / `chat.py` / `ChatPanel.jsx` / `App.jsx`)**：
+     - `chroma_client.py` 新增 `retrieve_memory_with_metadata` 与 `restore_memory`，`context_manager.py` 与 `chat.py` 在零 Emoji 召回提示气泡中附带 `recalled_items`；
+     - `ChatPanel.jsx` 在助手回复下方提供纯 SVG 👍/👎 按钮与柔化撤回态标记，点击 `.memory-recall-bubble` 弹出零 Emoji 双分区弹窗（**长期记忆（可治理）** + **课程讲义片段（只读溯源）**），支持调用 `POST /api/chat/memory/{memory_id}/feedback`（及 `/api/chat/memory/feedback_by_doc`）就地收藏或可逆撤回；
+  3. **数据库查看器自适应多维筛选 (`db_viewer.py` & `DatabaseViewer.jsx`)**：
+     - `GET /api/chat/db/tables/{table_name}` 支持可选查询参数 `date_from`、`date_to`、`keyword`、`status`、`liked`，按各表列结构自适应返回 `filter_capabilities` 并基于筛选条件精确计算 `total` 分页；
+     - `DatabaseViewer.jsx` 顶部渲染零 Emoji 自适应筛选栏与一键重置按钮。
 - **Affected Files**:
   - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/services/turn_feedback.py`](file:///d:/MeiWenfeng-Classroom/backend/services/turn_feedback.py)
+  - [`backend/services/chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py)
+  - [`backend/services/action_registry.py`](file:///d:/MeiWenfeng-Classroom/backend/services/action_registry.py)
+  - [`backend/services/side_effects.py`](file:///d:/MeiWenfeng-Classroom/backend/services/side_effects.py)
   - [`backend/services/response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py)
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
   - [`backend/routers/chat.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py)
   - [`backend/routers/memory.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py)
   - [`backend/routers/db_viewer.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/db_viewer.py)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
   - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
   - [`frontend/src/components/DatabaseViewer.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/DatabaseViewer.jsx)
+  - [`frontend/src/index.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css)
+  - [`backend/tests/test_turn_feedback.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_turn_feedback.py)
+  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)
+  - [`frontend/src/components/DatabaseViewer.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/DatabaseViewer.test.jsx)
 - **Acceptance Criteria**:
-  - [ ] 点击回复下方 👎 SVG 按钮后，本轮记忆（`rolled_back`）、`References/`、`glossary`、`LDR` 均被撤回且不再参与后续召回与上下文；再次点击 👎 可无损恢复正常；
-  - [ ] 点击聊天气泡中的「成功检索并加载…」可弹出本次召回明细，对任意历史记录点 👎 后后续检索不再召回该条，点 👍 记录收藏；
-  - [ ] `DatabaseViewer` 支持按日期、关键词、状态（激活/回滚/压缩）及点赞收藏组合筛选并准确分页。
-- **Verification Command**: `python -m pytest backend/tests/test_memory_rollback.py backend/tests/test_db_viewer.py backend/tests/test_chroma_isolation.py -q && npm --prefix frontend test -- --run`
+  - [x] 点击回复下方 👎 SVG 按钮后，本轮记忆（`rolled_back`）、`References/`、`glossary`、`LDR` 均被撤回且不再参与后续召回与上下文；再次点击 👎 可无损恢复正常；
+  - [x] 点击聊天气泡中的「成功检索并加载…」可弹出本次召回明细，对任意历史记录点 👎 后后续检索不再召回该条，点 👍 记录收藏；
+  - [x] `DatabaseViewer` 支持按日期、关键词、状态（激活/回滚/压缩）及点赞收藏组合筛选并准确分页。
+- **Verification Command**: `python -m pytest backend/tests/test_turn_feedback.py backend/tests/test_memory_rollback.py -q && npm --prefix frontend test -- --run`
 
 

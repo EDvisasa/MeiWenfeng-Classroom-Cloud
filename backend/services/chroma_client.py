@@ -433,29 +433,77 @@ class ChromaRAGClient(RAGClient):
             print(f"ChromaDB delete_memory error: {e}")
             return False
 
+    def restore_memory(
+        self,
+        doc_id: str,
+        content: str,
+        level: int = 0,
+        session_id: str = "",
+        timestamp: Optional[str] = None,
+    ) -> bool:
+        """将先前撤回的历史记忆重新写回 conversation_memory（用于手误点 👎 后取消撤回）"""
+        if not doc_id or not (content or "").strip():
+            return False
+        self._check_mutation_safety("restore_memory")
+        try:
+            self._ensure_client()
+            collection = self._get_collection("conversation_memory")
+            collection.upsert(
+                documents=[content],
+                ids=[doc_id],
+                metadatas=[{
+                    "level": int(level or 0),
+                    "timestamp": timestamp or datetime.now().isoformat(),
+                    "session_id": session_id or "",
+                }],
+            )
+            return True
+        except Exception as e:
+            print(f"ChromaDB restore_memory error: {e}")
+            return False
+
     @staticmethod
-    def _get_rolled_back_doc_ids(candidate_ids: List[str]) -> set:
-        """查询候选向量 ID 中已在 SQLite 标记为 rolled_back 的集合，防止漏删向量继续被召回"""
+    def _get_memory_log_metadata_map(candidate_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """批量查询候选 chroma_doc_id 在 SQLite memory_logs 中的元信息（id/status/is_liked/timestamp）。"""
         valid_ids = [did for did in candidate_ids if did]
         if not valid_ids:
-            return set()
+            return {}
         try:
             from backend.database import get_db_connection
             conn = get_db_connection()
             try:
                 placeholders = ",".join("?" for _ in valid_ids)
+                # Ensure is_liked column gracefully handled even on unmigrated snapshots
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(memory_logs)").fetchall()}
+                liked_expr = "COALESCE(is_liked, 0) AS is_liked" if "is_liked" in cols else "0 AS is_liked"
                 rows = conn.execute(
-                    f"SELECT chroma_doc_id FROM memory_logs WHERE status = 'rolled_back' AND chroma_doc_id IN ({placeholders})",
+                    f"SELECT id, chroma_doc_id, status, timestamp, {liked_expr} "
+                    f"FROM memory_logs WHERE chroma_doc_id IN ({placeholders})",
                     valid_ids,
                 ).fetchall()
-                return {r[0] for r in rows if r and r[0]}
+                return {
+                    r["chroma_doc_id"]: {
+                        "memory_log_id": r["id"],
+                        "status": (r["status"] or "active").lower(),
+                        "timestamp": r["timestamp"] or "",
+                        "is_liked": int(r["is_liked"] or 0),
+                    }
+                    for r in rows
+                    if r["chroma_doc_id"]
+                }
             finally:
                 conn.close()
         except Exception:
-            return set()
+            return {}
 
-    def retrieve_memory(self, query: str, n_results: int = 3) -> List[str]:
-        """单独从对话记忆 collection 检索（自动过滤已回滚记录，供上下文召回调用）"""
+    @staticmethod
+    def _get_rolled_back_doc_ids(candidate_ids: List[str]) -> set:
+        """查询候选向量 ID 中已在 SQLite 标记为 rolled_back 的集合，防止漏删向量继续被召回"""
+        meta_map = ChromaRAGClient._get_memory_log_metadata_map(candidate_ids)
+        return {did for did, info in meta_map.items() if info.get("status") == "rolled_back"}
+
+    def retrieve_memory_with_metadata(self, query: str, n_results: int = 3) -> List[Dict[str, Any]]:
+        """检索长期对话记忆并附带 memory_log_id/chroma_doc_id/is_liked/status 溯源元数据（自动过滤 rolled_back）。"""
         try:
             self._ensure_client()
             collection = self._get_collection("conversation_memory")
@@ -463,29 +511,55 @@ class ChromaRAGClient(RAGClient):
             if count == 0:
                 return []
             fetch_k = min(max(n_results * 3, n_results + 5), count)
-            results = collection.query(query_texts=[query], n_results=fetch_k, include=["documents", "distances"])
+            results = collection.query(
+                query_texts=[query],
+                n_results=fetch_k,
+                include=["documents", "distances", "metadatas"],
+            )
             docs = results.get("documents", [[]])[0]
             distances = results.get("distances", [[]])[0]
+            metadatas = results.get("metadatas", [[]])[0] if results.get("metadatas") else [{}] * len(docs)
             doc_ids = results.get("ids", [[]])[0] if results.get("ids") else [None] * len(docs)
             if len(doc_ids) < len(docs):
                 doc_ids = list(doc_ids) + [None] * (len(docs) - len(doc_ids))
+            if len(metadatas) < len(docs):
+                metadatas = list(metadatas) + [{}] * (len(docs) - len(metadatas))
 
             if distances and len(distances) == len(docs):
                 # 物理区间校准阈值 (Bug #10): 收敛阈值设定为 0.75
                 candidates = [
-                    (did, doc)
-                    for did, doc, dist in zip(doc_ids, docs, distances)
+                    (did, doc, meta or {})
+                    for did, doc, dist, meta in zip(doc_ids, docs, distances, metadatas)
                     if dist <= 0.75
                 ]
             else:
-                candidates = list(zip(doc_ids, docs))
+                candidates = list(zip(doc_ids, docs, metadatas))
 
-            rolled_back_ids = self._get_rolled_back_doc_ids([did for did, _ in candidates if did])
-            filtered = [doc for did, doc in candidates if not did or did not in rolled_back_ids]
-            return filtered[:n_results]
+            meta_map = self._get_memory_log_metadata_map([did for did, _, _ in candidates if did])
+            items: List[Dict[str, Any]] = []
+            for did, doc, cmeta in candidates:
+                db_info = meta_map.get(did, {}) if did else {}
+                if db_info.get("status") == "rolled_back":
+                    continue
+                items.append({
+                    "source_type": "memory",
+                    "chroma_doc_id": did or "",
+                    "memory_log_id": db_info.get("memory_log_id"),
+                    "content": doc,
+                    "timestamp": db_info.get("timestamp") or cmeta.get("timestamp") or "",
+                    "is_liked": int(db_info.get("is_liked") or 0),
+                    "status": db_info.get("status") or "active",
+                })
+                if len(items) >= n_results:
+                    break
+            return items
         except Exception as e:
             print(f"ChromaDB retrieve_memory error: {e}")
             return []
+
+    def retrieve_memory(self, query: str, n_results: int = 3) -> List[str]:
+        """单独从对话记忆 collection 检索（自动过滤已回滚记录，供上下文召回调用）"""
+        return [item["content"] for item in self.retrieve_memory_with_metadata(query, n_results=n_results)]
 
 
     def heal_memory_knowledge_from_db(self, db_path: Optional[str] = None, prune_orphans: bool = True) -> Dict[str, Any]:

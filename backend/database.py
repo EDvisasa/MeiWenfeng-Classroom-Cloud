@@ -279,6 +279,29 @@ def init_db():
     );
     """)
 
+    # 单轮副作用回执与可逆撤回状态表 (PLAN-05 / ISSUE-75)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS turn_side_effects (
+        turn_id TEXT PRIMARY KEY,
+        session_id TEXT DEFAULT '',
+        course_id TEXT NOT NULL DEFAULT 'default',
+        memory_log_id INTEGER,
+        chroma_doc_id TEXT DEFAULT '',
+        git_commit_before TEXT DEFAULT '',
+        git_commit_after TEXT DEFAULT '',
+        affected_files TEXT DEFAULT '[]',
+        glossary_ids TEXT DEFAULT '[]',
+        ldr_ids TEXT DEFAULT '[]',
+        assignment_ids TEXT DEFAULT '[]',
+        affection_snapshot TEXT DEFAULT '{}',
+        progress_snapshot TEXT DEFAULT '[]',
+        is_liked INTEGER NOT NULL DEFAULT 0,
+        is_rolled_back INTEGER NOT NULL DEFAULT 0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    """)
+
     # 多课题运行时状态持久表 (Bug #55)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS course_runtime_state (
@@ -425,9 +448,17 @@ def init_db():
         except sqlite3.OperationalError:
             pass
 
-    # 聊天消息图片列兼容性升级 (Image Input Support)
+    # 聊天消息图片列与单轮回执关联列兼容性升级
     try:
         cursor.execute("ALTER TABLE chat_messages ADD COLUMN images TEXT")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        cursor.execute("ALTER TABLE chat_messages ADD COLUMN turn_id TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        cursor.execute("ALTER TABLE memory_logs ADD COLUMN is_liked INTEGER NOT NULL DEFAULT 0")
     except sqlite3.OperationalError:
         pass
 

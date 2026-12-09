@@ -320,8 +320,9 @@ def send_message(payload: ChatRequest):
                 parts = []
                 if kb_count > 0: parts.append(f"{kb_count} 个讲义片段")
                 if mem_count > 0: parts.append(f"{mem_count} 个长期记忆")
-                hint_text = f"🔍 成功检索并加载：{' 和 '.join(parts)}"
-                yield f"data: {json.dumps({'type': 'system_hint', 'text': hint_text}, ensure_ascii=False)}\n\n"
+                hint_text = f"成功检索并加载：{' 和 '.join(parts)}"
+                recalled_items = getattr(system_prompt, "recalled_items", []) or []
+                yield f"data: {json.dumps({'type': 'system_hint', 'hint_kind': 'memory_recall', 'text': hint_text, 'recalled_items': recalled_items}, ensure_ascii=False)}\n\n"
 
             content_stream = stream_chat(
                 final_messages_for_llm,

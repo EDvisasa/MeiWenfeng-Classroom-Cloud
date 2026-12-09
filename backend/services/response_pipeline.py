@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import uuid
 from typing import AsyncGenerator, Callable, Dict, Any, List, Optional, Awaitable, Union, Generator
 
 from backend.database import get_db_connection
@@ -206,13 +207,14 @@ class ResponsePipeline:
     聊天响应管道：负责流缓冲、SSE 格式化和副作用派发。
     这是一个纯粹的流处理组件，不包含具体的数据库写入逻辑。
     """
-    def __init__(self, on_stream_end: Callable[[str], None] = None, registry: ActionRegistry = None, session_id: Optional[str] = None, auto_summarize: Optional[bool] = True, dry_run: bool = False):
+    def __init__(self, on_stream_end: Callable[[str], None] = None, registry: ActionRegistry = None, session_id: Optional[str] = None, auto_summarize: Optional[bool] = True, dry_run: bool = False, turn_id: Optional[str] = None):
         self.on_stream_end = on_stream_end
         self.original_user_msg = ""
         self.session_id = session_id
         self.registry = registry
         self.auto_summarize = True if auto_summarize is None else auto_summarize
         self.dry_run = dry_run
+        self.turn_id = turn_id or uuid.uuid4().hex[:16]
         # 兼容旧代码，直到完全迁移
         self.handlers: Dict[str, Callable] = {}
 
@@ -287,21 +289,67 @@ class ResponsePipeline:
         """同步执行所有拦截到的标签副作用，并返回需要额外下发的 SSE 提示帧"""
         data = self.interceptor.intercepted_data
         emitted_hints: List[Dict[str, Any]] = []
+
+        # ISSUE-75: Capture pre-turn snapshots & receipt collectors
+        active_cid = "default"
+        affection_snapshot: Dict[str, Any] = {}
+        progress_snapshot: List[Dict[str, Any]] = []
+        git_commit_before = ""
+        git_commit_after = ""
+        affected_files: List[str] = []
+        glossary_ids: List[int] = []
+        ldr_ids: List[int] = []
+        assignment_ids: List[int] = []
+
+        try:
+            from backend.services.course_manager import get_active_course_id, list_course_progress
+            active_cid = get_active_course_id()
+            progress_snapshot = [
+                {"id": r.get("id"), "status": r.get("status")}
+                for r in list_course_progress(active_cid)
+                if r.get("id") is not None
+            ]
+            snap_conn = get_db_connection()
+            try:
+                aff_r = snap_conn.execute(
+                    "SELECT value, social_status, social_skills, refractory_period FROM affection WHERE id = 1"
+                ).fetchone()
+                if aff_r:
+                    affection_snapshot = dict(aff_r)
+            finally:
+                snap_conn.close()
+        except Exception:
+            pass
+
+        # If this turn contains <explainer>, capture Git baseline before disk writes
+        if self.original_user_msg and re.search(r"<explainer\b", clean_text or "", re.IGNORECASE):
+            try:
+                from backend.curator.git_tracker import WorkspaceGitTracker
+                from backend.services.materials_manager import MaterialsManager
+                course_dir = MaterialsManager._get_materials_dir(active_cid)
+                tracker = WorkspaceGitTracker(course_dir)
+                tracker.ensure_repo()
+                tracker.commit_changes(f"turn({self.turn_id}): snapshot before explainer")
+                commits = tracker.list_commits(limit=1)
+                if commits:
+                    git_commit_before = commits[0]["hash"]
+            except Exception:
+                pass
         
         # 对于没有被拦截器吞噬、而是流入了前台的标签，我们用正则直接从 clean_text 中提取并执行其副作用
-        import re
+        import re as _re_local
         def _clean_card_content(raw: str) -> str:
             if not raw:
                 return ""
-            c = re.sub(r'\s*<monologue>[\s\S]*?(?:</monologue>|$)\s*', '', raw, flags=re.IGNORECASE)
-            c = re.sub(r'\s*<property_update\b[^>]*\/?>(\s*</property_update>)?\s*', '', c, flags=re.IGNORECASE)
-            c = re.sub(r'\s*<system_pass\b[^>]*\/?>(\s*</system_pass>)?\s*', '', c, flags=re.IGNORECASE)
-            c = re.sub(r'\s*<ldr_record\b[^>]*\/?>(\s*</ldr_record>)?\s*', '', c, flags=re.IGNORECASE)
-            c = re.sub(r'\s*<ldr_review\b[^>]*\/?>(\s*</ldr_review>)?\s*', '', c, flags=re.IGNORECASE)
-            c = re.sub(r'\s*<assign_homework\b[^>]*\/?>(\s*</assign_homework>)?\s*', '', c, flags=re.IGNORECASE)
-            c = re.sub(r'\s*<update_homework\b[^>]*\/?>(\s*</update_homework>)?\s*', '', c, flags=re.IGNORECASE)
-            c = re.sub(r'\s*<grade_homework\b[^>]*\/?>(\s*</grade_homework>)?\s*', '', c, flags=re.IGNORECASE)
-            c = re.sub(r'\s*\[SYSTEM_PASS\]\s*', '', c, flags=re.IGNORECASE)
+            c = _re_local.sub(r'\s*<monologue>[\s\S]*?(?:</monologue>|$)\s*', '', raw, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*<property_update\b[^>]*\/?>(\s*</property_update>)?\s*', '', c, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*<system_pass\b[^>]*\/?>(\s*</system_pass>)?\s*', '', c, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*<ldr_record\b[^>]*\/?>(\s*</ldr_record>)?\s*', '', c, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*<ldr_review\b[^>]*\/?>(\s*</ldr_review>)?\s*', '', c, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*<assign_homework\b[^>]*\/?>(\s*</assign_homework>)?\s*', '', c, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*<update_homework\b[^>]*\/?>(\s*</update_homework>)?\s*', '', c, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*<grade_homework\b[^>]*\/?>(\s*</grade_homework>)?\s*', '', c, flags=_re_local.IGNORECASE)
+            c = _re_local.sub(r'\s*\[SYSTEM_PASS\]\s*', '', c, flags=_re_local.IGNORECASE)
             return c.strip()
 
         if self.registry:
@@ -309,14 +357,18 @@ class ResponsePipeline:
                 for match in re.finditer(r'<explainer\s+title=[\'"]?([^\'"<>]+)[\'"]?>([\s\S]*?)(?:</explainer>|(?!(?:(?!<explainer)[\s\S])*?</explainer>)(?=<monologue\b|<property_update\b|<quiz\b|<mission_proposal\b|<call_tool\b|<execute_bash\b)|$)', clean_text, re.IGNORECASE):
                     try:
                         clean_content = _clean_card_content(match.group(2))
-                        self.registry.execute("explainer", {"title": match.group(1)}, clean_content)
+                        rel_saved = self.registry.execute("explainer", {"title": match.group(1)}, clean_content)
+                        if isinstance(rel_saved, str) and rel_saved:
+                            affected_files.append(rel_saved)
                     except Exception as e:
                         logger.error(f"Error executing action explainer: {e}")
             if "glossary" in self.handlers or "glossary" in self.registry.get_all_tags():
                 for match in re.finditer(r'<glossary\s+term=[\'"]?([^\'"<>]+)[\'"]?>([\s\S]*?)(?:</glossary>|(?!(?:(?!<glossary)[\s\S])*?</glossary>)(?=<monologue\b|<property_update\b|<quiz\b|<mission_proposal\b|<call_tool\b|<execute_bash\b)|$)', clean_text, re.IGNORECASE):
                     try:
                         clean_content = _clean_card_content(match.group(2))
-                        self.registry.execute("glossary", {"term": match.group(1)}, clean_content)
+                        glos_res = self.registry.execute("glossary", {"term": match.group(1)}, clean_content)
+                        if isinstance(glos_res, dict) and glos_res.get("id"):
+                            glossary_ids.append(int(glos_res["id"]))
                     except Exception as e:
                         logger.error(f"Error executing action glossary: {e}")
 
@@ -381,6 +433,10 @@ class ResponsePipeline:
                         elif tag_name == "ldr_review":
                             attrs["_already_reviewed_ldr_ids"] = reviewed_ldr_ids
                         res = handler_obj.handle(attrs, item["content"])
+                        if tag_name == "ldr_record" and isinstance(res, dict) and res.get("id"):
+                            ldr_ids.append(int(res["id"]))
+                        if tag_name == "assign_homework" and isinstance(res, dict) and res.get("assignment_id"):
+                            assignment_ids.append(int(res["assignment_id"]))
                         if isinstance(res, dict) and res.get("type") == "system_hint":
                             emitted_hints.append(res)
                     except Exception as e:
@@ -413,7 +469,6 @@ class ResponsePipeline:
 
         try:
             from datetime import datetime
-            import re
             import os
 
             # 安全防护防线：防止测试脚本未做隔离直接冲击生产数据库与真实 ChromaDB 造成长程记忆污染
@@ -450,6 +505,7 @@ class ResponsePipeline:
                 "INSERT INTO memory_logs (content, level, status, session_id, chroma_doc_id) VALUES (?, 0, 'active', ?, ?)",
                 (memory_content, self.session_id, doc_id)
             )
+            memory_log_id = cursor.lastrowid
             conn.commit()
 
             # 自动压缩检查
@@ -464,6 +520,42 @@ class ResponsePipeline:
                         logger.error(f"Error handling memory_decay via registry: {e}")
 
             conn.close()
+
+            # ISSUE-75: Commit affected References/ files & persist turn_side_effects receipt + emit SSE turn_receipt
+            if affected_files:
+                try:
+                    from backend.curator.git_tracker import WorkspaceGitTracker
+                    from backend.services.materials_manager import MaterialsManager
+                    course_dir = MaterialsManager._get_materials_dir(active_cid)
+                    tracker = WorkspaceGitTracker(course_dir)
+                    git_commit_after = tracker.commit_changes(f"turn({self.turn_id}): save {', '.join(affected_files)}") or ""
+                except Exception:
+                    pass
+
+            try:
+                from backend.services.turn_feedback import TurnFeedbackService
+                TurnFeedbackService.record_turn_receipt(
+                    turn_id=self.turn_id,
+                    session_id=self.session_id or "",
+                    course_id=active_cid,
+                    memory_log_id=memory_log_id,
+                    chroma_doc_id=doc_id or "",
+                    git_commit_before=git_commit_before,
+                    git_commit_after=git_commit_after,
+                    affected_files=affected_files,
+                    glossary_ids=glossary_ids,
+                    ldr_ids=ldr_ids,
+                    assignment_ids=assignment_ids,
+                    affection_snapshot=affection_snapshot,
+                    progress_snapshot=progress_snapshot,
+                )
+                emitted_hints.append({
+                    "type": "turn_receipt",
+                    "turn_id": self.turn_id,
+                    "memory_log_id": memory_log_id,
+                })
+            except Exception as re_err:
+                logger.error(f"Failed recording turn_side_effects receipt: {re_err}")
         except Exception as e:
             logger.error(f"Failed to save memory in pipeline: {e}")
         return emitted_hints

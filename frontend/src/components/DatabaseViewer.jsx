@@ -1,5 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
+const EMPTY_FILTERS = {
+  keyword: '',
+  dateFrom: '',
+  dateTo: '',
+  status: 'all',
+  liked: '',
+};
+
+const EMPTY_CAPS = {
+  date_col: null,
+  has_status: false,
+  has_liked: false,
+  has_keyword: false,
+};
+
 export default function DatabaseViewer({ onClose, initialTable }) {
   const [tables, setTables] = useState([]);
   const [selectedTable, setSelectedTable] = useState('');
@@ -11,6 +26,9 @@ export default function DatabaseViewer({ onClose, initialTable }) {
   const [pageSize, setPageSize] = useState(100);
   const [totalCount, setTotalCount] = useState(0);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
+  const [filterCaps, setFilterCaps] = useState(EMPTY_CAPS);
   const dragPosRef = useRef({ x: 0, y: 0 });
 
   // Fetch list of tables on mount
@@ -22,8 +40,11 @@ export default function DatabaseViewer({ onClose, initialTable }) {
   useEffect(() => {
     setExpandedCell(null);
     setCurrentPage(1);
+    setFilters(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
+    setFilterCaps(EMPTY_CAPS);
     if (selectedTable) {
-      fetchTableData(selectedTable, 1, pageSize);
+      fetchTableData(selectedTable, 1, pageSize, EMPTY_FILTERS);
     } else {
       setTableData({ columns: [], data: [] });
       setTotalCount(0);
@@ -66,19 +87,49 @@ export default function DatabaseViewer({ onClose, initialTable }) {
     }
   };
 
-  const fetchTableData = async (tableName, page = currentPage, size = pageSize) => {
+  const fetchTableData = async (tableName, page = currentPage, size = pageSize, activeFilters = appliedFilters) => {
     if (!tableName) return;
     setLoading(true);
     setError('');
     setExpandedCell(null);
     try {
       const offset = (page - 1) * size;
-      const res = await fetch(`${API_BASE}/api/chat/db/tables/${tableName}?limit=${size}&offset=${offset}`);
+      const params = new URLSearchParams({
+        limit: String(size),
+        offset: String(offset),
+      });
+      if (activeFilters?.keyword && activeFilters.keyword.trim()) {
+        params.set('keyword', activeFilters.keyword.trim());
+      }
+      if (activeFilters?.dateFrom) {
+        params.set('date_from', activeFilters.dateFrom);
+      }
+      if (activeFilters?.dateTo) {
+        params.set('date_to', activeFilters.dateTo);
+      }
+      if (activeFilters?.status && activeFilters.status !== 'all') {
+        params.set('status', activeFilters.status);
+      }
+      if (activeFilters?.liked === '0' || activeFilters?.liked === '1') {
+        params.set('liked', activeFilters.liked);
+      }
+
+      const res = await fetch(`${API_BASE}/api/chat/db/tables/${tableName}?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
         setTableData({ columns: data.columns || [], data: data.data || [] });
         const total = typeof data.total === 'number' ? data.total : (data.data ? data.data.length : 0);
         setTotalCount(total);
+        if (data.filter_capabilities) {
+          setFilterCaps({
+            date_col: data.filter_capabilities.date_col || null,
+            has_status: Boolean(data.filter_capabilities.has_status),
+            has_liked: Boolean(data.filter_capabilities.has_liked),
+            has_keyword: Boolean(data.filter_capabilities.has_keyword),
+          });
+        } else {
+          setFilterCaps(EMPTY_CAPS);
+        }
       } else {
         setError(`Failed to fetch data for ${tableName}`);
       }
@@ -88,6 +139,25 @@ export default function DatabaseViewer({ onClose, initialTable }) {
       setLoading(false);
     }
   };
+
+  const handleApplyFilters = (e) => {
+    if (e) e.preventDefault();
+    const next = { ...filters };
+    setAppliedFilters(next);
+    setCurrentPage(1);
+    fetchTableData(selectedTable, 1, pageSize, next);
+  };
+
+  const handleResetFilters = () => {
+    setFilters(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
+    setCurrentPage(1);
+    fetchTableData(selectedTable, 1, pageSize, EMPTY_FILTERS);
+  };
+
+  const hasAnyFilterCap = Boolean(
+    filterCaps.has_keyword || filterCaps.date_col || filterCaps.has_status || filterCaps.has_liked
+  );
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const startRow = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
@@ -242,6 +312,91 @@ export default function DatabaseViewer({ onClose, initialTable }) {
                 </button>
               </div>
             </div>
+
+            {/* Adaptive Multi-Dimensional Filter Bar (ISSUE-75) */}
+            {selectedTable && hasAnyFilterCap && (
+              <form className="db-filter-bar" onSubmit={handleApplyFilters}>
+                {filterCaps.has_keyword && (
+                  <div className="db-filter-field db-filter-keyword">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="7" cy="7" r="4.8" />
+                      <path d="M10.7 10.7L14 14" />
+                    </svg>
+                    <input
+                      type="text"
+                      className="db-filter-input"
+                      aria-label="关键词筛选"
+                      placeholder="按关键词模糊搜索..."
+                      value={filters.keyword}
+                      onChange={(e) => setFilters((prev) => ({ ...prev, keyword: e.target.value }))}
+                    />
+                  </div>
+                )}
+
+                {filterCaps.date_col && (
+                  <div className="db-filter-date-group">
+                    <input
+                      type="date"
+                      className="db-filter-input db-filter-date"
+                      aria-label="开始日期"
+                      title={`起始日期 (${filterCaps.date_col})`}
+                      value={filters.dateFrom}
+                      onChange={(e) => setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))}
+                    />
+                    <span className="db-filter-date-sep">至</span>
+                    <input
+                      type="date"
+                      className="db-filter-input db-filter-date"
+                      aria-label="结束日期"
+                      title={`结束日期 (${filterCaps.date_col})`}
+                      value={filters.dateTo}
+                      onChange={(e) => setFilters((prev) => ({ ...prev, dateTo: e.target.value }))}
+                    />
+                  </div>
+                )}
+
+                {filterCaps.has_status && (
+                  <select
+                    className="db-filter-select"
+                    aria-label="状态筛选"
+                    value={filters.status}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
+                  >
+                    <option value="all">全部状态</option>
+                    <option value="active">激活 (active)</option>
+                    <option value="rolled_back">已撤回 (rolled_back)</option>
+                    <option value="compressed">已压缩 (compressed)</option>
+                    <option value="archived">已归档 (archived)</option>
+                    <option value="dismissed">已取消 (dismissed)</option>
+                    <option value="assigned">待完成 (assigned)</option>
+                    <option value="submitted">已提交 (submitted)</option>
+                    <option value="completed">已完成 (completed)</option>
+                  </select>
+                )}
+
+                {filterCaps.has_liked && (
+                  <select
+                    className="db-filter-select"
+                    aria-label="点赞收藏筛选"
+                    value={filters.liked}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, liked: e.target.value }))}
+                  >
+                    <option value="">全部收藏</option>
+                    <option value="1">仅已点赞收藏</option>
+                    <option value="0">未收藏</option>
+                  </select>
+                )}
+
+                <div className="db-filter-actions">
+                  <button type="submit" className="db-filter-btn primary" disabled={loading}>
+                    查询
+                  </button>
+                  <button type="button" className="db-filter-btn" onClick={handleResetFilters} disabled={loading}>
+                    重置
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Error Message */}
             {error && (

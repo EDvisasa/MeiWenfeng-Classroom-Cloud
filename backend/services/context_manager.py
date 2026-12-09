@@ -4,7 +4,7 @@ import os
 import re
 from datetime import datetime
 from typing import List, Dict, Any, Tuple, Union
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from backend.database import get_db_connection
 from backend.services.character_state import CharacterStateManager, CharacterStateError
@@ -23,7 +23,8 @@ class ContextBundle:
     dynamic_tail: str
     kb_count: int = 0
     mem_count: int = 0
-    atmosphere_mode: str = "daily" 
+    atmosphere_mode: str = "daily"
+    recalled_items: List[Dict[str, Any]] = field(default_factory=list)
 
     def __str__(self) -> str:
         if self.dynamic_tail:
@@ -174,6 +175,7 @@ def build_base_system_prompt(
     rag_context = ""
     kb_count = 0
     mem_count = 0
+    recalled_items: List[Dict[str, Any]] = []
     if last_user_msg:
         try:
             from backend.services.rag_factory import get_rag_client
@@ -182,14 +184,53 @@ def build_base_system_prompt(
             rag_client = get_rag_client()
             kb_chunks = rag_client.retrieve(last_user_msg, dataset_names=["Classroom_Knowledge"], course_id=active_cid)
             mem_chunks_from_kb = rag_client.retrieve(last_user_msg, dataset_names=["Memory_Knowledge"], course_id=active_cid)
-            mem_chunks_raw = rag_client.retrieve_memory(last_user_msg, n_results=3)
+
+            mem_meta_fn = getattr(rag_client, "retrieve_memory_with_metadata", None)
+            mem_meta_items: List[Dict[str, Any]] = []
+            used_meta_fn = False
+            if callable(mem_meta_fn):
+                raw_meta = mem_meta_fn(last_user_msg, n_results=3)
+                if isinstance(raw_meta, (list, tuple)):
+                    used_meta_fn = True
+                    for it in raw_meta:
+                        if isinstance(it, dict) and it.get("content"):
+                            cleaned_c = strip_tool_xml_tags(it["content"])
+                            if cleaned_c:
+                                mem_meta_items.append({**it, "content": cleaned_c})
+            if used_meta_fn:
+                mem_chunks_raw = [it["content"] for it in mem_meta_items]
+            else:
+                mem_chunks_raw = rag_client.retrieve_memory(last_user_msg, n_results=3)
+                if isinstance(mem_chunks_raw, str):
+                    mem_chunks_raw = [mem_chunks_raw] if mem_chunks_raw else []
+                elif not isinstance(mem_chunks_raw, (list, tuple)):
+                    mem_chunks_raw = []
+                for raw_c in mem_chunks_raw:
+                    cleaned_c = strip_tool_xml_tags(raw_c) if raw_c else ""
+                    if cleaned_c:
+                        mem_meta_items.append({
+                            "source_type": "memory",
+                            "chroma_doc_id": "",
+                            "memory_log_id": None,
+                            "content": cleaned_c,
+                            "timestamp": "",
+                            "is_liked": 0,
+                            "status": "active",
+                        })
 
             if isinstance(kb_chunks, str): kb_chunks = [kb_chunks] if kb_chunks else []
             if isinstance(mem_chunks_from_kb, str): mem_chunks_from_kb = [mem_chunks_from_kb] if mem_chunks_from_kb else []
             if isinstance(mem_chunks_raw, str): mem_chunks_raw = [mem_chunks_raw] if mem_chunks_raw else []
 
             kb_chunks = [c for p in kb_chunks if p and (c := strip_tool_xml_tags(p))]
-            mem_chunks = [c for p in mem_chunks_from_kb + mem_chunks_raw if p and (c := strip_tool_xml_tags(p))]
+            mem_kb_clean = [c for p in mem_chunks_from_kb if p and (c := strip_tool_xml_tags(p))]
+            mem_chunks = mem_kb_clean + [it["content"] for it in mem_meta_items]
+
+            for kc in kb_chunks:
+                recalled_items.append({"source_type": "knowledge", "content": kc})
+            for mk in mem_kb_clean:
+                recalled_items.append({"source_type": "memory_knowledge", "content": mk})
+            recalled_items.extend(mem_meta_items)
 
             kb_count = len(kb_chunks)
             mem_count = len(mem_chunks)
@@ -423,7 +464,8 @@ def build_base_system_prompt(
         dynamic_tail=dynamic_tail,
         kb_count=kb_count,
         mem_count=mem_count,
-        atmosphere_mode=atmosphere_mode
+        atmosphere_mode=atmosphere_mode,
+        recalled_items=recalled_items,
     )
     return bundle, kb_count, mem_count
 

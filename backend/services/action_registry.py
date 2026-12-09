@@ -35,11 +35,12 @@ class ActionRegistry:
         """Get a list of all registered tag names."""
         return list(self.handlers.keys())
 
-    def execute(self, tag_name: str, attrs: Dict[str, Any], content: str) -> None:
+    def execute(self, tag_name: str, attrs: Dict[str, Any], content: str) -> Any:
         """Execute the handler registered for the tag name."""
         handler = self.get_handler(tag_name)
         if handler:
-            handler.handle(attrs, content)
+            return handler.handle(attrs, content)
+        return None
 
 # Global singleton instance
 action_registry = ActionRegistry()
