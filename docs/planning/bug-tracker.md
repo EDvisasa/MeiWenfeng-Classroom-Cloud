@@ -19,7 +19,30 @@ domain: project-planning
 > - **2026-12-10 Phase 3 完成**：`#61`（[`ISSUE-72`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-72) & `ISSUE-02`）已通过 `/grill-me` 对齐与垂直切片 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 4 完成**：`#63`（[`ISSUE-73`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-73) & `ISSUE-01`）已通过 `/grill-me` 对齐与 6 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 5 完成**：`#64`、`#65`（[`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）已通过 `/grill-me` 对齐与 5 切片垂直 TDD 落地闭环并归档至下方。
-> - **当前活跃缺陷池清零 (`0` 项未修复 Bug)**！下一演进里程碑为 [`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（Phase 6：消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选）。
+> - **2026-12-10 Phase 6 完成**：[`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选，提交 `01c86fd`）已全量落地，`PLAN-05` 六期收官。
+
+### 66. [待修复 / 网络代理兼容] 开启 Sparkle 系统代理时，后端无法连通本机回环模型端点（`http://127.0.0.1:18200/v1`）
+- **现象描述 (What happened)**：在 Windows 环境下开启 Sparkle 代理软件后，课堂系统无法读取或连通配置为本机回环地址的模型服务（如 `http://127.0.0.1:18200/v1`），表现为拉取模型列表或发起对话失败。
+- **预期行为 (What I expected)**：即使系统处于开启 Sparkle 代理的状态，只要模型配置指向本机回环地址（`127.0.0.1`、`localhost`、`::1`），系统应自动绕过系统代理直连本机端口；同时指向公网域名（如 OpenAI / Gemini / 外部中转）的请求依然正常走系统代理，两者互不冲突。
+- **复现步骤 (Steps to reproduce)**：
+  1. 在 Windows 本机启动监听于 `http://127.0.0.1:18200/v1` 的本地 OpenAI 兼容模型网关或服务；
+  2. 开启 Sparkle 代理（系统代理生效）；
+  3. 在随身课堂的 API 配置中填入 `http://127.0.0.1:18200/v1`，尝试拉取模型列表或发起课堂对话，触发连接失败。
+- **根因与调查方向 (Additional context)**：
+  - 后端各模型/HTTP 客户端（拉取 `/models`、流式对话、上下文压缩、记忆整理、教务整理与外部 RAG 探测）默认使用系统环境代理（`trust_env=True`）；
+  - 在 Windows 上 `httpx` 会读取系统代理配置，但不会自动套用 Windows 注册表的 `ProxyOverride` 绕过列表，导致发往 `127.0.0.1` 的请求被错误转入 Sparkle 代理。
+  - 修复方向：抽离统一的 HTTP/OpenAI 客户端工厂，按目标 URL 的 `hostname` 判断是否为本机回环地址（`127.0.0.1` / `localhost` / `::1`），是则自动传入 `httpx.Client(trust_env=False)` 直连，非回环地址保留默认代理行为。
+
+### 67. [待修复 / 会话回滚一致性] 编辑并重新发送历史消息时，未联动撤回对应轮次产生的 `References/` 教案与 `glossary` 等副作用
+- **现象描述 (What happened)**：用户点击历史消息的「编辑并重新发送」触发逐轮回滚后，虽然对话记录、长期记忆条目与记忆向量被回滚，但被撤回轮次里 AI 已经写入的 `References/` 教案文件（及其知识库向量切片）、`glossary` 术语条目、`LDRs` 易错点与作业单等副作用不会被同步撤销，导致档案库和术语表中残留作废轮次的“幽灵产物”。
+- **预期行为 (What I expected)**：当用户编辑并重新发送某条历史消息时，系统在 LIFO 倒序回滚被覆盖轮次的过程中，应复用单轮副作用回执机制（`ISSUE-75`）一并撤回对应轮次产生的 `References/` 文档（含向量清理与 Git 追溯）、`glossary` 术语、`LDRs` 与作业单（若用户此前已点过 👎 撤回该轮，则保持幂等不重复反向恢复）；并在删除整条会话时具备一致的防污染治理。
+- **复现步骤 (Steps to reproduce)**：
+  1. 在课堂中发起一轮对话，使 AI 生成一份 `References/` 教案文档并收录一条 `glossary` 术语；
+  2. 点击上一条用户消息的「编辑并重新发送」，修改提问并重新发送；
+  3. 打开「知识与微课档案库」查看 `References/` 与 `Settings/glossary.json`（或数据库查看器中的 `glossary` 表），发现原轮次生成的教案和术语依然残留。
+- **根因与调查方向 (Additional context)**：
+  - 当前会话单步回滚接口仅清理 `chat_messages`、`memory_logs` 与 `conversation_memory` 向量，尚未读取被删助手消息绑定的 `turn_id` 去触发单轮副作用回执（`turn_side_effects`）的撤回流程；
+  - 需注意幂等性：仅对 `is_rolled_back == 0` 的回执执行单向撤回（避免把用户已经手动点 👎 撤回的轮次误“二次翻转”成恢复状态），且按从新到旧的 LIFO 顺序逐轮回滚以保持工作区 Git 线性一致。
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
