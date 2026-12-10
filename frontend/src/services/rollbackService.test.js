@@ -155,4 +155,36 @@ describe('executeRecursiveRollback Service', () => {
     expect(result.remainingMessages[1].content).toBe('🔍 成功检索并加载 4 个片段');
     expect(result.remainingMessages[2].content).toBe('Turn 1 Asst');
   });
+
+  it('forwards assistant turn_id in LIFO order when present so backend cascades turn_side_effects (Bug #67)', async () => {
+    const messages = [
+      { role: 'user', content: 'Turn 1 User' },
+      { role: 'assistant', content: 'Turn 1 Asst', turn_id: 'turn_fe_1' },
+      { role: 'user', content: 'Turn 2 User' },
+      { role: 'assistant', content: 'Turn 2 Asst', turn_id: 'turn_fe_2' },
+    ];
+
+    const callLogs = [];
+    const mockFetch = vi.fn().mockImplementation((url, opts) => {
+      callLogs.push(JSON.parse(opts.body));
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ status: 'success' })
+      });
+    });
+
+    const result = await executeRecursiveRollback({
+      messages,
+      index: 0,
+      activeSessionId: 'sess_turn_id',
+      apiBase: 'http://localhost:8000',
+      fetchFn: mockFetch
+    });
+
+    expect(result.success).toBe(true);
+    expect(callLogs).toEqual([
+      { expected_user_msg: 'Turn 2 User', expected_assistant_msg: 'Turn 2 Asst', turn_id: 'turn_fe_2' },
+      { expected_user_msg: 'Turn 1 User', expected_assistant_msg: 'Turn 1 Asst', turn_id: 'turn_fe_1' },
+    ]);
+  });
 });

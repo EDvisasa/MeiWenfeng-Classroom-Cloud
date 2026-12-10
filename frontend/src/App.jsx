@@ -210,6 +210,10 @@ export default function App() {
         return;
       }
 
+      // 同步刷新状态栏（好感度、课时进度、待办作业与资料树）及记忆状态 (Bug #67)
+      fetchStatus();
+      fetchMemoryStatus();
+
       // 2. 截断到 index
       const truncated = rollbackResult.remainingMessages.slice(0, index);
       const originalImages = messages[index]?.images;

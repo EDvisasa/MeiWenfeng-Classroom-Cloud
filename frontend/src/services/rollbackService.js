@@ -33,6 +33,7 @@ export async function executeRecursiveRollback({
 
     let expectedAsst = null;
     let expectedUser = null;
+    let turnId = null;
     let numToPop = 1;
 
     if (
@@ -41,10 +42,12 @@ export async function executeRecursiveRollback({
       currMessages[userIdx].role === 'user'
     ) {
       expectedAsst = currMessages[asstIdx].content;
+      turnId = currMessages[asstIdx].turn_id || null;
       expectedUser = currMessages[userIdx].content;
       numToPop = currMessages.length - userIdx;
     } else if (currMessages[asstIdx].role === 'assistant') {
       expectedAsst = currMessages[asstIdx].content;
+      turnId = currMessages[asstIdx].turn_id || null;
       numToPop = currMessages.length - asstIdx;
     } else {
       expectedUser = currMessages[asstIdx].content;
@@ -52,13 +55,15 @@ export async function executeRecursiveRollback({
     }
 
     try {
+      const payload = {
+        expected_user_msg: expectedUser,
+        expected_assistant_msg: expectedAsst,
+        ...(turnId ? { turn_id: turnId } : {})
+      };
       const res = await fetchFn(`${apiBase}/api/chat/sessions/${activeSessionId}/rollback_step`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          expected_user_msg: expectedUser,
-          expected_assistant_msg: expectedAsst
-        })
+        body: JSON.stringify(payload)
       });
 
       if (!res.ok) {

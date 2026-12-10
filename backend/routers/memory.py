@@ -169,9 +169,12 @@ def update_persona_stream():
                 if "qwen" in model_name.lower(): model_id_api = "qwen3.6-35b"
                 elif "gemma" in model_name.lower(): model_id_api = "gemma-9b"
                 elif "deepseek" in model_name.lower(): model_id_api = "deepseek-chat"
-            if base_url:
-                base_url = base_url.replace("://localhost:", "://127.0.0.1:")
-            client = OpenAI(api_key=api_key or "no-key-required", base_url=base_url)
+            from backend.services.http_client import create_openai_client
+            client = create_openai_client(
+                api_key=api_key or "no-key-required",
+                base_url=base_url,
+                openai_cls=OpenAI,
+            )
             response = client.chat.completions.create(
                 model=model_id_api,
                 messages=[
@@ -407,6 +410,7 @@ def delete_session(session_id: str):
 class RollbackStepPayload(BaseModel):
     expected_user_msg: Optional[str] = None
     expected_assistant_msg: Optional[str] = None
+    turn_id: Optional[str] = None
 
 @router.post("/sessions/{session_id}/rollback_step")
 def rollback_session_step(session_id: str, payload: Optional[RollbackStepPayload] = None):
@@ -414,16 +418,16 @@ def rollback_session_step(session_id: str, payload: Optional[RollbackStepPayload
     单步回滚指定会话的最末一轮对话 (LIFO)。
     1. 时序自检：核对数据库中该会话最末轮消息与前端期望内容，若漂移则返回 409 Conflict，防止误删；
     2. 对话表回滚：删除最末一轮消息（用户消息与助手回复）；
-    3. 记忆库软标记失效：将关联的 memory_logs 标记为 'rolled_back'（排除出后续召回与压缩）；
-    4. 向量库硬删除：精准从 ChromaDB conversation_memory collection 中移除该切片，确保语义彻底抹除；
-    5. 好感度与状态机保持纯粹隔离（按方案 A 约定，不回退好感度，保证多窗口互不污染）。
+    3. 联动单轮副作用回执 (turn_side_effects, Bug #67)：若本轮存在回执，则幂等单向撤回记忆、Chroma 切片、
+       References/ 文档（Git 回滚与课程知识向量重刷）、glossary、LDRs、作业单及最新轮好感/进度快照；
+    4. 旧轮次兜底：若无回执记录，退化为软标记 memory_logs='rolled_back' 并硬删对应 Chroma 记忆切片。
     """
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
 
         cursor.execute(
-            "SELECT id, role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 20",
+            "SELECT id, role, content, turn_id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 20",
             (session_id,)
         )
         recent_rows = cursor.fetchall()
@@ -478,55 +482,76 @@ def rollback_session_step(session_id: str, payload: Optional[RollbackStepPayload
                     detail="时序已漂移：期望用户提问与数据库最末条记录不符，中止回滚以防损坏历史记录。"
                 )
 
-        # 精准软标记失效当前轮次的 memory_logs
-        invalidated_mem_id = None
-        deleted_chroma = False
+        # 解析本轮关联的 turn_id（优先 chat_messages.turn_id，其次前端透传，最后按匹配到的 memory_log_id 反查）
+        resolved_turn_id = ""
+        if actual_assistant and "turn_id" in actual_assistant.keys() and actual_assistant["turn_id"]:
+            resolved_turn_id = str(actual_assistant["turn_id"]).strip()
+        elif payload and payload.turn_id:
+            resolved_turn_id = str(payload.turn_id).strip()
 
+        # 兜底定位本轮 memory_logs（用于无 turn_id 的旧历史消息或反查 turn_side_effects）
+        matched_mem_row = None
         if actual_user:
             user_snippet = actual_user["content"][:40]
-            # 1. 优先根据 session_id 且内容严格匹配该轮用户提问（兼容已压缩为 compressed 的历史记录）
             cursor.execute(
                 "SELECT id, chroma_doc_id, content FROM memory_logs WHERE session_id = ? AND COALESCE(status, 'active') IN ('active', 'compressed') AND content LIKE ? ORDER BY id DESC LIMIT 1",
                 (session_id, f"%用户：{user_snippet}%")
             )
-            mem_row = cursor.fetchone()
-
-            # 2. 备用安全匹配：若未按前缀匹配到，核验当前会话最新一条未回滚记忆是否确属本轮
-            if not mem_row:
+            matched_mem_row = cursor.fetchone()
+            if not matched_mem_row:
                 cursor.execute(
                     "SELECT id, chroma_doc_id, content FROM memory_logs WHERE session_id = ? AND COALESCE(status, 'active') IN ('active', 'compressed') ORDER BY id DESC LIMIT 1",
                     (session_id,)
                 )
                 candidate_row = cursor.fetchone()
                 if candidate_row and (user_snippet in candidate_row["content"] or (actual_assistant and actual_assistant["content"][:30] in candidate_row["content"])):
-                    mem_row = candidate_row
+                    matched_mem_row = candidate_row
 
-            if mem_row:
-                invalidated_mem_id = mem_row["id"]
-                cursor.execute("UPDATE memory_logs SET status = 'rolled_back' WHERE id = ?", (invalidated_mem_id,))
-
-                chroma_doc_id = mem_row["chroma_doc_id"]
-                if chroma_doc_id:
-                    try:
-                        from backend.services.rag_factory import get_rag_client
-                        rag_client = get_rag_client()
-                        deleted_chroma = bool(rag_client.delete_memory(chroma_doc_id))
-                    except Exception as e:
-                        logger.error(f"Failed to delete Chroma memory for doc_id {chroma_doc_id}: {e}")
-
-        # 删除 chat_messages 中的最末轮条目
+        # 删除 chat_messages 中的最末轮条目并先提交关闭连接，避免跨连接写锁冲突
         placeholders = ",".join("?" for _ in ids_to_delete)
         cursor.execute(f"DELETE FROM chat_messages WHERE id IN ({placeholders})", ids_to_delete)
         conn.commit()
-
         cursor.execute("SELECT COUNT(*) FROM chat_messages WHERE session_id = ?", (session_id,))
         remaining_count = cursor.fetchone()[0]
         conn.close()
+
+        from backend.services.turn_feedback import TurnFeedbackService
+
+        if not resolved_turn_id and matched_mem_row:
+            resolved_turn_id = TurnFeedbackService.find_turn_id_by_memory_log_id(matched_mem_row["id"]) or ""
+
+        invalidated_mem_id = None
+        deleted_chroma = False
+        rolled_back_turn_id = None
+
+        receipt = TurnFeedbackService.ensure_turn_rolled_back(resolved_turn_id) if resolved_turn_id else None
+        if receipt:
+            rolled_back_turn_id = receipt["turn_id"]
+            invalidated_mem_id = receipt.get("memory_log_id") or (matched_mem_row["id"] if matched_mem_row else None)
+            deleted_chroma = bool(receipt.get("chroma_doc_id"))
+        elif matched_mem_row:
+            invalidated_mem_id = matched_mem_row["id"]
+            conn2 = get_db_connection()
+            try:
+                conn2.execute("UPDATE memory_logs SET status = 'rolled_back' WHERE id = ?", (invalidated_mem_id,))
+                conn2.commit()
+            finally:
+                conn2.close()
+
+            chroma_doc_id = matched_mem_row["chroma_doc_id"]
+            if chroma_doc_id:
+                try:
+                    from backend.services.rag_factory import get_rag_client
+                    rag_client = get_rag_client()
+                    deleted_chroma = bool(rag_client.delete_memory(chroma_doc_id))
+                except Exception as e:
+                    logger.error(f"Failed to delete Chroma memory for doc_id {chroma_doc_id}: {e}")
 
         return {
             "status": "success",
             "session_id": session_id,
             "rolled_back_ids": ids_to_delete,
+            "rolled_back_turn_id": rolled_back_turn_id,
             "invalidated_memory_id": invalidated_mem_id,
             "deleted_chroma": deleted_chroma,
             "remaining_messages": remaining_count

@@ -25,7 +25,17 @@ from typing import Any, Dict, List, Optional
 from backend.database import get_db_connection
 from backend.services.rag_factory import get_rag_client
 
+_ORIG_GET_RAG_CLIENT = get_rag_client
 logger = logging.getLogger(__name__)
+
+
+def _resolve_rag_client() -> Any:
+    """Resolve RAG client while honoring monkeypatches on either turn_feedback or rag_factory."""
+    from backend.services import rag_factory as _rf
+
+    if get_rag_client is not _ORIG_GET_RAG_CLIENT:
+        return get_rag_client()
+    return _rf.get_rag_client()
 
 
 def _ensure_feedback_schema(conn: sqlite3.Connection) -> None:
@@ -154,6 +164,33 @@ class TurnFeedbackService:
             conn.close()
 
     @classmethod
+    def find_turn_id_by_memory_log_id(cls, memory_log_id: Optional[int]) -> Optional[str]:
+        if not memory_log_id:
+            return None
+        conn = get_db_connection()
+        try:
+            _ensure_feedback_schema(conn)
+            row = conn.execute(
+                "SELECT turn_id FROM turn_side_effects WHERE memory_log_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (int(memory_log_id),),
+            ).fetchone()
+            return row["turn_id"] if row else None
+        finally:
+            conn.close()
+
+    @classmethod
+    def ensure_turn_rolled_back(cls, turn_id: str) -> Optional[Dict[str, Any]]:
+        """Idempotent one-way rollback for edit-and-resend: rolls back ONLY when currently active (is_rolled_back == 0)."""
+        if not turn_id:
+            return None
+        receipt = cls.get_turn_receipt(turn_id)
+        if not receipt:
+            return None
+        if receipt["is_rolled_back"] == 1:
+            return receipt
+        return cls.toggle_turn_rollback(turn_id)
+
+    @classmethod
     def get_feedback_map_for_turn_ids(cls, turn_ids: List[str]) -> Dict[str, Dict[str, int]]:
         valid = [t for t in turn_ids if t]
         if not valid:
@@ -230,7 +267,7 @@ class TurnFeedbackService:
                 ).fetchone()
 
             latest_row = conn.execute(
-                "SELECT turn_id FROM turn_side_effects WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                "SELECT turn_id FROM turn_side_effects WHERE session_id = ? AND is_rolled_back = 0 ORDER BY created_at DESC, rowid DESC LIMIT 1",
                 (receipt["session_id"],),
             ).fetchone()
             is_latest_turn = bool(latest_row and latest_row["turn_id"] == turn_id)
@@ -295,7 +332,7 @@ class TurnFeedbackService:
             conn.close()
 
         # 6. ChromaDB conversation_memory sync
-        rag_client = get_rag_client()
+        rag_client = _resolve_rag_client()
         doc_id = receipt.get("chroma_doc_id") or (mem_row["chroma_doc_id"] if mem_row else "")
         if doc_id:
             try:
