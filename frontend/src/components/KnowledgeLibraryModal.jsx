@@ -100,6 +100,17 @@ const Icons = {
 
 const DELETABLE_CATEGORIES = new Set(['References', 'Sandbox', 'Lessons']);
 
+const CURATOR_TOOL_LABELS = {
+  list_course_files: '扫描课题目录与大纲',
+  read_course_file: '读取课题文档',
+  write_reference_file: '写入/合并教案',
+  delete_reference_file: '清理冗余旧教案',
+  update_glossary_terms: '分级与清洗术语表',
+  sync_lesson_index: '对齐课时教案索引',
+  update_course_settings: '更新课题学习配置',
+  move_sandbox_file: '按讲归位沙盒草稿',
+};
+
 const categoryLabels = {
   Lessons: '理论课时',
   Sandbox: '互动沙盒',
@@ -153,13 +164,17 @@ const KnowledgeLibraryModal = ({
   const [ldrFilter, setLdrFilter] = useState('all'); // 'all' | 'active' | 'graduated' | 'dismissed'
   const [ldrBusyId, setLdrBusyId] = useState(null);
 
-  // Independent Academic Curator (白提子) Panel state (ISSUE-74)
+  // Independent Academic Curator (白提子) Panel state (ISSUE-74 & Bug #69)
   const [curatorRuns, setCuratorRuns] = useState([]);
   const [curatorLoading, setCuratorLoading] = useState(false);
   const [curatorBusy, setCuratorBusy] = useState(false);
   const [curatorInstruction, setCuratorInstruction] = useState('');
   const [curatorStatusMsg, setCuratorStatusMsg] = useState(null);
   const [expandedDiffById, setExpandedDiffById] = useState({});
+  const [curatorTraceBlocks, setCuratorTraceBlocks] = useState([]);
+  const [curatorRunToken, setCuratorRunToken] = useState(null);
+  const [expandedTraceKeys, setExpandedTraceKeys] = useState({});
+  const curatorAbortRef = React.useRef(null);
 
   // Fetch available courses
   const fetchCourses = useCallback(async () => {
@@ -240,59 +255,278 @@ const KnowledgeLibraryModal = ({
     fetchCuratorRuns(currentCourseId);
   };
 
-  const handleCuratorOrganize = async () => {
+  const toggleTraceExpand = (key) => {
+    setExpandedTraceKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const groupedCuratorTrace = useMemo(() => {
+    const grouped = [];
+    for (const block of curatorTraceBlocks) {
+      if (block.type === 'tool') {
+        const last = grouped[grouped.length - 1];
+        if (last && last.type === 'tool_group') {
+          last.items.push(block);
+        } else if (last && last.type === 'tool') {
+          grouped[grouped.length - 1] = { type: 'tool_group', items: [last, block] };
+        } else {
+          grouped.push(block);
+        }
+      } else {
+        grouped.push(block);
+      }
+    }
+    return grouped;
+  }, [curatorTraceBlocks]);
+
+  const renderSingleCuratorToolCard = (block, key, nested = false) => {
+    const isExpanded = Boolean(expandedTraceKeys[key]);
+    const label = CURATOR_TOOL_LABELS[block.tool_name] || block.tool_name;
+    const targetPath = block.arguments?.path || block.arguments?.source_path || '';
+    return (
+      <div key={key} className={`kl-curator-trace-tool${nested ? ' nested' : ''}${block.ok === false ? ' failed' : ''}`}>
+        <div className="kl-curator-trace-tool-top">
+          <span className="kl-curator-tool-step">#{block.step}</span>
+          <span className="kl-curator-tool-name">{label}</span>
+          {targetPath && <code className="kl-curator-tool-path">{targetPath}</code>}
+          <span className={`kl-curator-step-pill ${block.status === 'running' ? 'running' : (block.ok === false ? 'failed' : 'done')}`}>
+            {block.status === 'running' ? '执行中' : (block.ok === false ? '已拦截' : '已完成')}
+          </span>
+          {block.output && (
+            <button
+              type="button"
+              className="kl-curator-output-toggle"
+              onClick={() => toggleTraceExpand(key)}
+            >
+              {isExpanded ? '收起输出' : '查看输出'}
+            </button>
+          )}
+        </div>
+        <div className="kl-curator-tool-summary">{block.summary}</div>
+        {isExpanded && block.output && (
+          <pre className="kl-curator-diff">{block.output}</pre>
+        )}
+      </div>
+    );
+  };
+
+  const runCuratorStream = async ({ mode: runMode, instruction: taskInstruction = '' }) => {
+    if (curatorBusy || isDrafting) return;
     setCuratorBusy(true);
     setCuratorStatusMsg(null);
+    setCuratorTraceBlocks([]);
+    setExpandedTraceKeys({});
+    setCuratorRunToken(null);
+
+    const abortController = new AbortController();
+    curatorAbortRef.current = abortController;
+
+    let finalRunRecord = null;
+    let streamErrorText = null;
+
+    const pushTraceEvent = (evt) => {
+      if (!evt || !evt.type) return;
+      if (evt.type === 'run_start') {
+        if (evt.run_token) setCuratorRunToken(evt.run_token);
+        return;
+      }
+      if (evt.type === 'status') {
+        setCuratorTraceBlocks((prev) => [...prev, { type: 'status', text: evt.text || '' }]);
+        return;
+      }
+      if (evt.type === 'thinking') {
+        const piece = evt.text || '';
+        setCuratorTraceBlocks((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          if (last && last.type === 'thinking' && last.status === 'running') {
+            next[next.length - 1] = { ...last, text: last.text + piece };
+          } else {
+            next.push({ type: 'thinking', text: piece, status: 'running' });
+          }
+          return next;
+        });
+        return;
+      }
+      if (evt.type === 'tool_start') {
+        setCuratorTraceBlocks((prev) => {
+          const next = prev.map((b) => (b.type === 'thinking' ? { ...b, status: 'done' } : b));
+          next.push({
+            type: 'tool',
+            step: evt.step,
+            tool_name: evt.tool_name,
+            arguments: evt.arguments || {},
+            summary: '执行中...',
+            output: '',
+            ok: true,
+            status: 'running',
+          });
+          return next;
+        });
+        return;
+      }
+      if (evt.type === 'tool_output') {
+        setCuratorTraceBlocks((prev) =>
+          prev.map((b) =>
+            b.type === 'tool' && b.step === evt.step
+              ? {
+                  ...b,
+                  ok: evt.ok !== false,
+                  summary: evt.summary || b.summary,
+                  output: evt.output || '',
+                }
+              : b
+          )
+        );
+        return;
+      }
+      if (evt.type === 'tool_end') {
+        setCuratorTraceBlocks((prev) =>
+          prev.map((b) =>
+            b.type === 'tool' && b.step === evt.step
+              ? { ...b, ok: evt.ok !== false, status: 'done' }
+              : b
+          )
+        );
+        return;
+      }
+      if (evt.type === 'text') {
+        const piece = evt.text || '';
+        setCuratorTraceBlocks((prev) => {
+          const next = prev.map((b) => (b.type === 'thinking' ? { ...b, status: 'done' } : b));
+          const last = next[next.length - 1];
+          if (last && last.type === 'text') {
+            next[next.length - 1] = { ...last, text: last.text + piece };
+          } else {
+            next.push({ type: 'text', text: piece });
+          }
+          return next;
+        });
+        return;
+      }
+      if (evt.type === 'error') {
+        streamErrorText = evt.text || '执行过程中出现未知错误';
+        setCuratorTraceBlocks((prev) => [
+          ...prev.map((b) => ({ ...b, status: 'done' })),
+          { type: 'error', text: streamErrorText },
+        ]);
+        return;
+      }
+      if (evt.type === 'run_done') {
+        finalRunRecord = evt.run || null;
+        if (evt.error) streamErrorText = evt.error;
+        setCuratorTraceBlocks((prev) => prev.map((b) => ({ ...b, status: 'done' })));
+      }
+    };
+
     try {
-      const res = await fetch(`${API_BASE}/api/curator/organize`, {
+      const res = await fetch(`${API_BASE}/api/curator/run/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ course_id: currentCourseId })
+        signal: abortController.signal,
+        body: JSON.stringify({
+          course_id: currentCourseId,
+          mode: runMode,
+          ...(taskInstruction ? { instruction: taskInstruction } : {}),
+        }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setCuratorStatusMsg({ type: 'success', text: data.run?.summary || '教案与术语整理完成' });
-        await fetchCuratorRuns(currentCourseId);
-        fetchTree(currentCourseId);
-        if (onFileSaved) onFileSaved('References/', '', currentCourseId);
-      } else {
+
+      if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setCuratorStatusMsg({ type: 'error', text: err.detail || '整理失败' });
+        const msg = err.detail || `教务整理启动失败 (HTTP ${res.status})`;
+        setCuratorStatusMsg({ type: 'error', text: msg });
+        setCuratorTraceBlocks([{ type: 'error', text: msg }]);
+        return;
+      }
+
+      if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let done = false;
+
+        while (!done) {
+          const { value, done: readerDone } = await reader.read();
+          done = readerDone;
+          if (value) {
+            buffer += decoder.decode(value, { stream: !done });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const payloadStr = line.slice(5).trim();
+              if (!payloadStr || payloadStr === '[DONE]') continue;
+              try {
+                pushTraceEvent(JSON.parse(payloadStr));
+              } catch {
+                // ignore malformed SSE chunk
+              }
+            }
+          }
+        }
+        if (buffer.trim().startsWith('data:')) {
+          const tail = buffer.trim().slice(5).trim();
+          if (tail && tail !== '[DONE]') {
+            try {
+              pushTraceEvent(JSON.parse(tail));
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }
+
+      if (finalRunRecord) {
+        const isOk = finalRunRecord.status === 'completed';
+        setCuratorStatusMsg({
+          type: isOk ? 'success' : 'error',
+          text: finalRunRecord.summary || (isOk ? '教务整理完成' : streamErrorText || '整理未完全完成'),
+        });
+      } else if (streamErrorText) {
+        setCuratorStatusMsg({ type: 'error', text: streamErrorText });
+      }
+
+      if (runMode === 'custom') {
+        setCuratorInstruction('');
+      }
+      await fetchCuratorRuns(currentCourseId);
+      fetchTree(currentCourseId);
+      if (onFileSaved && finalRunRecord && Array.isArray(finalRunRecord.affected_files) && finalRunRecord.affected_files.length > 0) {
+        onFileSaved(finalRunRecord.affected_files[0], '', currentCourseId);
       }
     } catch (e) {
-      setCuratorStatusMsg({ type: 'error', text: `网络错误: ${e.message}` });
+      if (e.name !== 'AbortError') {
+        const msg = `网络或流读取异常: ${e.message}`;
+        setCuratorStatusMsg({ type: 'error', text: msg });
+        setCuratorTraceBlocks((prev) => [...prev, { type: 'error', text: msg }]);
+      }
     } finally {
       setCuratorBusy(false);
+      setCuratorRunToken(null);
+      curatorAbortRef.current = null;
     }
   };
 
-  const handleCuratorSettingsSubmit = async (e) => {
-    e.preventDefault();
-    if (!curatorInstruction.trim()) return;
-    setCuratorBusy(true);
-    setCuratorStatusMsg(null);
+  const handleCuratorStop = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/curator/settings`, {
+      await fetch(`${API_BASE}/api/curator/stop`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ course_id: currentCourseId, instruction: curatorInstruction.trim() })
+        body: JSON.stringify({ run_token: curatorRunToken }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setCuratorInstruction('');
-        setCuratorStatusMsg({ type: 'success', text: data.run?.summary || '课题配置已更新' });
-        await fetchCuratorRuns(currentCourseId);
-        fetchTree(currentCourseId);
-        if (onFileSaved) onFileSaved('Settings/user_mission.md', '', currentCourseId);
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setCuratorStatusMsg({ type: 'error', text: err.detail || '更新配置失败' });
-      }
-    } catch (err) {
-      setCuratorStatusMsg({ type: 'error', text: `网络错误: ${err.message}` });
-    } finally {
-      setCuratorBusy(false);
+    } catch (e) {
+      console.error('Failed to stop curator stream', e);
     }
+  };
+
+  const handleCuratorOrganize = () => {
+    runCuratorStream({ mode: 'organize' });
+  };
+
+  const handleCuratorSettingsSubmit = (e) => {
+    e.preventDefault();
+    if (!curatorInstruction.trim()) return;
+    runCuratorStream({ mode: 'custom', instruction: curatorInstruction.trim() });
   };
 
   const handleToggleCuratorDiff = async (runId) => {
@@ -954,29 +1188,40 @@ const KnowledgeLibraryModal = ({
                       <div>
                         <div className="kl-curator-card-title">一键整理当前课题档案</div>
                         <div className="kl-curator-card-desc">
-                          独立执行 References 去冗余合并、术语分级、Lessons 索引对齐（绝对保留 USER_OWNED）、Git 快照与 ChromaDB 重刷；物理隔离主导师记忆。
+                          白提子多轮自主扫描目录、分段阅读教案、去冗余合并、术语分级、对齐 Lessons 索引（绝对保留 USER_OWNED）、归位沙盒草稿并自动 Git 快照与重刷向量；物理隔离主导师记忆。
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="kl-btn-primary"
-                        disabled={curatorBusy || isDrafting}
-                        onClick={handleCuratorOrganize}
-                      >
-                        {curatorBusy ? '整理执行中...' : '一键整理教案与术语'}
-                      </button>
+                      <div className="kl-curator-btn-group">
+                        {curatorBusy && (
+                          <button
+                            type="button"
+                            className="kl-curator-stop-btn"
+                            onClick={handleCuratorStop}
+                          >
+                            停止整理
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="kl-btn-primary"
+                          disabled={curatorBusy || isDrafting}
+                          onClick={handleCuratorOrganize}
+                        >
+                          {curatorBusy ? '多轮整理中...' : '一键整理教案与术语'}
+                        </button>
+                      </div>
                     </div>
                   </section>
 
                   <section className="kl-curator-card">
-                    <div className="kl-curator-card-title">自然语言调整课题配置 (Settings)</div>
+                    <div className="kl-curator-card-title">下达自定义教务指令（教案整理 / 术语清洗 / 沙盒归位 / 修改配置）</div>
                     <form className="kl-curator-settings-form" onSubmit={handleCuratorSettingsSubmit}>
                       <input
                         type="text"
                         className="kl-curator-input"
                         value={curatorInstruction}
                         onChange={(e) => setCuratorInstruction(e.target.value)}
-                        placeholder="告诉白提子你想怎么调整本课题配置（例如：每天改学 30 分钟，多举实战案例）..."
+                        placeholder="告诉白提子你想整理的事项（例如：把第 1 讲重复教案合并、清理水词、或每天改学 30 分钟）..."
                         disabled={curatorBusy || isDrafting}
                       />
                       <button
@@ -984,10 +1229,147 @@ const KnowledgeLibraryModal = ({
                         className="kl-btn-primary"
                         disabled={curatorBusy || isDrafting || !curatorInstruction.trim()}
                       >
-                        提交配置需求
+                        执行教务指令
                       </button>
                     </form>
                   </section>
+
+                  {curatorTraceBlocks.length > 0 && (
+                    <section className="kl-curator-trace-panel">
+                      <div className="kl-curator-trace-header">
+                        <div className="kl-curator-trace-title">
+                          <span className={`kl-curator-trace-dot ${curatorBusy ? 'running' : 'done'}`} />
+                          <span>实时执行轨迹</span>
+                          <span className="kl-curator-trace-state">{curatorBusy ? '执行中...' : '已结束'}</span>
+                        </div>
+                        {!curatorBusy && (
+                          <button
+                            type="button"
+                            className="kl-ldr-action-btn"
+                            onClick={() => setCuratorTraceBlocks([])}
+                          >
+                            清空轨迹
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="kl-curator-trace-list">
+                        {groupedCuratorTrace.map((block, bIdx) => {
+                          if (block.type === 'status') {
+                            return (
+                              <div key={`st-${bIdx}`} className="kl-curator-trace-status">
+                                <span className="kl-curator-trace-status-dot" />
+                                <span>{block.text}</span>
+                              </div>
+                            );
+                          }
+                          if (block.type === 'thinking') {
+                            const key = `think-${bIdx}`;
+                            const isExpanded = Boolean(expandedTraceKeys[key]);
+                            return (
+                              <div key={key} className="kl-curator-trace-think">
+                                <button
+                                  type="button"
+                                  className="kl-curator-trace-toggle"
+                                  onClick={() => toggleTraceExpand(key)}
+                                >
+                                  <span className="kl-collapse-arrow">
+                                    {isExpanded ? <Icons.ChevronDown /> : <Icons.ChevronRight />}
+                                  </span>
+                                  <span>思考过程</span>
+                                  <span className={`kl-curator-step-pill ${block.status === 'running' ? 'running' : 'done'}`}>
+                                    {block.status === 'running' ? '思考中' : '已完成'}
+                                  </span>
+                                </button>
+                                {isExpanded && (
+                                  <div className="kl-curator-trace-think-body">{block.text}</div>
+                                )}
+                              </div>
+                            );
+                          }
+                          if (block.type === 'tool') {
+                            return renderSingleCuratorToolCard(block, `tool-${block.step}-${bIdx}`, false);
+                          }
+                          if (block.type === 'tool_group') {
+                            const groupKey = `tool-group-${block.items[0]?.step ?? bIdx}-${bIdx}`;
+                            const isExpanded = Boolean(expandedTraceKeys[groupKey]);
+                            const total = block.items.length;
+                            const doneCount = block.items.filter((it) => it.status === 'done').length;
+                            const failedCount = block.items.filter((it) => it.ok === false).length;
+                            const isRunning = block.items.some((it) => it.status === 'running');
+                            const countsMap = new Map();
+                            block.items.forEach((it) => {
+                              const lbl = CURATOR_TOOL_LABELS[it.tool_name] || it.tool_name;
+                              countsMap.set(lbl, (countsMap.get(lbl) || 0) + 1);
+                            });
+                            const breakdown = Array.from(countsMap.entries())
+                              .map(([lbl, cnt]) => `${lbl} × ${cnt}`)
+                              .join('、');
+                            const latestItem = block.items[block.items.length - 1];
+                            return (
+                              <div key={groupKey} className={`kl-curator-tool-group${failedCount > 0 ? ' has-failed' : ''}`}>
+                                <button
+                                  type="button"
+                                  className="kl-curator-tool-group-header"
+                                  onClick={() => toggleTraceExpand(groupKey)}
+                                >
+                                  <span className="kl-collapse-arrow">
+                                    {isExpanded ? <Icons.ChevronDown /> : <Icons.ChevronRight />}
+                                  </span>
+                                  <span className="kl-curator-tool-group-title">
+                                    批量执行 {total} 项工具
+                                  </span>
+                                  <span className="kl-curator-tool-group-breakdown">
+                                    （{breakdown}）
+                                  </span>
+                                  <span className={`kl-curator-step-pill ${isRunning ? 'running' : (failedCount > 0 ? 'failed' : 'done')}`}>
+                                    {isRunning
+                                      ? `执行中 ${doneCount}/${total}`
+                                      : failedCount > 0
+                                        ? `含 ${failedCount} 项拦截`
+                                        : '全部完成'}
+                                  </span>
+                                  <span className="kl-curator-group-expand-hint">
+                                    {isExpanded ? '收起明细' : '展开明细'}
+                                  </span>
+                                </button>
+                                {!isExpanded && isRunning && latestItem && (
+                                  <div className="kl-curator-tool-group-ticker">
+                                    当前：#{latestItem.step} {latestItem.summary}
+                                  </div>
+                                )}
+                                {isExpanded && (
+                                  <div className="kl-curator-tool-group-body">
+                                    {block.items.map((item, subIdx) =>
+                                      renderSingleCuratorToolCard(item, `${groupKey}-item-${item.step}-${subIdx}`, true)
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+                          if (block.type === 'error') {
+                            return (
+                              <div key={`err-${bIdx}`} className="kl-alert-banner error">
+                                <Icons.Lock />
+                                <span>{block.text}</span>
+                              </div>
+                            );
+                          }
+                          if (block.type === 'text') {
+                            return (
+                              <div key={`txt-${bIdx}`} className="kl-curator-trace-summary">
+                                <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
+                                  {block.text}
+                                </ReactMarkdown>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })}
+                      </div>
+                    </section>
+                  )}
 
                   {curatorStatusMsg && (
                     <div className={`kl-alert-banner ${curatorStatusMsg.type}`}>
@@ -1007,6 +1389,8 @@ const KnowledgeLibraryModal = ({
                         {curatorRuns.map((run) => {
                           const actionLabels = {
                             organize: '整理教案',
+                            custom: '自定义整理',
+                            settings: '更新配置',
                             settings_update: '更新配置',
                             rollback: '撤销回滚',
                           };

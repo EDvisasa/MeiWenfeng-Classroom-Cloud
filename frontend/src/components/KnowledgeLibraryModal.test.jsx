@@ -541,35 +541,62 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
 
-  it('14. Opens Curator (白提子) workbench, runs organize, submits settings instruction, views diff, and triggers rollback with zero emoji (ISSUE-74)', async () => {
+  it('14. Opens Curator (白提子) workbench, streams multi-turn thinking & tool cards, runs custom instruction, stops/views diff/rolls back with zero emoji (ISSUE-74 & Bug #69)', async () => {
+    const encoder = new TextEncoder();
     let runsState = [];
+    const streamPayloads = [];
+    let stopCalled = false;
     const baseFetch = global.fetch;
+
+    const makeSseResponse = (events) => {
+      const payload = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n';
+      return Promise.resolve({
+        ok: true,
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(payload));
+            controller.close();
+          },
+        }),
+      });
+    };
+
     global.fetch = vi.fn((url, options) => {
       const urlStr = String(url);
-      if (urlStr.includes('/api/curator/organize')) {
-        const newRun = {
-          id: 101,
-          course_id: 'default',
-          action: 'organize',
-          summary: '已合并2份冗余教案并重刷向量',
-          git_commit_before: 'aaaa1111',
-          git_commit_after: 'bbbb2222',
-          affected_files: ['References/unified.md'],
-          rag_reindexed: 1,
-          status: 'completed',
-          created_at: '2026-12-10 02:30:00'
-        };
-        runsState = [newRun, ...runsState];
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ status: 'success', run: newRun })
-        });
-      }
-      if (urlStr.includes('/api/curator/settings')) {
-        const newRun = {
+      if (urlStr.includes('/api/curator/run/stream')) {
+        const body = JSON.parse(options?.body || '{}');
+        streamPayloads.push(body);
+        if (body.mode === 'organize') {
+          const newRun = {
+            id: 101,
+            course_id: 'default',
+            action: 'organize',
+            summary: '已合并2份冗余教案并重刷向量',
+            git_commit_before: 'aaaa1111',
+            git_commit_after: 'bbbb2222',
+            affected_files: ['References/unified.md'],
+            rag_reindexed: 1,
+            status: 'completed',
+            created_at: '2026-12-10 02:30:00'
+          };
+          runsState = [newRun, ...runsState];
+          return makeSseResponse([
+            { type: 'run_start', run_token: 'cur_test_1', course_id: 'default', mode: 'organize' },
+            { type: 'thinking', text: '先扫描当前课题文件，发现两份重复教案。' },
+            { type: 'tool_start', step: 1, tool_name: 'list_course_files', arguments: {} },
+            { type: 'tool_output', step: 1, tool_name: 'list_course_files', ok: true, summary: '扫描完成：共 4 个文件', output: 'References/a.md\nReferences/b.md' },
+            { type: 'tool_end', step: 1, tool_name: 'list_course_files', ok: true },
+            { type: 'tool_start', step: 2, tool_name: 'write_reference_file', arguments: { path: 'References/unified.md' } },
+            { type: 'tool_output', step: 2, tool_name: 'write_reference_file', ok: true, summary: '新建教案 References/unified.md', output: 'Saved.' },
+            { type: 'tool_end', step: 2, tool_name: 'write_reference_file', ok: true },
+            { type: 'text', text: '已完成合并与去重，共生成 1 份精炼教案。' },
+            { type: 'run_done', run: newRun, error: null },
+          ]);
+        }
+        const customRun = {
           id: 102,
           course_id: 'default',
-          action: 'settings_update',
+          action: 'custom',
           summary: '已调整为每天学习 30 分钟',
           git_commit_before: 'bbbb2222',
           git_commit_after: 'cccc3333',
@@ -578,11 +605,19 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
           status: 'completed',
           created_at: '2026-12-10 02:31:00'
         };
-        runsState = [newRun, ...runsState];
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ status: 'success', run: newRun })
-        });
+        runsState = [customRun, ...runsState];
+        return makeSseResponse([
+          { type: 'run_start', run_token: 'cur_test_2', course_id: 'default', mode: 'custom' },
+          { type: 'tool_start', step: 1, tool_name: 'update_course_settings', arguments: { time_budget: '每天 30 分钟' } },
+          { type: 'tool_output', step: 1, tool_name: 'update_course_settings', ok: true, summary: '已更新 Settings/user_mission.md', output: 'Updated.' },
+          { type: 'tool_end', step: 1, tool_name: 'update_course_settings', ok: true },
+          { type: 'text', text: '已按要求更新每日时间预算。' },
+          { type: 'run_done', run: customRun, error: null },
+        ]);
+      }
+      if (urlStr.includes('/api/curator/stop')) {
+        stopCalled = true;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: 'success', stopped: true }) });
       }
       if (urlStr.includes('/api/curator/runs/101/diff')) {
         return Promise.resolve({
@@ -632,24 +667,41 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
       expect(screen.getByRole('button', { name: /一键整理教案与术语/ })).toBeInTheDocument();
     });
 
-    // 1. Trigger organize
+    // 1. Trigger streaming organize -> consecutive tool calls fold into one collapsible batch group
     fireEvent.click(screen.getByRole('button', { name: /一键整理教案与术语/ }));
     await waitFor(() => {
+      expect(container.querySelector('.kl-curator-tool-group')).toBeInTheDocument();
+      expect(screen.getByText(/批量执行 2 项工具/)).toBeInTheDocument();
+      expect(screen.getByText(/已完成合并与去重/)).toBeInTheDocument();
       expect(screen.getAllByText('已合并2份冗余教案并重刷向量').length).toBeGreaterThanOrEqual(1);
     });
+    expect(container.querySelector('.kl-curator-trace-panel')).toBeInTheDocument();
 
-    // 2. Submit natural-language settings instruction
-    fireEvent.change(screen.getByPlaceholderText(/告诉白提子你想怎么调整本课题配置/), {
+    // Expand folded tool batch to inspect individual tool items
+    fireEvent.click(container.querySelector('.kl-curator-tool-group-header'));
+    expect(screen.getByText('扫描完成：共 4 个文件')).toBeInTheDocument();
+    expect(screen.getByText('新建教案 References/unified.md')).toBeInTheDocument();
+
+    // Expand thinking block to inspect streamed thought
+    fireEvent.click(screen.getByText('思考过程'));
+    expect(screen.getByText(/先扫描当前课题文件/)).toBeInTheDocument();
+
+    // 2. Submit general natural-language instruction via stream (single tool stays ungrouped)
+    fireEvent.change(screen.getByPlaceholderText(/告诉白提子你想整理的事项/), {
       target: { value: '每天改学 30 分钟' }
     });
-    fireEvent.click(screen.getByRole('button', { name: '提交配置需求' }));
+    fireEvent.click(screen.getByRole('button', { name: '执行教务指令' }));
     await waitFor(() => {
+      expect(container.querySelector('.kl-curator-tool-group')).not.toBeInTheDocument();
+      expect(screen.getByText('已更新 Settings/user_mission.md')).toBeInTheDocument();
       expect(screen.getAllByText('已调整为每天学习 30 分钟').length).toBeGreaterThanOrEqual(1);
     });
+    expect(streamPayloads).toHaveLength(2);
+    expect(streamPayloads[1]).toMatchObject({ mode: 'custom', instruction: '每天改学 30 分钟' });
 
     // 3. View Diff on run #101
     const diffBtns = screen.getAllByRole('button', { name: '查看 Diff' });
-    fireEvent.click(diffBtns[1]); // run #101 is second (newest #102 first)
+    fireEvent.click(diffBtns[1]);
     await waitFor(() => {
       expect(screen.getByText(/\+ # 合并后的教案/)).toBeInTheDocument();
     });
@@ -661,6 +713,7 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
       expect(screen.getAllByText('已线性回滚工作日志 #101').length).toBeGreaterThanOrEqual(1);
     });
 
+    expect(stopCalled).toBe(false);
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
 

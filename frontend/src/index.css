@@ -6168,3 +6168,316 @@ body {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* =====================================================================
+ * Bug #69: Multi-Turn Streaming Curator (白提子) Live Execution Trace
+ * ===================================================================== */
+.kl-curator-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.kl-curator-stop-btn {
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.kl-curator-stop-btn:hover {
+  background: rgba(220, 38, 38, 0.16);
+}
+
+.kl-curator-trace-panel {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kl-curator-trace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.kl-curator-trace-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kl-curator-trace-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.kl-curator-trace-dot.running {
+  background: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+}
+
+.kl-curator-trace-dot.done {
+  background: #16a34a;
+}
+
+.kl-curator-trace-state {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.kl-curator-trace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kl-curator-trace-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.kl-curator-trace-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-pink, #4b6cb7);
+}
+
+.kl-curator-trace-think {
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.kl-curator-trace-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.kl-curator-trace-toggle:hover {
+  color: var(--text-primary);
+}
+
+.kl-curator-trace-think-body {
+  padding: 8px 12px 10px;
+  border-top: 1px dashed var(--border-color);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.kl-curator-trace-tool {
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-panel);
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kl-curator-trace-tool.failed {
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.kl-curator-trace-tool-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.kl-curator-tool-step {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.kl-curator-tool-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kl-curator-tool-path {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--accent-pink, #4b6cb7);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kl-curator-step-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.kl-curator-step-pill.running {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+.kl-curator-step-pill.done {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+
+.kl-curator-step-pill.failed {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+
+.kl-curator-output-toggle {
+  margin-left: auto;
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.kl-curator-output-toggle:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-pink);
+}
+
+.kl-curator-tool-summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.kl-curator-trace-summary {
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.kl-curator-trace-summary p:first-child {
+  margin-top: 0;
+}
+
+.kl-curator-trace-summary p:last-child {
+  margin-bottom: 0;
+}
+
+.kl-curator-tool-group {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.kl-curator-tool-group.has-failed {
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.kl-curator-tool-group-header {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-primary);
+  transition: background-color 0.15s ease;
+}
+
+.kl-curator-tool-group-header:hover {
+  background: var(--bg-hover);
+}
+
+.kl-curator-tool-group-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kl-curator-tool-group-breakdown {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.kl-curator-group-expand-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.kl-curator-tool-group-ticker {
+  padding: 5px 12px 8px 28px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  border-top: 1px dashed var(--border-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kl-curator-tool-group-body {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kl-curator-trace-tool.nested {
+  background: var(--bg-panel);
+  padding: 7px 10px;
+}

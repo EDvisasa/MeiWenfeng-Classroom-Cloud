@@ -1,17 +1,22 @@
 """
-Independent Academic Curator REST Router (PLAN-05 / ISSUE-74).
+Independent Academic Curator REST & SSE Router (PLAN-05 / ISSUE-74 & Bug #69).
 
 Exposes:
-- POST /api/curator/organize
-- POST /api/curator/settings
+- POST /api/curator/run/stream  (Multi-turn SSE streaming Curator Agent)
+- POST /api/curator/stop        (Graceful stop for active Curator Agent run)
+- POST /api/curator/organize    (Legacy sync organize endpoint)
+- POST /api/curator/settings    (Legacy sync settings endpoint)
 - GET  /api/curator/runs
 - GET  /api/curator/runs/{run_id}/diff
 - POST /api/curator/rollback
 """
 
+import json
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Body, HTTPException
+from fastapi.responses import StreamingResponse
 
+from backend.curator.agent import CuratorAgentRunner, request_curator_stop
 from backend.curator.service import WorkspaceCurator
 
 router = APIRouter(prefix="/api/curator", tags=["curator"])
@@ -22,6 +27,48 @@ def _resolve_target_course_id(explicit_course_id: Optional[str]) -> str:
         return explicit_course_id.strip()
     from backend.services.course_manager import get_active_course_id, get_selected_course_id, is_in_lesson
     return get_active_course_id() if is_in_lesson() else get_selected_course_id()
+
+
+@router.post("/run/stream")
+def stream_curator_agent(payload: Dict[str, Any] = Body(default={})):
+    """启动多轮流式教务整理 Agent（白提子），通过 SSE 实时推送思考链、工具调用卡片与最终运行日志。"""
+    course_id = _resolve_target_course_id(payload.get("course_id"))
+    mode = str(payload.get("mode") or "organize").strip().lower()
+    instruction = str(payload.get("instruction") or "").strip() or None
+    max_iterations = int(payload.get("max_iterations") or 12)
+    max_iterations = max(1, min(max_iterations, 24))
+
+    def event_generator():
+        try:
+            for event in CuratorAgentRunner.run_stream(
+                course_id=course_id,
+                mode=mode,
+                instruction=instruction,
+                max_iterations=max_iterations,
+            ):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            err_evt = {"type": "error", "text": f"{type(exc).__name__}: {exc}"}
+            yield f"data: {json.dumps(err_evt, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/stop")
+def stop_curator_agent(payload: Dict[str, Any] = Body(default={})):
+    """手动中断正在运行的白提子多轮整理流（保留已完成改动并落盘 Git + partial 日志）。"""
+    run_token = payload.get("run_token") if isinstance(payload, dict) else None
+    stopped = request_curator_stop(run_token)
+    return {"status": "success", "stopped": stopped}
 
 
 @router.post("/organize")

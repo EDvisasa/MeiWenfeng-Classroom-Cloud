@@ -20,21 +20,7 @@ domain: project-planning
 > - **2026-12-10 Phase 4 完成**：`#63`（[`ISSUE-73`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-73) & `ISSUE-01`）已通过 `/grill-me` 对齐与 6 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 5 完成**：`#64`、`#65`（[`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）已通过 `/grill-me` 对齐与 5 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 6 完成**：[`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选，提交 `01c86fd`）已全量落地，`PLAN-05` 六期收官。
-
-### 69. [待规划升级 / 教务整理引擎 (`backend/curator/`)] 白提子单轮大 JSON 规划在长教案课题下极易触发静默降级 (`degraded`)，缺少多轮工具调用与实时流式过程展示
-- **现象描述 (What happened)**：在《滴天髓》等已积累 10+ 份教案的课题中点击「一键整理教案与术语」，运行很快返回 `degraded`（`模型规划暂不可用，已自动降级执行确定性整理`），既没有展示具体失败原因，也无法真正对多份长教案做智能去冗余合并，且执行期间界面黑盒等待看不到过程。
-- **预期行为 (What I expected)**：
-  1. 白提子应具备真正的多轮工具调用（Agent Loop）能力：先列目录看清单 → 按需分批读取长教案 → 逐篇合并去冗余/删除旧稿/分级术语/对齐课时索引 → 自动 Git 快照与 ChromaDB 重刷；
-  2. 执行过程应通过 SSE 实时流式展示在「教务整理（白提子）」工作台内（复刻主聊天区的思考块、工具调用卡片与实时步骤日志），不再黑盒盲等；
-  3. 即便发生模型超时或报错，也应在卡片与 `curator_runs` 日志中明示真实错误原因，而不是静默吞掉。
-- **复现步骤 (Steps to reproduce)**：
-  1. 打开已积累 10+ 份 `References/*.md` 长教案的课题（如《滴天髓》研读）；
-  2. 打开「知识与微课档案库」→「教务整理（白提子）」→ 点击「一键整理教案与术语」；
-  3. 等待后看到状态条显示 `degraded · 模型规划暂不可用，已自动降级执行确定性整理`。
-- **根因定位 (Additional context)**：
-  - 当前 `WorkspaceCurator.organize_course` 属于**单轮 One-Shot JSON 规划器**而非多轮 Agent：后端把所有 `References/*.md`（每篇截断 4000 字）+ 完整 `glossary.json` + 完整 32 讲 `syllabus` 一次性塞进单次对话请求；
-  - 硬编码 `timeout=45.0` 与 `max_tokens=4096`：面对多份长教案，模型极易超 45s 超时，或输出超过 4096 tokens / 含 `<think>` 思考链导致 JSON 未闭合截断、`_extract_json_object` 解析失败返回 `None`；
-  - 异常仅打印到后台 `logger.warning`，未持久化或透传给前端展示。
+> - **当前活跃缺陷池清零 (`0` 项未修复 Bug)**（`#66`、`#67`、`#68`、`#69` 均已闭环归档）。
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
@@ -741,3 +727,11 @@ domain: project-planning
   1. 修复 [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx#L1672-L1684) 中 `handleTurnFeedback`，正确从 `const receipt = data?.receipt || data || {}` 读取 `receipt.is_liked` 与 `receipt.is_rolled_back` 更新消息状态；
   2. 在 [App.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.test.jsx) 新增真实后端 `{"status": "success", "receipt": {...}}` 信封契约集成测试，完整覆盖 👍 点赞激活、👎 撤回柔化+徽章、以及再次点击 👎 恢复且保持 👍 独立；
   3. 实测前端全量单测 **`11 个测试文件 / 123 passed`**，Vite 生产构建通过（`587ms`）。
+
+### 69. [已解决 / 教务整理引擎升级] 将白提子 (`backend/curator/`) 升级为 8 项沙盒工具的多轮流式 Agent 与实时轨迹工作台
+- **现象描述**：原单轮 One-Shot JSON 规划器在 10+ 份长教案课题下易触 45s 超时 / 4096 输出截断并静默 `degraded`，且前端黑盒等待看不到过程。
+- **解决路线（`/grill-me` 三问定案 + 4 步垂直 TDD 落地）**：
+  1. **8 项独立教务沙盒工具集 ([tools.py](file:///d:/MeiWenfeng-Classroom/backend/curator/tools.py))**：实现 `list_course_files`、`read_course_file`（支持行号分页读取长教案）、`write_reference_file`、`delete_reference_file`、`update_glossary_terms`、`sync_lesson_index`（逐字节保护 `USER_OWNED`）、`update_course_settings`、`move_sandbox_file`（仅移动严禁删草稿/覆写）；继续通过全包静态扫描审计保障零触碰主导师记忆；
+  2. **多轮流式执行器与 SSE 端点 ([agent.py](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) / [prompts.py](file:///d:/MeiWenfeng-Classroom/backend/curator/prompts.py) / [router.py](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py))**：新增 `CuratorAgentRunner.run_stream`（默认最多 12 轮、单轮 120s 超时不硬截断输出、原生 `reasoning_content` 与 `<think>` 双向流解析、走 `create_openai_client` 享 Sparkle 本地直连）与 `POST /api/curator/run/stream`、`POST /api/curator/stop`；任务完成、报错或手动停止均执行保证收尾（保留已完成改动 → 清理/重刷 ChromaDB → Git 提交 → 记 `curator_runs` 并明示真实错误原因，随时一键线性回滚）；
+  3. **实时流式轨迹工作台 ([KnowledgeLibraryModal.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) / [index.css](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css))**：保留「一键整理教案与术语」按钮 + 升级通用教务指令框，运行时同屏展示零 Emoji 折叠思考过程块、分步工具调用卡片（可展开查看输出）、流式 Markdown 总结、真实报错条与「停止整理」按钮；
+  4. **TDD 回归闭环**：新增 [test_curator_agent.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_agent.py) 并升级 [KnowledgeLibraryModal.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx) 测试 14；实测后端 `pytest -m "not slow" -q` **`301 passed, 2 deselected`**，前端 `11` 个测试文件 **`123 passed`**，Vite 生产构建通过（`1.02s`）。
