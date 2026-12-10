@@ -2403,7 +2403,11 @@ export default function ChatPanel({
                           {knowledgeEntries.map(({ item, idx }) => (
                             <div key={`kb-${idx}`} className="memory-recall-card readonly">
                               <div className="memory-recall-card-meta">
-                                <span className="memory-recall-time">{item.source_type === 'memory_knowledge' ? '归档笔记知识' : '课程讲义切片'}</span>
+                                <span className="memory-recall-time">
+                                  {item.source_file
+                                    ? `来源：${item.source_file}`
+                                    : (item.source_type === 'memory_knowledge' ? '归档笔记知识' : '课程讲义切片')}
+                                </span>
                                 <span className="memory-recall-status-pill readonly">只读溯源</span>
                               </div>
                               <div className="memory-recall-card-content">{item.content}</div>

@@ -333,33 +333,23 @@ class ChromaRAGClient(RAGClient):
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
-    def retrieve(
+    def retrieve_with_metadata(
         self,
         query: str,
         dataset_names: Optional[List[str]] = None,
         n_results: int = 4,
         course_id: Optional[str] = None,
-        where: Optional[Dict[str, Any]] = None
-    ) -> List[str]:
-        """语义检索：从知识库 + 对话记忆中分别召回，返回 chunk 列表"""
+        where: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """语义检索（含元数据）：返回含 content / source_file / course_id 的切片列表。
+        Bug #70 隔离策略：Classroom_Knowledge 严格按 course_id 隔离（不向具体课程混入 default 日常笔记），
+        Memory_Knowledge（归档日记）在具体课程下仍允许召回 default 全局日记。
+        """
         if dataset_names is None:
             dataset_names = ["Classroom_Knowledge"]
         try:
             self._ensure_client()
-            all_chunks = []
-            
-            # 确定过滤条件
-            query_where = where
-            if query_where is None and course_id:
-                if course_id == "default":
-                    query_where = {"course_id": "default"}
-                else:
-                    query_where = {
-                        "$or": [
-                            {"course_id": course_id},
-                            {"course_id": "default"}
-                        ]
-                    }
+            all_items: List[Dict[str, Any]] = []
 
             for name in dataset_names:
                 collection_name = name.lower().replace(" ", "_").replace("-", "_")
@@ -368,10 +358,23 @@ class ChromaRAGClient(RAGClient):
                     count = collection.count()
                     if count == 0:
                         continue
+
+                    query_where = where
+                    if query_where is None and course_id:
+                        if collection_name == "memory_knowledge" and course_id != "default":
+                            query_where = {
+                                "$or": [
+                                    {"course_id": course_id},
+                                    {"course_id": "default"},
+                                ]
+                            }
+                        else:
+                            query_where = {"course_id": course_id}
+
                     query_kwargs = {
                         "query_texts": [query],
                         "n_results": min(n_results, count),
-                        "include": ["documents", "distances"]
+                        "include": ["documents", "distances", "metadatas"],
                     }
                     if query_where is not None:
                         query_kwargs["where"] = query_where
@@ -379,17 +382,45 @@ class ChromaRAGClient(RAGClient):
                     results = collection.query(**query_kwargs)
                     docs = results.get("documents", [[]])[0]
                     distances = results.get("distances", [[]])[0]
-                    if distances and len(distances) == len(docs):
-                        # 物理区间校准阈值 (Bug #10): 实测技术课件召回范围 [0.15~0.66]，闲聊短句 >0.78，收敛阈值设定为 0.75
-                        docs = [doc for doc, dist in zip(docs, distances) if dist <= 0.75]
-                    all_chunks.extend(docs)
+                    metadatas = results.get("metadatas", [[]])[0] if results.get("metadatas") else []
+
+                    for idx, doc in enumerate(docs):
+                        if distances and idx < len(distances) and distances[idx] > 0.75:
+                            continue
+                        meta = metadatas[idx] if idx < len(metadatas) and isinstance(metadatas[idx], dict) else {}
+                        all_items.append(
+                            {
+                                "content": doc,
+                                "source_file": str(meta.get("source_file") or ""),
+                                "course_id": str(meta.get("course_id") or course_id or "default"),
+                                "dataset": name,
+                            }
+                        )
                 except Exception:
                     continue
-            
-            return all_chunks
+
+            return all_items
         except Exception as e:
             print(f"ChromaDB retrieval error: {e}")
             return []
+
+    def retrieve(
+        self,
+        query: str,
+        dataset_names: Optional[List[str]] = None,
+        n_results: int = 4,
+        course_id: Optional[str] = None,
+        where: Optional[Dict[str, Any]] = None
+    ) -> List[str]:
+        """语义检索：从知识库 + 对话记忆中分别召回，返回 chunk 文本列表"""
+        items = self.retrieve_with_metadata(
+            query=query,
+            dataset_names=dataset_names,
+            n_results=n_results,
+            course_id=course_id,
+            where=where,
+        )
+        return [it["content"] for it in items if it.get("content")]
 
     # ── 对话记忆专用接口 ──────────────────────────────────────────
     def save_memory(self, user_msg: str, assistant_msg: str, level: int = 0, session_id: Optional[str] = None) -> Optional[str]:

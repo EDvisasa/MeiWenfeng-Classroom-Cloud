@@ -20,7 +20,8 @@ domain: project-planning
 > - **2026-12-10 Phase 4 完成**：`#63`（[`ISSUE-73`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-73) & `ISSUE-01`）已通过 `/grill-me` 对齐与 6 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 5 完成**：`#64`、`#65`（[`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）已通过 `/grill-me` 对齐与 5 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 6 完成**：[`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选，提交 `01c86fd`）已全量落地，`PLAN-05` 六期收官。
-> - **当前活跃缺陷池清零 (`0` 项未修复 Bug)**（`#66`、`#67`、`#68`、`#69` 均已闭环归档）。
+
+> *(当前无待处理活跃缺陷，所有已登记 Bug 均已闭环归档)*
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
@@ -735,3 +736,11 @@ domain: project-planning
   2. **多轮流式执行器与 SSE 端点 ([agent.py](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) / [prompts.py](file:///d:/MeiWenfeng-Classroom/backend/curator/prompts.py) / [router.py](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py))**：新增 `CuratorAgentRunner.run_stream`（默认最多 12 轮、单轮 120s 超时不硬截断输出、原生 `reasoning_content` 与 `<think>` 双向流解析、走 `create_openai_client` 享 Sparkle 本地直连）与 `POST /api/curator/run/stream`、`POST /api/curator/stop`；任务完成、报错或手动停止均执行保证收尾（保留已完成改动 → 清理/重刷 ChromaDB → Git 提交 → 记 `curator_runs` 并明示真实错误原因，随时一键线性回滚）；
   3. **实时流式轨迹工作台 ([KnowledgeLibraryModal.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) / [index.css](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css))**：保留「一键整理教案与术语」按钮 + 升级通用教务指令框，运行时同屏展示零 Emoji 折叠思考过程块、分步工具调用卡片（可展开查看输出）、流式 Markdown 总结、真实报错条与「停止整理」按钮；
   4. **TDD 回归闭环**：新增 [test_curator_agent.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_agent.py) 并升级 [KnowledgeLibraryModal.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx) 测试 14；实测后端 `pytest -m "not slow" -q` **`301 passed, 2 deselected`**，前端 `11` 个测试文件 **`123 passed`**，Vite 生产构建通过（`1.02s`）。
+
+### 70. [已解决 / 上下文报文与课程知识隔离] 拆分 `<retrieved_course_knowledge>` 独立知识卡片分区、按来源文件聚合标头并收紧课程知识库隔离
+- **现象描述**：在「实时组装报文视窗」中，`Classroom_Knowledge` 知识卡片被直接与 `conversation_memory` / `Memory_Knowledge` 混拼塞入 `<retrieved_past_memory_archives>`，且缺乏来源文件标头；同时在具体课程中检索 `Classroom_Knowledge` 时会连带召回 `default` 日常随笔，导致课外资料串台。
+- **解决路线（`/grill-me` 两点定案 + TDD 闭环）**：
+  1. **带元信息检索与严格课程隔离 ([chroma_client.py](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py))**：新增 `ChromaRAGClient.retrieve_with_metadata()`（拉取 `documents` / `distances` / `metadatas`，返回含 `content`、`source_file`、`course_id`、`dataset` 的结构化条目），原 `retrieve()` 委托复用；收紧 `classroom_knowledge` 检索过滤为严格 `{"course_id": course_id}`（在专属课程内仅召回本课程知识卡片，不再串入 `default` 随笔；课外 `default` 仍检索日常随笔），同时保持 `memory_knowledge` 的 `$or` 策略使归档日记在课内仍可被召回；
+  2. **双区块上下文解耦与按来源聚合 ([context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py))**：新增 `_retrieve_dataset_items()` 兼容新接口与旧 Mock；将 `Classroom_Knowledge` 切片移入独立的 `<retrieved_course_knowledge>` 区块（附带 `[KNOWLEDGE CARD NOTICE: ...]` 说明其为参考资料卡片、非对话指令，需全文时调用 `read_file`），按 `source_file` 聚合归组在 `### 【知识卡片 | 来源：<source_file>】` 下（同文件多切片用 `---` 分隔）；保持 `<retrieved_past_memory_archives>` 纯粹仅含历史对话与记忆归档；`recalled_items` 透传 `source_file` 与 `course_id`；
+  3. **前端召回溯源弹窗展示来源路径 ([ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx))**：在「课程讲义片段（只读溯源）」条目卡片头展示 `来源：<source_file>`；
+  4. **TDD 回归闭环**：在 [test_context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py) 新增 `test_course_knowledge_and_past_memory_strictly_separated_and_grouped_by_source_bug_70` 与 `test_chroma_classroom_knowledge_strict_course_isolation_excludes_default_bug_70`，并在 [ChatPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx) `TDD 33` 补齐 `来源：References/01_pointers.md` 断言；实测后端 `pytest -m "not slow" -q` **`303 passed, 2 deselected`**，前端 `11` 个测试文件 **`123 passed`**，Vite 生产构建通过（`1.16s`）。

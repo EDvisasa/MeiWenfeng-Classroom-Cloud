@@ -1517,6 +1517,7 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
                   },
                   {
                     source_type: 'knowledge',
+                    source_file: 'References/01_pointers.md',
                     content: '讲义切片：指针与地址对齐'
                   }
                 ]
@@ -1554,6 +1555,7 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       await waitFor(() => {
         expect(screen.getByText('上次讨论了错误的推论内容')).toBeInTheDocument();
         expect(screen.getByText('讲义切片：指针与地址对齐')).toBeInTheDocument();
+        expect(screen.getByText('来源：References/01_pointers.md')).toBeInTheDocument();
       });
 
       // Click per-memory rollback inside modal

@@ -694,3 +694,151 @@ def test_in_lesson_injects_at_most_one_due_ldr_and_skips_off_class_or_dismissed(
     assert future["id"] > 0
 
 
+def test_course_knowledge_and_past_memory_strictly_separated_and_grouped_by_source_bug_70():
+    """
+    TDD [Bug #70]:
+    1. Classroom_Knowledge chunks render in a dedicated `<retrieved_course_knowledge>` section,
+       grouped by `source_file` under `### 【知识卡片 | 来源：...】` (never mixed into `<retrieved_past_memory_archives>`).
+    2. `<retrieved_past_memory_archives>` contains ONLY conversation memory & Memory_Knowledge archives.
+    3. `bundle.recalled_items` preserves `source_file` on knowledge items for frontend modal attribution.
+    """
+    from unittest.mock import MagicMock, patch
+    from backend.services.context_manager import build_base_system_prompt
+
+    mock_rag = MagicMock()
+
+    def _fake_retrieve_with_meta(query, dataset_names=None, n_results=4, course_id=None, where=None):
+        ds = dataset_names or ["Classroom_Knowledge"]
+        if "Classroom_Knowledge" in ds:
+            return [
+                {"content": "《滴天髓》京图原著与任铁樵阐微简介。", "source_file": "References/01_version.md", "course_id": "ditiansui_bazi"},
+                {"content": "徐乐吾补注的年代考证与特点。", "source_file": "References/01_version.md", "course_id": "ditiansui_bazi"},
+                {"content": "排盘立极以年柱为根、月令为提纲。", "source_file": "References/02_paipan.md", "course_id": "ditiansui_bazi"},
+            ]
+        if "Memory_Knowledge" in ds:
+            return [
+                {"content": "【记录时间：2026-11-19 03:09:39】\n【详细纪要】：回顾青城山之行。", "source_file": "journal_20261119.md", "course_id": "default"},
+            ]
+        return []
+
+    mock_rag.retrieve_with_metadata.side_effect = _fake_retrieve_with_meta
+    mock_rag.retrieve_memory_with_metadata.return_value = [
+        {
+            "source_type": "memory",
+            "chroma_doc_id": "doc_mem_b70",
+            "memory_log_id": 70,
+            "content": "【对话记录 (2026-08-18 21:36:11)】\n用户：今天聊聊八字\n媚吻锋：好呀",
+            "timestamp": "2026-08-18 21:36:11",
+            "is_liked": 0,
+            "status": "active",
+        }
+    ]
+
+    with patch("backend.services.rag_factory.get_rag_client", return_value=mock_rag):
+        bundle, kb_cnt, mem_cnt = build_base_system_prompt(last_user_msg="滴天髓版本源流是什么？")
+
+    assert kb_cnt == 3
+    assert mem_cnt == 2
+    tail = bundle.dynamic_tail
+
+    # Dedicated <retrieved_course_knowledge> section exists and groups same source_file under ONE header
+    assert "<retrieved_course_knowledge>" in tail
+    assert "</retrieved_course_knowledge>" in tail
+    kb_block = tail.split("<retrieved_course_knowledge>")[1].split("</retrieved_course_knowledge>")[0]
+    assert kb_block.count("【知识卡片 | 来源：References/01_version.md】") == 1
+    assert "京图原著" in kb_block
+    assert "徐乐吾补注" in kb_block
+    assert "【知识卡片 | 来源：References/02_paipan.md】" in kb_block
+    assert "排盘立极" in kb_block
+    assert "【对话记录" not in kb_block
+    assert "【记录时间" not in kb_block
+
+    # <retrieved_past_memory_archives> stays 100% pure (zero course knowledge chunks mixed in)
+    assert "<retrieved_past_memory_archives>" in tail
+    mem_block = tail.split("<retrieved_past_memory_archives>")[1].split("</retrieved_past_memory_archives>")[0]
+    assert "【对话记录 (2026-08-18 21:36:11)】" in mem_block
+    assert "【记录时间：2026-11-19 03:09:39】" in mem_block
+    assert "京图原著" not in mem_block
+    assert "排盘立极" not in mem_block
+
+    # recalled_items carries source_file for frontend modal
+    kb_items = [it for it in bundle.recalled_items if it.get("source_type") == "knowledge"]
+    assert len(kb_items) == 3
+    assert kb_items[0]["source_file"] == "References/01_version.md"
+
+
+def test_chroma_classroom_knowledge_strict_course_isolation_excludes_default_bug_70():
+    """
+    TDD [Bug #70]:
+    - Classroom_Knowledge for a specific course MUST NOT leak `default` general notes into class retrieval.
+    - Classroom_Knowledge for `default` retrieves `default` notes cleanly.
+    - Memory_Knowledge keeps global/default archived diaries recallable even during a specific course.
+    """
+    from unittest.mock import MagicMock, patch
+    from backend.services.chroma_client import ChromaRAGClient
+
+    client = ChromaRAGClient()
+    collections = {}
+
+    def _make_col(name):
+        store = []
+
+        def _matches(meta, where):
+            if not where:
+                return True
+            if "$or" in where:
+                return any(_matches(meta, c) for c in where["$or"])
+            if "$and" in where:
+                return all(_matches(meta, c) for c in where["$and"])
+            return all(meta.get(k) == v for k, v in where.items())
+
+        col = MagicMock()
+        col.count.side_effect = lambda: len(store)
+
+        def _upsert(documents, ids, metadatas):
+            for doc, mid, meta in zip(documents, ids, metadatas):
+                store.append((mid, doc, meta))
+
+        def _query(query_texts, n_results, include, where=None):
+            matched = [(doc, meta) for _, doc, meta in store if _matches(meta, where)]
+            docs = [d for d, _ in matched[:n_results]]
+            metas = [m for _, m in matched[:n_results]]
+            dists = [0.25] * len(docs)
+            res = {"documents": [docs], "distances": [dists]}
+            if "metadatas" in include:
+                res["metadatas"] = [metas]
+            return res
+
+        col.upsert.side_effect = _upsert
+        col.query.side_effect = _query
+        col.get.return_value = {"ids": []}
+        return col
+
+    def _get_col(name):
+        if name not in collections:
+            collections[name] = _make_col(name)
+        return collections[name]
+
+    with patch.object(client, "_get_collection", side_effect=_get_col):
+        client.sync_knowledge({"References/01_bazi.md": "滴天髓原典注疏核心"}, dataset_name="Classroom_Knowledge", course_id="ditiansui_bazi")
+        client.sync_knowledge({"References/01_casual.md": "八月十八三人小群闲聊"}, dataset_name="Classroom_Knowledge", course_id="default")
+        client.sync_knowledge({"journal_1119.md": "【记录时间：2026-11-19】日记归档"}, dataset_name="Memory_Knowledge", course_id="default")
+
+        # 1. Specific course Classroom_Knowledge -> strictly course-only, ZERO `default` leak
+        bazi_items = client.retrieve_with_metadata("注疏", dataset_names=["Classroom_Knowledge"], course_id="ditiansui_bazi")
+        assert len(bazi_items) == 1
+        assert bazi_items[0]["source_file"] == "References/01_bazi.md"
+        assert "滴天髓" in bazi_items[0]["content"]
+
+        # 2. Off-class `default` Classroom_Knowledge -> retrieves `default` notes cleanly
+        default_items = client.retrieve_with_metadata("小群", dataset_names=["Classroom_Knowledge"], course_id="default")
+        assert len(default_items) == 1
+        assert default_items[0]["source_file"] == "References/01_casual.md"
+
+        # 3. Memory_Knowledge during specific course -> still recalls `default` diaries
+        diary_items = client.retrieve_with_metadata("日记", dataset_names=["Memory_Knowledge"], course_id="ditiansui_bazi")
+        assert len(diary_items) == 1
+        assert "2026-11-19" in diary_items[0]["content"]
+
+
+
