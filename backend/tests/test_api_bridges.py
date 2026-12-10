@@ -10,18 +10,13 @@ app.include_router(course_router)
 client = TestClient(app)
 
 @pytest.fixture(autouse=True)
-def setup_test_environment(mock_db_path, monkeypatch, tmp_path):
+def setup_test_environment(mock_db_path, isolate_materials_dir):
     # 1. 隔离数据库：复用 conftest.py 的快照测试库 mock_db_path
-    # 2. 隔离文件系统：欺骗 MaterialsManager 让它在 tmp_path 里面找文件
-    original_abspath = os.path.abspath
-    def mock_abspath(path):
-        if "materials_manager.py" in path:
-            return os.path.join(str(tmp_path), "backend", "services", "materials_manager.py")
-        return original_abspath(path)
-    monkeypatch.setattr(os.path, "abspath", mock_abspath)
-    
-    # 手动建立四组标准的假目录
-    materials_dir = tmp_path / "data" / "materials"
+    # 2. 隔离文件系统：复用 conftest.py 的 isolate_materials_dir（默认落于 daily/default/）
+    from pathlib import Path
+    from backend.services.materials_manager import MaterialsManager
+
+    materials_dir = Path(MaterialsManager._get_materials_dir("default"))
     (materials_dir / "Lessons").mkdir(parents=True, exist_ok=True)
     (materials_dir / "LDRs").mkdir(parents=True, exist_ok=True)
     (materials_dir / "References").mkdir(parents=True, exist_ok=True)
@@ -47,10 +42,13 @@ def test_status_endpoint_returns_mission_and_tree():
     assert "References" in categories
     assert "Settings" in categories
 
-def test_materials_content_success(tmp_path):
+def test_materials_content_success():
     """测试行为 2：按需文本拉取验证"""
+    from pathlib import Path
+    from backend.services.materials_manager import MaterialsManager
+
     # Arrange：在物理文件系统中植入一篇《TDD 测试讲义.md》
-    test_file = tmp_path / "data" / "materials" / "Lessons" / "TDD_Tutorial.md"
+    test_file = Path(MaterialsManager._get_materials_dir("default")) / "Lessons" / "TDD_Tutorial.md"
     test_content = "# TDD is awesome\nWrite tests first!"
     test_file.write_text(test_content, encoding="utf-8")
     

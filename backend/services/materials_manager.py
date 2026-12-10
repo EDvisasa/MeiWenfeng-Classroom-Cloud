@@ -1,10 +1,14 @@
 import os
 import re
+import sys
 import json
 import logging
 from typing import Optional, List, Dict, Any
 
 logger = logging.getLogger(__name__)
+
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_PROD_MATERIALS_DIR = os.path.abspath(os.path.join(_PROJECT_ROOT, "data", "materials"))
 
 class MaterialsManager:
     @classmethod
@@ -18,13 +22,34 @@ class MaterialsManager:
 
     @classmethod
     def _get_base_materials_dir(cls) -> str:
-        """Resolve the root directory for global materials (overridable in tests)."""
-        base_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        return os.path.abspath(os.path.join(base_root, "data", "materials"))
+        """Resolve the root directory for all materials (overridable via MATERIALS_DIR env var or tests)."""
+        override = (os.environ.get("MATERIALS_DIR") or "").strip()
+        if override:
+            return os.path.abspath(override)
+        return DEFAULT_PROD_MATERIALS_DIR
+
+    @classmethod
+    def _check_mutation_safety(cls, action: str, target_path: Optional[str] = None) -> None:
+        """运行时安全防护 (Bug #71)：严禁在测试环境下对生产 data/materials 目录执行任何写/删/Git 操作。"""
+        is_test_env = "pytest" in sys.modules or os.environ.get("TESTING") == "1"
+        if not is_test_env:
+            return
+        check_target = os.path.abspath(target_path or cls._get_base_materials_dir())
+        prod_norm = os.path.normcase(DEFAULT_PROD_MATERIALS_DIR)
+        target_norm = os.path.normcase(check_target)
+        try:
+            in_prod = os.path.commonpath([prod_norm, target_norm]) == prod_norm
+        except ValueError:
+            in_prod = False
+        if in_prod:
+            raise RuntimeError(
+                f"【全域红线拦截】禁止在测试环境下改写生产教案工作区: {check_target} (Action: {action})！"
+                f"测试流程必须依赖 conftest.py 的 isolate_materials_dir 或重定向 MATERIALS_DIR / _get_base_materials_dir 至临时目录。"
+            )
 
     @classmethod
     def _get_materials_dir(cls, course_id: Optional[str] = None) -> str:
-        """Resolve base root for global materials or isolated course project."""
+        """Resolve isolated workspace root: daily/default/ for default, or courses/<course_id>/ for named courses."""
         base_materials = cls._get_base_materials_dir()
 
         safe_course_id = cls._sanitize_course_id(course_id)
@@ -35,7 +60,7 @@ class MaterialsManager:
                 raise ValueError("Forbidden: Directory traversal attempt")
             return target_dir
 
-        return base_materials
+        return os.path.abspath(os.path.join(base_materials, "daily", "default"))
 
     SANDBOX_EDITABLE_EXTS = {
         ".md", ".txt", ".py", ".c", ".cpp", ".cc", ".h", ".hpp",
@@ -94,7 +119,7 @@ class MaterialsManager:
                 "is_default": True
             }
         ]
-        base_materials = cls._get_materials_dir()
+        base_materials = cls._get_base_materials_dir()
         courses_base = os.path.join(base_materials, "courses")
         if os.path.exists(courses_base) and os.path.isdir(courses_base):
             for entry in sorted(os.listdir(courses_base)):
@@ -123,11 +148,12 @@ class MaterialsManager:
         if not safe_id:
             raise ValueError("Forbidden: Course ID cannot be empty or default")
 
-        base_materials = cls._get_materials_dir()
+        base_materials = cls._get_base_materials_dir()
         courses_base = os.path.abspath(os.path.join(base_materials, "courses"))
         target_dir = os.path.abspath(os.path.join(courses_base, safe_id))
         if not os.path.normcase(target_dir).startswith(os.path.normcase(courses_base)):
             raise ValueError("Forbidden: Directory traversal attempt")
+        cls._check_mutation_safety("create_course", target_dir)
 
         os.makedirs(target_dir, exist_ok=True)
         for folder in ["Lessons", "Sandbox", "References", "LDRs", "Settings"]:
@@ -163,10 +189,10 @@ class MaterialsManager:
         tree = []
         preferred_order = ["Lessons", "LDRs", "References", "Sandbox", "Settings"]
         
-        # Subdirs in target dir; exclude "courses" folder if in root
+        # Subdirs in target dir; exclude hidden dirs (e.g. .git) and legacy "courses"
         subdirs = [
             d for d in os.listdir(materials_dir)
-            if os.path.isdir(os.path.join(materials_dir, d)) and d != "courses"
+            if os.path.isdir(os.path.join(materials_dir, d)) and not d.startswith(".") and d != "courses"
         ]
         
         sorted_subdirs = sorted(subdirs, key=lambda x: preferred_order.index(x) if x in preferred_order else 999)
@@ -229,6 +255,7 @@ class MaterialsManager:
     def save_material_content(cls, rel_path: str, content: str, course_id: Optional[str] = None) -> bool:
         """Saves a markdown file to materials or course directory with path traversal and extension protection."""
         safe_path = cls._get_safe_path(rel_path, course_id=course_id, require_md=True)
+        cls._check_mutation_safety("save_material_content", safe_path)
         os.makedirs(os.path.dirname(safe_path), exist_ok=True)
         with open(safe_path, "w", encoding="utf-8") as f:
             f.write(content)
@@ -238,6 +265,7 @@ class MaterialsManager:
     def delete_material(cls, rel_path: str, course_id: Optional[str] = None) -> str:
         """Deletes a file strictly under References/, Sandbox/, or Lessons/ with path traversal protection."""
         safe_path = cls._get_safe_path(rel_path, course_id=course_id, require_md=False)
+        cls._check_mutation_safety("delete_material", safe_path)
         if not cls._is_allowed_deletable_path(rel_path, safe_path):
             raise ValueError("Forbidden: Only files under References/, Sandbox/, or Lessons/ may be deleted")
         if not os.path.exists(safe_path) or not os.path.isfile(safe_path):

@@ -546,11 +546,7 @@ def sync_syllabus_markdown(course_id: str | None = None) -> None:
     try:
         from backend.services.materials_manager import MaterialsManager
 
-        materials_base = MaterialsManager._get_materials_dir()
-        if cid and cid != "default":
-            lessons_dir = os.path.join(materials_base, "courses", cid, "Lessons")
-        else:
-            lessons_dir = os.path.join(materials_base, "Lessons")
+        lessons_dir = os.path.join(MaterialsManager._get_materials_dir(cid), "Lessons")
         os.makedirs(lessons_dir, exist_ok=True)
         syllabus_md_path = os.path.join(lessons_dir, "syllabus.md")
         syllabus_content = f"# Course Syllabus: {cid}\n\n{get_formatted_syllabus(cid)}\n"

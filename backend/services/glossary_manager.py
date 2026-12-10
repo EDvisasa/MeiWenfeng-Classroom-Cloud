@@ -56,11 +56,7 @@ def _ensure_glossary_columns(conn: sqlite3.Connection) -> set:
 def _resolve_glossary_json_path(course_id: str) -> str:
     from backend.services.materials_manager import MaterialsManager
 
-    materials_base = MaterialsManager._get_materials_dir()
-    if course_id and course_id != "default":
-        settings_dir = os.path.join(materials_base, "courses", course_id, "Settings")
-    else:
-        settings_dir = os.path.join(materials_base, "Settings")
+    settings_dir = os.path.join(MaterialsManager._get_materials_dir(course_id), "Settings")
     os.makedirs(settings_dir, exist_ok=True)
     return os.path.join(settings_dir, "glossary.json")
 

@@ -438,7 +438,7 @@ def _get_active_course_workspace_dir(course_id: Optional[str] = None) -> str:
         workspace_dir = os.path.realpath(MaterialsManager._get_materials_dir(cid))
     except Exception:
         project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        workspace_dir = os.path.realpath(os.path.join(project_root, "data", "materials"))
+        workspace_dir = os.path.realpath(os.path.join(project_root, "data", "materials", "daily", "default"))
     os.makedirs(workspace_dir, exist_ok=True)
     return workspace_dir
 
@@ -483,14 +483,10 @@ def _get_active_sandbox_dir(course_id: Optional[str] = None) -> str:
         from backend.services.course_manager import get_active_course_id
         from backend.services.materials_manager import MaterialsManager
         cid = course_id or get_active_course_id()
-        materials_base = MaterialsManager._get_materials_dir()
-        if cid and cid != "default":
-            sandbox_dir = os.path.realpath(os.path.join(materials_base, "courses", cid, "Sandbox"))
-        else:
-            sandbox_dir = os.path.realpath(os.path.join(materials_base, "Sandbox"))
+        sandbox_dir = os.path.realpath(os.path.join(MaterialsManager._get_materials_dir(cid), "Sandbox"))
     except Exception:
         project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        sandbox_dir = os.path.realpath(os.path.join(project_root, "data", "materials", "Sandbox"))
+        sandbox_dir = os.path.realpath(os.path.join(project_root, "data", "materials", "daily", "default", "Sandbox"))
     os.makedirs(sandbox_dir, exist_ok=True)
     return sandbox_dir
 

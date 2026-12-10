@@ -22,7 +22,7 @@ def test_glossary_handler_forces_local_scope_deduplicates_variants_and_mirrors_s
     cid = "ditiansui_bazi"
 
     with patch("backend.services.course_manager.DB_PATH", mock_db_path), \
-         patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials):
+         patch.object(MaterialsManager, "_get_base_materials_dir", return_value=test_materials):
         reset_active_course_id()
         MaterialsManager.create_course(cid, "滴天髓")
         append_to_syllabus("第一阶段：通神论", "天道篇", course_id=cid, lesson_no=1)
@@ -61,7 +61,7 @@ def test_glossary_sync_from_json_promotes_global_enforces_caps_and_rejects_bad_j
     cid = "cap_course"
 
     with patch("backend.services.course_manager.DB_PATH", mock_db_path), \
-         patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials):
+         patch.object(MaterialsManager, "_get_base_materials_dir", return_value=test_materials):
         # Invalid JSON must fail explicitly
         with pytest.raises(ValueError, match="Invalid JSON"):
             GlossaryManager.sync_from_json(cid, "{not valid json")

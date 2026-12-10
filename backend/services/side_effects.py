@@ -112,11 +112,7 @@ class ExplainerHandler(SideEffectHandler):
             docs_dir = self.base_dir
         else:
             from backend.services.materials_manager import MaterialsManager
-            materials_base = MaterialsManager._get_materials_dir()
-            if course_id and course_id != "default":
-                docs_dir = os.path.join(materials_base, "courses", course_id, "References")
-            else:
-                docs_dir = os.path.join(materials_base, "References")
+            docs_dir = os.path.join(MaterialsManager._get_materials_dir(course_id), "References")
 
         os.makedirs(docs_dir, exist_ok=True)
 

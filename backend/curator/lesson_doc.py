@@ -31,10 +31,11 @@ def lesson_filename(lesson_no: int, topic: str) -> str:
 def _resolve_lessons_dir(course_id: str, materials_root: Optional[str] = None) -> str:
     from backend.services.materials_manager import MaterialsManager
 
-    base_dir = materials_root or MaterialsManager._get_materials_dir()
-    if course_id and course_id != "default":
-        return os.path.join(base_dir, "courses", course_id, "Lessons")
-    return os.path.join(base_dir, "Lessons")
+    if materials_root:
+        if course_id and course_id != "default":
+            return os.path.join(materials_root, "courses", course_id, "Lessons")
+        return os.path.join(materials_root, "daily", "default", "Lessons")
+    return os.path.join(MaterialsManager._get_materials_dir(course_id), "Lessons")
 
 
 def _find_existing_lesson_file(lessons_dir: str, lesson_no: int, default_name: str) -> str:

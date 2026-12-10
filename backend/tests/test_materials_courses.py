@@ -114,3 +114,56 @@ def test_api_course_management_endpoints(monkeypatch):
     assert res_content.status_code == 200
     assert "Red Green Refactor" in res_content.json()["content"]
 
+
+def test_default_course_maps_to_daily_default_and_courses_dir_bug_72():
+    """Bug #72: default maps to daily/default/, named courses map to courses/<id>/, and RAG key resolver handles both."""
+    from backend.curator.rag_reindexer import resolve_sync_course_and_key
+
+    base_dir = os.path.abspath(MaterialsManager._get_base_materials_dir())
+    default_dir = os.path.abspath(MaterialsManager._get_materials_dir("default"))
+    none_dir = os.path.abspath(MaterialsManager._get_materials_dir(None))
+    course_dir = os.path.abspath(MaterialsManager._get_materials_dir("math_101"))
+
+    assert default_dir == os.path.abspath(os.path.join(base_dir, "daily", "default"))
+    assert none_dir == default_dir
+    assert course_dir == os.path.abspath(os.path.join(base_dir, "courses", "math_101"))
+
+    # Save under default -> physically lands under daily/default/References/
+    MaterialsManager.save_material_content("References/daily_note.md", "# Daily Note", course_id="default")
+    daily_file = os.path.join(base_dir, "daily", "default", "References", "daily_note.md")
+    legacy_root_file = os.path.join(base_dir, "References", "daily_note.md")
+    assert os.path.isfile(daily_file)
+    assert not os.path.exists(legacy_root_file)
+
+    # Create named course -> physically lands under courses/math_101/
+    MaterialsManager.create_course("math_101", "数学导论")
+    MaterialsManager.save_material_content("References/ch1.md", "# Ch1", course_id="math_101")
+    course_file = os.path.join(base_dir, "courses", "math_101", "References", "ch1.md")
+    assert os.path.isfile(course_file)
+
+    # list_courses must include default and math_101, never daily
+    course_ids = [c["id"] for c in MaterialsManager.list_courses()]
+    assert "default" in course_ids
+    assert "math_101" in course_ids
+    assert "daily" not in course_ids
+
+    # resolve_sync_course_and_key cleanly parses both daily/default and courses/<id>
+    assert resolve_sync_course_and_key(daily_file) == ("default", "References/daily_note.md")
+    assert resolve_sync_course_and_key(course_file) == ("math_101", "References/ch1.md")
+
+
+def test_prod_materials_write_guardrail_blocks_mutation_in_tests_bug_71(monkeypatch):
+    """Bug #71: runtime guardrail blocks writing to real production data/materials during pytest."""
+    prod_dir = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "data", "materials")
+    )
+    # Restore _get_base_materials_dir to real prod dir to test the last-line guardrail
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: prod_dir))
+    with pytest.raises(RuntimeError, match="全域红线拦截"):
+        MaterialsManager.create_course("should_never_exist_course", "Blocked")
+    with pytest.raises(RuntimeError, match="全域红线拦截"):
+        MaterialsManager.save_material_content("References/should_never_exist.md", "bad", course_id="default")
+    with pytest.raises(RuntimeError, match="全域红线拦截"):
+        MaterialsManager.delete_material("References/should_never_exist.md", course_id="default")
+
+

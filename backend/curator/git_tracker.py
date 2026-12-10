@@ -50,6 +50,8 @@ class WorkspaceGitTracker:
 
     def ensure_repo(self) -> bool:
         """Initializes an isolated .git repository inside workspace_dir if not present."""
+        from backend.services.materials_manager import MaterialsManager
+        MaterialsManager._check_mutation_safety("git_ensure_repo", self.workspace_dir)
         os.makedirs(self.workspace_dir, exist_ok=True)
         if not os.path.isdir(self.git_dir):
             self._run_git(["init"], pin_git_dir=False)

@@ -554,7 +554,7 @@ def _build_lesson_directive(
             }
         ]
 
-    sandbox_path = f"courses/{target_course_id}/Sandbox/" if target_course_id != "default" else "data/materials/Sandbox/"
+    sandbox_path = f"courses/{target_course_id}/Sandbox/" if target_course_id != "default" else "daily/default/Sandbox/"
     transition_block = f"\nTransition Context: {transition_note}" if transition_note else ""
     if has_active_lesson:
         progression_note = (

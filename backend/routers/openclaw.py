@@ -23,9 +23,9 @@ class SandboxWriteRequest(BaseModel):
     content: str
 
 def _get_sandbox_dir() -> str:
-    """Resolve and return the absolute path to data/materials/Sandbox."""
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    sandbox_dir = os.path.realpath(os.path.join(project_root, "data", "materials", "Sandbox"))
+    """Resolve and return the absolute path to the default daily Sandbox directory."""
+    from backend.services.materials_manager import MaterialsManager
+    sandbox_dir = os.path.realpath(os.path.join(MaterialsManager._get_materials_dir("default"), "Sandbox"))
     os.makedirs(sandbox_dir, exist_ok=True)
     return sandbox_dir
 

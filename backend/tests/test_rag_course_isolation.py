@@ -183,7 +183,7 @@ def test_explainer_handler_auto_syncs_written_reference_to_rag_with_course_id(tm
     mock_rag = MagicMock()
     mock_rag.sync_knowledge.return_value = {"status": "success"}
 
-    with patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials), \
+    with patch.object(MaterialsManager, "_get_base_materials_dir", return_value=test_materials), \
          patch("backend.curator.rag_reindexer.get_rag_client", return_value=mock_rag):
         set_active_course_id("ditiansui_bazi")
         try:
@@ -219,7 +219,7 @@ def test_prepare_command_and_rag_router_forward_course_id_and_relative_key(tmp_p
     mock_rag = MagicMock()
     mock_rag.sync_knowledge.return_value = {"status": "success", "message": "ok"}
 
-    with patch.object(MaterialsManager, "_get_materials_dir", return_value=str(test_materials)), \
+    with patch.object(MaterialsManager, "_get_base_materials_dir", return_value=str(test_materials)), \
          patch("backend.services.slash_handler.get_rag_client", return_value=mock_rag), \
          patch("backend.routers.rag.get_rag_client", return_value=mock_rag):
         set_active_course_id("ditiansui_bazi")

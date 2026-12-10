@@ -201,8 +201,8 @@ def test_settings_files_visible_sync_bidirectionally_to_db_and_commit_git(isolat
     assert settings_cat is not None
     assert any(f["path"] == "Settings/glossary.json" for f in settings_cat["files"])
 
-    # Independent WorkspaceGitTracker recorded snapshot commits inside isolated materials root
-    tracker = WorkspaceGitTracker(isolate_materials_root)
+    # Independent WorkspaceGitTracker recorded snapshot commits inside isolated course workspace
+    tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir(cid))
     commits = tracker.list_commits(limit=10)
     assert len(commits) >= 2
 
@@ -238,7 +238,7 @@ def test_api_materials_delete_permissions_rag_cleanup_and_git_snapshot(isolate_m
             f.write(text)
 
     # Commit initial baseline so deleting creates an actual traceable Git diff/commit
-    tracker = WorkspaceGitTracker(isolate_materials_root)
+    tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir(cid))
     tracker.commit_changes("Seed initial files for delete test")
     commits_before = len(tracker.list_commits(limit=20))
 

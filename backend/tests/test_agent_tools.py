@@ -108,38 +108,28 @@ def test_tool_registry_contains_expected_tools():
 from backend.services.agent_tools import ReplaceFileContentTool
 
 def test_replace_file_content_tool_success(tmp_path):
-    """Test that ReplaceFileContentTool successfully replaces content inside the sandbox."""
+    """Test that ReplaceFileContentTool successfully replaces content inside the isolated sandbox."""
+    from backend.services.materials_manager import MaterialsManager
     tool = ReplaceFileContentTool()
-    
-    # Mock the sandbox directory dynamically to the tmp_path for testing
-    # We will override the execute method's sandbox_dir calculation just for this test
-    # A cleaner way is to patch the os.path.dirname in the tool, but we can also just use the real sandbox dir
-    
-    # Actually, since the sandbox is hardcoded to project_root/data/materials/Sandbox,
-    # let's create a temporary file in the REAL data/materials/Sandbox to test it safely.
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    sandbox_dir = os.path.abspath(os.path.join(project_root, "data", "materials", "Sandbox"))
+
+    sandbox_dir = os.path.abspath(os.path.join(MaterialsManager._get_materials_dir("default"), "Sandbox"))
     os.makedirs(sandbox_dir, exist_ok=True)
     
     test_file = os.path.join(sandbox_dir, "test_temp_replace.py")
     with open(test_file, "w", encoding="utf-8") as f:
         f.write("def func():\n    return 'old'\n")
         
-    try:
-        result = tool.execute({
-            "path": test_file,
-            "old_content": "return 'old'",
-            "new_content": "return 'new'"
-        })
-        
-        assert "[Success]" in result
-        with open(test_file, "r", encoding="utf-8") as f:
-            content = f.read()
-        assert "return 'new'" in content
-        assert "return 'old'" not in content
-    finally:
-        if os.path.exists(test_file):
-            os.remove(test_file)
+    result = tool.execute({
+        "path": test_file,
+        "old_content": "return 'old'",
+        "new_content": "return 'new'"
+    })
+    
+    assert "[Success]" in result
+    with open(test_file, "r", encoding="utf-8") as f:
+        content = f.read()
+    assert "return 'new'" in content
+    assert "return 'old'" not in content
 
 def test_sandbox_write_tools_block_outside_and_prefix_bypass():
     """Verify ReplaceFileContentTool and CreateFileTool block writes outside Sandbox and prefix bypasses."""
@@ -159,30 +149,23 @@ def test_sandbox_write_tools_block_outside_and_prefix_bypass():
 from backend.services.agent_tools import CreateFileTool
 
 def test_create_file_tool_success(tmp_path):
-    """Test that CreateFileTool successfully creates a file inside the sandbox."""
+    """Test that CreateFileTool successfully creates a file inside the isolated sandbox."""
+    from backend.services.materials_manager import MaterialsManager
     tool = CreateFileTool()
     
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    sandbox_dir = os.path.abspath(os.path.join(project_root, "data", "materials", "Sandbox"))
+    sandbox_dir = os.path.abspath(os.path.join(MaterialsManager._get_materials_dir("default"), "Sandbox"))
     os.makedirs(sandbox_dir, exist_ok=True)
     
     test_file = os.path.join(sandbox_dir, "test_new_create.py")
-    if os.path.exists(test_file):
-        os.remove(test_file)
-        
-    try:
-        result = tool.execute({
-            "path": test_file,
-            "content": "print('hello world')"
-        })
-        
-        assert "[Success]" in result
-        with open(test_file, "r", encoding="utf-8") as f:
-            content = f.read()
-        assert content == "print('hello world')"
-    finally:
-        if os.path.exists(test_file):
-            os.remove(test_file)
+    result = tool.execute({
+        "path": test_file,
+        "content": "print('hello world')"
+    })
+    
+    assert "[Success]" in result
+    with open(test_file, "r", encoding="utf-8") as f:
+        content = f.read()
+    assert content == "print('hello world')"
 
 def test_bash_tool_approval_timeout():
     """Test that BashTool times out after approval_timeout without user intervention and cleans up PENDING_APPROVALS."""

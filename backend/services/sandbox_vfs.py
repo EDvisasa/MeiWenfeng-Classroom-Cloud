@@ -39,7 +39,7 @@ class SandboxVFS:
             root = os.path.realpath(os.path.join(course_dir, "Sandbox"))
         except Exception:
             project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-            root = os.path.realpath(os.path.join(project_root, "data", "materials", "Sandbox"))
+            root = os.path.realpath(os.path.join(project_root, "data", "materials", "daily", "default", "Sandbox"))
         os.makedirs(root, exist_ok=True)
         return root
 

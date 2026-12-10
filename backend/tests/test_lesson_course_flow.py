@@ -28,7 +28,7 @@ def clean_and_reset_env(mock_db_path, tmp_path):
     os.makedirs(test_materials, exist_ok=True)
 
     with patch("backend.services.course_manager.DB_PATH", mock_db_path), \
-         patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials):
+         patch.object(MaterialsManager, "_get_base_materials_dir", return_value=test_materials):
         reset_active_course_id()
         yield mock_db_path, test_materials
         reset_active_course_id()
@@ -232,7 +232,7 @@ def test_lesson_locks_selected_course_and_end_lesson_releases_to_default(clean_a
     # Off-class <explainer> must save to default, not pollute ditiansui_bazi
     explainer_handler = action_registry.get_handler("explainer")
     explainer_handler.handle({"title": "casual_note"}, "课外闲聊笔记")
-    default_ref_dir = os.path.join(test_materials, "References")
+    default_ref_dir = os.path.join(test_materials, "daily", "default", "References")
     course_ref_dir = os.path.join(test_materials, "courses", course_id, "References")
     assert any("casual_note" in f for f in os.listdir(default_ref_dir))
     assert not os.path.exists(course_ref_dir) or not any("casual_note" in f for f in os.listdir(course_ref_dir))

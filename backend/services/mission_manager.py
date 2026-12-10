@@ -163,19 +163,18 @@ class MissionManager:
             # Physical directory scaffolding and file writing
             base_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             file_materials = os.path.abspath(os.path.join(base_root, "data", "materials"))
-            mm_materials = MaterialsManager._get_materials_dir()
 
             # If __file__ was mocked/relocated (e.g. by test_mission_manager.py mock_abspath)
             if "test_" in file_materials or "pytest" in file_materials or "temp" in file_materials.lower():
-                base_materials = file_materials
+                if cid:
+                    MaterialsManager.create_course(cid, cname)
+                    target_base = os.path.join(file_materials, "courses", cid)
+                else:
+                    target_base = os.path.join(file_materials, "daily", "default")
             else:
-                base_materials = mm_materials
-
-            if cid:
-                MaterialsManager.create_course(cid, cname)
-                target_base = os.path.join(base_materials, "courses", cid)
-            else:
-                target_base = base_materials
+                if cid:
+                    MaterialsManager.create_course(cid, cname)
+                target_base = MaterialsManager._get_materials_dir(cid)
 
             os.makedirs(os.path.join(target_base, "Settings"), exist_ok=True)
             os.makedirs(os.path.join(target_base, "LDRs"), exist_ok=True)

@@ -25,8 +25,9 @@ def resolve_sync_course_and_key(
     from backend.services.materials_manager import MaterialsManager
 
     abs_path = os.path.abspath(file_path)
-    materials_root = os.path.abspath(MaterialsManager._get_materials_dir())
+    materials_root = os.path.abspath(MaterialsManager._get_base_materials_dir())
     courses_root = os.path.abspath(os.path.join(materials_root, "courses"))
+    daily_default_root = os.path.abspath(os.path.join(materials_root, "daily", "default"))
 
     inferred_cid: Optional[str] = None
     inferred_key: Optional[str] = None
@@ -37,6 +38,9 @@ def resolve_sync_course_and_key(
             parts = rel_from_courses.split("/", 1)
             if len(parts) == 2 and parts[0]:
                 inferred_cid, inferred_key = parts[0], normalize_rel_path(parts[1])
+        elif os.path.commonpath([daily_default_root, abs_path]) == daily_default_root:
+            inferred_cid = "default"
+            inferred_key = normalize_rel_path(os.path.relpath(abs_path, daily_default_root))
         elif os.path.commonpath([materials_root, abs_path]) == materials_root:
             inferred_cid = "default"
             inferred_key = normalize_rel_path(os.path.relpath(abs_path, materials_root))
@@ -109,11 +113,13 @@ def reindex_course_references(
     from backend.services.materials_manager import MaterialsManager
 
     cid = course_id or "default"
-    base_dir = materials_root or MaterialsManager._get_materials_dir()
-    if cid != "default":
-        refs_dir = os.path.join(base_dir, "courses", cid, "References")
+    if materials_root:
+        if cid != "default":
+            refs_dir = os.path.join(materials_root, "courses", cid, "References")
+        else:
+            refs_dir = os.path.join(materials_root, "daily", "default", "References")
     else:
-        refs_dir = os.path.join(base_dir, "References")
+        refs_dir = os.path.join(MaterialsManager._get_materials_dir(cid), "References")
 
     files_map: Dict[str, str] = {}
     if os.path.isdir(refs_dir):

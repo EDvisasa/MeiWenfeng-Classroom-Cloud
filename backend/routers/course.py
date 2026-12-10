@@ -372,7 +372,7 @@ def save_material(payload: Dict[str, Any] = Body(...), background_tasks: Backgro
             try:
                 from backend.curator.git_tracker import WorkspaceGitTracker
 
-                tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir())
+                tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir(target_cid))
                 tracker.commit_changes(f"Save {target_cid}/{norm_path}")
             except Exception:
                 pass
@@ -430,7 +430,7 @@ def delete_material(payload: Dict[str, Any] = Body(...)):
         try:
             from backend.curator.git_tracker import WorkspaceGitTracker
 
-            tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir())
+            tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir(target_cid))
             git_commit = tracker.commit_changes(f"Delete {target_cid}/{norm_path}")
         except Exception as git_err:
             logger.warning(f"Failed to record workspace git commit for delete {target_cid}/{norm_path}: {git_err}")

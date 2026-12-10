@@ -24,7 +24,7 @@ def clean_and_reset_env(mock_db_path, tmp_path):
     os.makedirs(test_materials, exist_ok=True)
 
     with patch("backend.services.course_manager.DB_PATH", mock_db_path), \
-         patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials):
+         patch.object(MaterialsManager, "_get_base_materials_dir", return_value=test_materials):
         reset_active_course_id()
         action_registry.register("finalize_mission", backend.services.side_effects.FinalizeMissionHandler())
         yield mock_db_path, test_materials

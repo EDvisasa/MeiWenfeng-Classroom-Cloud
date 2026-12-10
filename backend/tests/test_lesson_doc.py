@@ -91,7 +91,7 @@ def test_lesson_file_is_lazily_created_only_when_lesson_starts(mock_db_path, tmp
     course_id = "lazy_doc_course"
 
     with patch("backend.services.course_manager.DB_PATH", mock_db_path), \
-         patch.object(MaterialsManager, "_get_materials_dir", return_value=test_materials):
+         patch.object(MaterialsManager, "_get_base_materials_dir", return_value=test_materials):
         reset_active_course_id()
         MaterialsManager.create_course(course_id, "懒生成测试")
         append_to_syllabus("第一阶段", "第一讲主题", course_id=course_id, lesson_no=1, key_points="概念A;概念B")

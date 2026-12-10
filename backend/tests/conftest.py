@@ -52,6 +52,17 @@ def isolate_chroma_db(tmp_path, monkeypatch):
         chroma_rag_client._client = None
         chroma_rag_client._active_dir = None
 
+@pytest.fixture(autouse=True)
+def isolate_materials_dir(tmp_path, monkeypatch):
+    """
+    【全域隔离 (Bug #71)】默认将 data/materials 工作区重定向到独立临时测试目录 (tmp_path/test_materials)。
+    物理切断任何单测向生产 data/materials/courses/ 或 daily/ 写入测试文件的可能。
+    """
+    test_materials_dir = str(tmp_path / "test_materials")
+    os.makedirs(test_materials_dir, exist_ok=True)
+    monkeypatch.setenv("MATERIALS_DIR", test_materials_dir)
+    yield test_materials_dir
+
 @pytest.fixture
 def mock_rag_client(monkeypatch):
     """
