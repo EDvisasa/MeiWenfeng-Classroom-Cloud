@@ -20,7 +20,21 @@ domain: project-planning
 > - **2026-12-10 Phase 4 完成**：`#63`（[`ISSUE-73`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-73) & `ISSUE-01`）已通过 `/grill-me` 对齐与 6 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 5 完成**：`#64`、`#65`（[`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）已通过 `/grill-me` 对齐与 5 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 6 完成**：[`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选，提交 `01c86fd`）已全量落地，`PLAN-05` 六期收官。
-> - **当前活跃缺陷池清零 (`0` 项未修复 Bug)**（`#66` Sparkle 代理回环直连与 `#67` 编辑重发副作用联动均已闭环归档）。
+
+### 69. [待规划升级 / 教务整理引擎 (`backend/curator/`)] 白提子单轮大 JSON 规划在长教案课题下极易触发静默降级 (`degraded`)，缺少多轮工具调用与实时流式过程展示
+- **现象描述 (What happened)**：在《滴天髓》等已积累 10+ 份教案的课题中点击「一键整理教案与术语」，运行很快返回 `degraded`（`模型规划暂不可用，已自动降级执行确定性整理`），既没有展示具体失败原因，也无法真正对多份长教案做智能去冗余合并，且执行期间界面黑盒等待看不到过程。
+- **预期行为 (What I expected)**：
+  1. 白提子应具备真正的多轮工具调用（Agent Loop）能力：先列目录看清单 → 按需分批读取长教案 → 逐篇合并去冗余/删除旧稿/分级术语/对齐课时索引 → 自动 Git 快照与 ChromaDB 重刷；
+  2. 执行过程应通过 SSE 实时流式展示在「教务整理（白提子）」工作台内（复刻主聊天区的思考块、工具调用卡片与实时步骤日志），不再黑盒盲等；
+  3. 即便发生模型超时或报错，也应在卡片与 `curator_runs` 日志中明示真实错误原因，而不是静默吞掉。
+- **复现步骤 (Steps to reproduce)**：
+  1. 打开已积累 10+ 份 `References/*.md` 长教案的课题（如《滴天髓》研读）；
+  2. 打开「知识与微课档案库」→「教务整理（白提子）」→ 点击「一键整理教案与术语」；
+  3. 等待后看到状态条显示 `degraded · 模型规划暂不可用，已自动降级执行确定性整理`。
+- **根因定位 (Additional context)**：
+  - 当前 `WorkspaceCurator.organize_course` 属于**单轮 One-Shot JSON 规划器**而非多轮 Agent：后端把所有 `References/*.md`（每篇截断 4000 字）+ 完整 `glossary.json` + 完整 32 讲 `syllabus` 一次性塞进单次对话请求；
+  - 硬编码 `timeout=45.0` 与 `max_tokens=4096`：面对多份长教案，模型极易超 45s 超时，或输出超过 4096 tokens / 含 `<think>` 思考链导致 JSON 未闭合截断、`_extract_json_object` 解析失败返回 `None`；
+  - 异常仅打印到后台 `logger.warning`，未持久化或透传给前端展示。
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
@@ -720,3 +734,10 @@ domain: project-planning
   1. **统一代理绕过工厂 ([http_client.py](file:///d:/MeiWenfeng-Classroom/backend/services/http_client.py))**：实现 `normalize_local_url()`（`localhost` → `127.0.0.1` 防 IPv6 与 TUN Fake-IP 劫持）、`is_local_or_private_host()` / `should_trust_env()`（覆盖回环 `127.0.0.0/8`/`::1`/`0.0.0.0`、`.local` 及 RFC1918 局域网段 `10.x`/`172.16-31.x`/`192.168.x`/`169.254.x`）、`create_openai_client()`（本地/内网注入 `httpx.Client(trust_env=False)`，公网域名保留 `trust_env=True` 走 Sparkle 代理）与幂等 `ensure_local_no_proxy_env()`；
   2. **全后端调用点与启动脚本覆盖 ([main.py](file:///d:/MeiWenfeng-Classroom/backend/main.py) / [start.bat](file:///d:/MeiWenfeng-Classroom/start.bat) / [routers/models.py](file:///d:/MeiWenfeng-Classroom/backend/routers/models.py) / [agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) / [compact_service.py](file:///d:/MeiWenfeng-Classroom/backend/services/compact_service.py) / [memory_decay.py](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) / [routers/memory.py](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py) / [curator/service.py](file:///d:/MeiWenfeng-Classroom/backend/curator/service.py) / [external_rag_client.py](file:///d:/MeiWenfeng-Classroom/backend/services/external_rag_client.py) / [agent_tools.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py))**：全链路接入代理绕过策略，同时补齐 `_update_model_max_tokens_task` 探测本地 `/models` 时的 `Authorization` 请求头；
   3. **TDD 回归闭环**：新增 [test_http_client_proxy.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_http_client_proxy.py)（含真实本机 TCP HTTP Server + 毒化 `HTTP_PROXY` 模拟 Sparkle 实测）并升级 [test_compact_routing.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_compact_routing.py) 与 [test_memory_decay_routing.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_memory_decay_routing.py)；实测后端 `pytest -m "not slow" -q` **`298 passed, 2 deselected`**。
+
+### 68. [已解决 / 前后端响应契约错位] 修复助手回复下方 👍/👎 按钮点击后未解析 `data.receipt` 导致界面无状态反馈
+- **现象描述**：点击助手回复下方 👍 / 👎 按钮时后端已落库切换，但前端按钮不高亮也不显示「已撤回本轮副作用」徽章。
+- **解决路线（TDD 闭环）**：
+  1. 修复 [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx#L1672-L1684) 中 `handleTurnFeedback`，正确从 `const receipt = data?.receipt || data || {}` 读取 `receipt.is_liked` 与 `receipt.is_rolled_back` 更新消息状态；
+  2. 在 [App.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.test.jsx) 新增真实后端 `{"status": "success", "receipt": {...}}` 信封契约集成测试，完整覆盖 👍 点赞激活、👎 撤回柔化+徽章、以及再次点击 👎 恢复且保持 👍 独立；
+  3. 实测前端全量单测 **`11 个测试文件 / 123 passed`**，Vite 生产构建通过（`587ms`）。

@@ -1670,13 +1670,14 @@ export default function App() {
       });
       if (!res.ok) return;
       const data = await res.json();
+      const receipt = data?.receipt || data || {};
       setMessages((prev) =>
         prev.map((m) =>
           m.turn_id === turnId
             ? {
                 ...m,
-                is_liked: data.is_liked ?? m.is_liked,
-                is_rolled_back: data.is_rolled_back ?? m.is_rolled_back,
+                is_liked: receipt.is_liked ?? m.is_liked,
+                is_rolled_back: receipt.is_rolled_back ?? m.is_rolled_back,
               }
             : m
         )

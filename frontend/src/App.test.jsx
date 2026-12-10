@@ -661,5 +661,84 @@ describe('App Component Top-Level Integration (TDD)', () => {
       expect(lesson3Btn.textContent).toContain('课时 3 · 地支六冲');
     });
   });
+
+  it('updates 👍 liked and 👎 reversible rollback UI state immediately from backend receipt envelope (Bug #68)', async () => {
+    const baseFetch = global.fetch;
+    let liked = 0;
+    let rolledBack = 0;
+
+    global.fetch = vi.fn((url, options = {}) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/sessions') && !urlStr.includes('/save')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ([
+            {
+              id: 'sess_fb_bug68',
+              title: '反馈实测会话',
+              course_id: 'default',
+              messages: [
+                { role: 'user', content: '你好' },
+                {
+                  role: 'assistant',
+                  content: '这是一条可点赞和撤回的回复。',
+                  turn_id: 'turn_bug68_1',
+                  is_liked: 0,
+                  is_rolled_back: 0,
+                },
+              ],
+            },
+          ]),
+        });
+      }
+      if (urlStr.includes('/api/chat/turns/turn_bug68_1/feedback')) {
+        const body = JSON.parse(options.body || '{}');
+        if (body.action === 'like') liked = liked ? 0 : 1;
+        if (body.action === 'toggle_rollback') rolledBack = rolledBack ? 0 : 1;
+        // Exact real backend response shape: nested inside `receipt`
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            status: 'success',
+            receipt: {
+              turn_id: 'turn_bug68_1',
+              is_liked: liked,
+              is_rolled_back: rolledBack,
+            },
+          }),
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    const { container } = render(<App />);
+
+    const likeBtn = await screen.findByRole('button', { name: '点赞认可' }, { timeout: 3000 });
+    const rbBtn = screen.getByRole('button', { name: '撤回本轮影响' });
+
+    // 1. Click 👍 -> button immediately enters `.liked` state
+    fireEvent.click(likeBtn);
+    await waitFor(() => {
+      expect(likeBtn).toHaveClass('liked');
+      expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // 2. Click 👎 -> button & bubble enter `.rolled-back` state and badge appears
+    fireEvent.click(rbBtn);
+    await waitFor(() => {
+      const undoBtn = screen.getByRole('button', { name: '取消撤回并恢复' });
+      expect(undoBtn).toHaveClass('rolled-back');
+      expect(screen.getByText('已撤回本轮副作用（再次点击可恢复）')).toBeInTheDocument();
+      expect(container.querySelector('.message-bubble.rolled-back')).toBeInTheDocument();
+    });
+
+    // 3. Click 👎 again -> restores cleanly while keeping 👍 independent
+    fireEvent.click(screen.getByRole('button', { name: '取消撤回并恢复' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '撤回本轮影响' })).not.toHaveClass('rolled-back');
+      expect(screen.queryByText('已撤回本轮副作用（再次点击可恢复）')).not.toBeInTheDocument();
+      expect(likeBtn).toHaveClass('liked');
+    });
+  });
 });
 
