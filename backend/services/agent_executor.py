@@ -7,6 +7,7 @@ import httpx
 import copy
 
 from backend.services.agent_tools import TOOL_REGISTRY
+from backend.services.http_client import create_openai_client
 from backend.services.stream_parser import StreamParser
 from backend.services.tool_engine import ToolExecutionEngine
 
@@ -17,7 +18,11 @@ class LLMClientProtocol(Protocol):
 class OpenAILLMClient:
     """纯粹的 OpenAI 协议流式客户端，不包含任何业务逻辑和工具解析"""
     def __init__(self, api_key: str, base_url: str, model_id: str):
-        self.client = OpenAI(api_key=api_key or "no-key-required", base_url=base_url)
+        self.client = create_openai_client(
+            api_key=api_key or "no-key-required",
+            base_url=base_url,
+            openai_cls=OpenAI,
+        )
         self.model_id = model_id
 
     def stream_completion(self, messages: List[Dict[str, str]], **kwargs) -> Generator[Dict[str, Any], None, None]:

@@ -20,29 +20,7 @@ domain: project-planning
 > - **2026-12-10 Phase 4 完成**：`#63`（[`ISSUE-73`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-73) & `ISSUE-01`）已通过 `/grill-me` 对齐与 6 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 5 完成**：`#64`、`#65`（[`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）已通过 `/grill-me` 对齐与 5 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 6 完成**：[`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选，提交 `01c86fd`）已全量落地，`PLAN-05` 六期收官。
-
-### 66. [待修复 / 网络代理兼容] 开启 Sparkle 系统代理时，后端无法连通本机回环模型端点（`http://127.0.0.1:18200/v1`）
-- **现象描述 (What happened)**：在 Windows 环境下开启 Sparkle 代理软件后，课堂系统无法读取或连通配置为本机回环地址的模型服务（如 `http://127.0.0.1:18200/v1`），表现为拉取模型列表或发起对话失败。
-- **预期行为 (What I expected)**：即使系统处于开启 Sparkle 代理的状态，只要模型配置指向本机回环地址（`127.0.0.1`、`localhost`、`::1`），系统应自动绕过系统代理直连本机端口；同时指向公网域名（如 OpenAI / Gemini / 外部中转）的请求依然正常走系统代理，两者互不冲突。
-- **复现步骤 (Steps to reproduce)**：
-  1. 在 Windows 本机启动监听于 `http://127.0.0.1:18200/v1` 的本地 OpenAI 兼容模型网关或服务；
-  2. 开启 Sparkle 代理（系统代理生效）；
-  3. 在随身课堂的 API 配置中填入 `http://127.0.0.1:18200/v1`，尝试拉取模型列表或发起课堂对话，触发连接失败。
-- **根因与调查方向 (Additional context)**：
-  - 后端各模型/HTTP 客户端（拉取 `/models`、流式对话、上下文压缩、记忆整理、教务整理与外部 RAG 探测）默认使用系统环境代理（`trust_env=True`）；
-  - 在 Windows 上 `httpx` 会读取系统代理配置，但不会自动套用 Windows 注册表的 `ProxyOverride` 绕过列表，导致发往 `127.0.0.1` 的请求被错误转入 Sparkle 代理。
-  - 修复方向：抽离统一的 HTTP/OpenAI 客户端工厂，按目标 URL 的 `hostname` 判断是否为本机回环地址（`127.0.0.1` / `localhost` / `::1`），是则自动传入 `httpx.Client(trust_env=False)` 直连，非回环地址保留默认代理行为。
-
-### 67. [待修复 / 会话回滚一致性] 编辑并重新发送历史消息时，未联动撤回对应轮次产生的 `References/` 教案与 `glossary` 等副作用
-- **现象描述 (What happened)**：用户点击历史消息的「编辑并重新发送」触发逐轮回滚后，虽然对话记录、长期记忆条目与记忆向量被回滚，但被撤回轮次里 AI 已经写入的 `References/` 教案文件（及其知识库向量切片）、`glossary` 术语条目、`LDRs` 易错点与作业单等副作用不会被同步撤销，导致档案库和术语表中残留作废轮次的“幽灵产物”。
-- **预期行为 (What I expected)**：当用户编辑并重新发送某条历史消息时，系统在 LIFO 倒序回滚被覆盖轮次的过程中，应复用单轮副作用回执机制（`ISSUE-75`）一并撤回对应轮次产生的 `References/` 文档（含向量清理与 Git 追溯）、`glossary` 术语、`LDRs` 与作业单（若用户此前已点过 👎 撤回该轮，则保持幂等不重复反向恢复）；并在删除整条会话时具备一致的防污染治理。
-- **复现步骤 (Steps to reproduce)**：
-  1. 在课堂中发起一轮对话，使 AI 生成一份 `References/` 教案文档并收录一条 `glossary` 术语；
-  2. 点击上一条用户消息的「编辑并重新发送」，修改提问并重新发送；
-  3. 打开「知识与微课档案库」查看 `References/` 与 `Settings/glossary.json`（或数据库查看器中的 `glossary` 表），发现原轮次生成的教案和术语依然残留。
-- **根因与调查方向 (Additional context)**：
-  - 当前会话单步回滚接口仅清理 `chat_messages`、`memory_logs` 与 `conversation_memory` 向量，尚未读取被删助手消息绑定的 `turn_id` 去触发单轮副作用回执（`turn_side_effects`）的撤回流程；
-  - 需注意幂等性：仅对 `is_rolled_back == 0` 的回执执行单向撤回（避免把用户已经手动点 👎 撤回的轮次误“二次翻转”成恢复状态），且按从新到旧的 LIFO 顺序逐轮回滚以保持工作区 Git 线性一致。
+> - **当前活跃缺陷池清零 (`0` 项未修复 Bug)**（`#66` Sparkle 代理回环直连与 `#67` 编辑重发副作用联动均已闭环归档）。
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
@@ -727,3 +705,18 @@ domain: project-planning
   2. **档案库零 Emoji「教务整理（白提子）」工作台 ([KnowledgeLibraryModal.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) / [index.css](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css))**：一屏集成一键整理教案与术语、自然语言调整 `Settings` 配置、工作日志时间轴、展开查看 Git Diff 与一键线性撤销回滚。
   3. **收口 `#64` 与 `#65` ([course_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/course_manager.py) / [routers/course.py](file:///d:/MeiWenfeng-Classroom/backend/routers/course.py) / [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) / [02_learning_engine_arch.md](file:///d:/MeiWenfeng-Classroom/docs/planning/02_learning_engine_arch.md))**：新增 `list_unified_courses()` 统一合并 DB 与磁盘课程列表；`POST /api/chat/course/active` 补齐 `is_in_lesson` 409 上课锁；删除 `App.jsx` 遗留死回调 `onFileClick`；在 `PLAN-02` 明确裁剪 `<community_delegate>` 并由原生 `web_search` + `read_url_content` 取代。
   4. **TDD 回归闭环**：新增 [test_curator_engine.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_engine.py) 并扩展 [KnowledgeLibraryModal.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx)；实测后端 `pytest -m "not slow" -q` **`290 passed, 2 deselected`**（49.20s），前端 `11` 个测试文件 **`129 passed`**（9.62s），Vite 生产构建通过（482ms）。
+
+### 67. [已解决 / 会话回滚一致性] 「编辑并重新发送」联动单轮副作用回执 (`turn_side_effects`) 与 LIFO 幂等撤回
+- **现象描述**：点击历史消息的「编辑并重新发送」仅清理对话记录与记忆切片，未同步撤回该轮产出的 `References/` 教案、`glossary` 术语、`LDRs` 易错点、作业单及好感/课时进度快照。
+- **解决路线（`/grill-me` 两点定案 + 垂直 TDD 落地）**：
+  1. **幂等单向撤回与 LIFO 快照推进 ([turn_feedback.py](file:///d:/MeiWenfeng-Classroom/backend/services/turn_feedback.py))**：新增 `ensure_turn_rolled_back()`（仅对 `is_rolled_back == 0` 的轮次执行单向撤回，避免把已手动点 👎 撤回的轮次误翻回恢复态）与 `find_turn_id_by_memory_log_id()`；将 `is_latest_turn` 判定收紧为最新活跃未回滚轮次（`is_rolled_back = 0`），使多轮 LIFO 回滚可逐轮准确回退好感度与课时进度快照；
+  2. **单步回滚接口全联动 ([routers/memory.py](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py))**：`POST /api/chat/sessions/{session_id}/rollback_step` 按 `chat_messages.turn_id` → 请求透传 `turn_id` → `memory_log_id` 反查三级定位回执，联动撤回 `References/`（Git 回滚 + Chroma 清理重刷）、`glossary`（含 `Settings/glossary.json` 镜像）、`LDRs`（含 `LDRs/ldr_tracker.md` 镜像）、`course_assignments`、`memory_logs` 与最新轮快照；保持「删除整条历史会话」独立不动已沉淀教案与术语；
+  3. **前端透传与状态即时刷新 ([rollbackService.js](file:///d:/MeiWenfeng-Classroom/frontend/src/services/rollbackService.js) / [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx))**：`executeRecursiveRollback` 按 LIFO 透传助手消息 `turn_id`，`handleEditAndResend` 回滚完成后立即刷新 `fetchStatus()` 与 `fetchMemoryStatus()`；
+  4. **TDD 回归闭环**：扩展 [test_memory_rollback.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_memory_rollback.py) 与 [rollbackService.test.js](file:///d:/MeiWenfeng-Classroom/frontend/src/services/rollbackService.test.js)；实测后端 `pytest -m "not slow" -q` **`295 passed, 2 deselected`**，前端 `11` 个测试文件 **`122 passed`**，Vite 生产构建通过（635ms）。
+
+### 66. [已解决 / 网络代理兼容] 开启 Sparkle 系统代理/TUN 时，后端自动绕过代理直连本机回环与局域网内网端点
+- **现象描述**：在 Windows 开启 Sparkle（系统代理 / TUN）状态下，后端所有默认 `trust_env=True` 的 `httpx` / `OpenAI` 客户端会误将发往 `http://127.0.0.1:18200/v1` 等本地模型的请求转发至代理端口导致拒连。
+- **解决路线（`/grill-me` 对齐 + 真实回环 TCP 探针 TDD）**：
+  1. **统一代理绕过工厂 ([http_client.py](file:///d:/MeiWenfeng-Classroom/backend/services/http_client.py))**：实现 `normalize_local_url()`（`localhost` → `127.0.0.1` 防 IPv6 与 TUN Fake-IP 劫持）、`is_local_or_private_host()` / `should_trust_env()`（覆盖回环 `127.0.0.0/8`/`::1`/`0.0.0.0`、`.local` 及 RFC1918 局域网段 `10.x`/`172.16-31.x`/`192.168.x`/`169.254.x`）、`create_openai_client()`（本地/内网注入 `httpx.Client(trust_env=False)`，公网域名保留 `trust_env=True` 走 Sparkle 代理）与幂等 `ensure_local_no_proxy_env()`；
+  2. **全后端调用点与启动脚本覆盖 ([main.py](file:///d:/MeiWenfeng-Classroom/backend/main.py) / [start.bat](file:///d:/MeiWenfeng-Classroom/start.bat) / [routers/models.py](file:///d:/MeiWenfeng-Classroom/backend/routers/models.py) / [agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) / [compact_service.py](file:///d:/MeiWenfeng-Classroom/backend/services/compact_service.py) / [memory_decay.py](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) / [routers/memory.py](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py) / [curator/service.py](file:///d:/MeiWenfeng-Classroom/backend/curator/service.py) / [external_rag_client.py](file:///d:/MeiWenfeng-Classroom/backend/services/external_rag_client.py) / [agent_tools.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py))**：全链路接入代理绕过策略，同时补齐 `_update_model_max_tokens_task` 探测本地 `/models` 时的 `Authorization` 请求头；
+  3. **TDD 回归闭环**：新增 [test_http_client_proxy.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_http_client_proxy.py)（含真实本机 TCP HTTP Server + 毒化 `HTTP_PROXY` 模拟 Sparkle 实测）并升级 [test_compact_routing.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_compact_routing.py) 与 [test_memory_decay_routing.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_memory_decay_routing.py)；实测后端 `pytest -m "not slow" -q` **`298 passed, 2 deselected`**。

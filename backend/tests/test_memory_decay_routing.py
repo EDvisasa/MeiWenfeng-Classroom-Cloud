@@ -30,11 +30,13 @@ def test_generate_summary_preserves_local_model_routing():
          patch("time.sleep"):
         result = generate_summary("这是一段测试对话内容", "请生成纪要")
 
-    # Verify OpenAI was initialized with the LOCAL base_url, NOT https://gcli.ggchan.dev/v1
-    mock_openai_cls.assert_called_once_with(
-        api_key="no-key-required",
-        base_url="http://127.0.0.1:8091/v1/"
-    )
+    # Verify OpenAI was initialized with the LOCAL base_url and trust_env=False proxy bypass (Bug #66)
+    mock_openai_cls.assert_called_once()
+    init_kwargs = mock_openai_cls.call_args.kwargs
+    assert init_kwargs["api_key"] == "no-key-required"
+    assert init_kwargs["base_url"] == "http://127.0.0.1:8091/v1/"
+    assert "http_client" in init_kwargs
+    assert getattr(init_kwargs["http_client"], "_trust_env", True) is False
 
     # Verify the completion request was sent with the active model's selected_model_id
     mock_client.chat.completions.create.assert_called_once()

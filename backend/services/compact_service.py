@@ -99,8 +99,13 @@ def call_llm_for_summary(messages: List[Dict[str, Any]]) -> str:
     if not full_convo_text:
         return ""
 
-    safe_base_url = base_url.replace("://localhost:", "://127.0.0.1:")
-    client = OpenAI(api_key=api_key or "no-key-required", base_url=safe_base_url)
+    from backend.services.http_client import create_openai_client
+
+    client = create_openai_client(
+        api_key=api_key or "no-key-required",
+        base_url=base_url,
+        openai_cls=OpenAI,
+    )
 
     try:
         response = client.chat.completions.create(

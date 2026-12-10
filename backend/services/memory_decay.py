@@ -60,8 +60,13 @@ def generate_summary(text: str, prompt: str) -> str:
         
     prompt += "\\n【重要指令】：请直接输出纯文本总结，绝对不要包含任何 Markdown 格式或多余的换行，并且整段文字必须严格以完整的中文句号“。”结尾。"
 
-    safe_base_url = base_url.replace("://localhost:", "://127.0.0.1:")
-    client = OpenAI(api_key=api_key or "no-key-required", base_url=safe_base_url)
+    from backend.services.http_client import create_openai_client
+
+    client = create_openai_client(
+        api_key=api_key or "no-key-required",
+        base_url=base_url,
+        openai_cls=OpenAI,
+    )
     
     for attempt in range(3):
         try:

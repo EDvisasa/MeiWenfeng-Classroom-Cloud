@@ -19,6 +19,10 @@ load_dotenv(os.path.join(ROOT_DIR, ".env"))
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 os.environ.setdefault("LITELLM_TELEMETRY", "False")
 
+# Bug #66: 确保进程级 NO_PROXY 包含本机回环地址，防止 Sparkle 等代理劫持本地服务
+from backend.services.http_client import ensure_local_no_proxy_env
+ensure_local_no_proxy_env()
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup (currently handled globally, can be moved here later)

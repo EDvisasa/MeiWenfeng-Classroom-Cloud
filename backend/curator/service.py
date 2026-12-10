@@ -71,6 +71,7 @@ def _default_llm_json_caller(system_prompt: str, user_prompt: str) -> Optional[D
     """Calls active model via model_router using an isolated one-shot OpenAI client."""
     try:
         from openai import OpenAI
+        from backend.services.http_client import create_openai_client
         from backend.services.model_router import get_active_model
 
         model_info = get_active_model()
@@ -80,7 +81,12 @@ def _default_llm_json_caller(system_prompt: str, user_prompt: str) -> Optional[D
         if not base_url:
             return None
 
-        client = OpenAI(base_url=base_url, api_key=api_key, timeout=45.0)
+        client = create_openai_client(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=45.0,
+            openai_cls=OpenAI,
+        )
         resp = client.chat.completions.create(
             model=model_id,
             messages=[

@@ -4,6 +4,12 @@ set PYTHONUTF8=1
 set LITELLM_LOCAL_MODEL_COST_MAP=True
 set LITELLM_TELEMETRY=False
 set HF_HUB_DISABLE_TELEMETRY=1
+if defined NO_PROXY (
+  set "NO_PROXY=%NO_PROXY%,127.0.0.1,localhost,::1"
+) else (
+  set "NO_PROXY=127.0.0.1,localhost,::1"
+)
+set "no_proxy=%NO_PROXY%"
 title Mei Wenfeng Classroom - Launcher
 
 echo ==========================================

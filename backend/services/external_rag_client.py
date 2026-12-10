@@ -31,8 +31,9 @@ class ExternalRAGClient(RAGClient):
         if not self.base_url:
             return []
         try:
-            safe_url = self.base_url.replace("://localhost:", "://127.0.0.1:")
-            with httpx.Client(timeout=10.0) as client:
+            from backend.services.http_client import normalize_local_url, should_trust_env
+            safe_url = normalize_local_url(self.base_url)
+            with httpx.Client(timeout=10.0, trust_env=should_trust_env(safe_url)) as client:
                 resp = client.post(
                     f"{safe_url}/retrieve",
                     json={"query": query, "top_k": n_results},
@@ -53,8 +54,9 @@ class ExternalRAGClient(RAGClient):
         if not self.base_url:
             return {"status": "error", "message": "未配置外部 RAG 接口地址"}
         try:
-            safe_url = self.base_url.replace("://localhost:", "://127.0.0.1:")
-            with httpx.Client(timeout=30.0) as client:
+            from backend.services.http_client import normalize_local_url, should_trust_env
+            safe_url = normalize_local_url(self.base_url)
+            with httpx.Client(timeout=30.0, trust_env=should_trust_env(safe_url)) as client:
                 for filename, content in files_content.items():
                     short_name = filename.split("/")[-1].split("\\")[-1]
                     files = {"file": (short_name, content.encode("utf-8"), "text/markdown")}
@@ -72,8 +74,9 @@ class ExternalRAGClient(RAGClient):
         if not self.base_url:
             return {"status": "error", "message": "未配置外部 RAG 接口地址"}
         try:
-            safe_url = self.base_url.replace("://localhost:", "://127.0.0.1:")
-            with httpx.Client(timeout=5.0) as client:
+            from backend.services.http_client import normalize_local_url, should_trust_env
+            safe_url = normalize_local_url(self.base_url)
+            with httpx.Client(timeout=5.0, trust_env=should_trust_env(safe_url)) as client:
                 resp = client.get(f"{safe_url}/status", headers=self._headers)
                 if resp.status_code == 200:
                     return {"status": "success", "documents": {}, "message": "外部 RAG 服务连接正常"}

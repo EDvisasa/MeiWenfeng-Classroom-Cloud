@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Body, BackgroundTasks
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
 from backend.database import get_db_connection
+from backend.services.http_client import normalize_local_url, should_trust_env
 
 router = APIRouter(prefix="/api/chat", tags=["models"])
 
@@ -47,7 +48,7 @@ def detect_and_update_max_tokens(model_id: int):
             conn.close()
             return
 
-        cursor.execute("SELECT name, base_url, selected_model_id FROM model_config WHERE id = ?", (model_id,))
+        cursor.execute("SELECT name, base_url, api_key, selected_model_id FROM model_config WHERE id = ?", (model_id,))
         row = cursor.fetchone()
         if not row:
             conn.close()
@@ -55,15 +56,19 @@ def detect_and_update_max_tokens(model_id: int):
             
         model_name = row["name"]
         base_url = row["base_url"]
+        api_key = row["api_key"]
         target_model = row["selected_model_id"] or row["name"]
         
         api_val = None
         # 2. 通过请求 base_url/models 探测 (优先)
         try:
-            safe_base_url = base_url.replace("://localhost:", "://127.0.0.1:")
+            safe_base_url = normalize_local_url(base_url)
             url = f"{safe_base_url.rstrip('/')}/models"
-            with httpx.Client(timeout=5.0) as client:
-                resp = client.get(url)
+            probe_headers = {}
+            if api_key and api_key != "none" and api_key.strip() != "":
+                probe_headers["Authorization"] = f"Bearer {api_key}"
+            with httpx.Client(timeout=5.0, trust_env=should_trust_env(url)) as client:
+                resp = client.get(url, headers=probe_headers)
                 if resp.status_code == 200:
                     data = resp.json().get("data", [])
                     for m in data:
@@ -234,10 +239,10 @@ def get_available_models(base_url: str, api_key: str = None, protocol: str = "op
         headers["Authorization"] = f"Bearer {api_key}"
         
     try:
-        # Avoid IPv6 connection issues on Windows with httpx by mapping localhost to 127.0.0.1
-        safe_base_url = base_url.replace("://localhost:", "://127.0.0.1:")
+        # Avoid IPv6 / Sparkle TUN DNS & system proxy interception for local/LAN endpoints (Bug #66)
+        safe_base_url = normalize_local_url(base_url)
         url = f"{safe_base_url.rstrip('/')}/models"
-        with httpx.Client(timeout=10.0) as client:
+        with httpx.Client(timeout=10.0, trust_env=should_trust_env(url)) as client:
             resp = client.get(url, headers=headers)
             if resp.status_code == 200:
                 data = resp.json()

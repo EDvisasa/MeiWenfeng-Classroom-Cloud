@@ -722,8 +722,9 @@ class ReadUrlContentTool(AgentTool):
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
             }
             
-            # Use a slightly longer timeout for heavy pages
-            with httpx.Client(timeout=15.0, follow_redirects=True) as client:
+            # Use a slightly longer timeout for heavy pages; bypass system proxy for local/LAN URLs (Bug #66)
+            from backend.services.http_client import should_trust_env
+            with httpx.Client(timeout=15.0, follow_redirects=True, trust_env=should_trust_env(url)) as client:
                 response = client.get(url, headers=headers)
                 response.raise_for_status()
                 html_content = response.text
