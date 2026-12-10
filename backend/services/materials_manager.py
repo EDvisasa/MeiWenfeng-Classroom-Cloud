@@ -43,6 +43,25 @@ class MaterialsManager:
         ".css", ".sql", ".yaml", ".yml", ".xml", ".java", ".go", ".rs",
     }
 
+    DELETABLE_CATEGORIES = {"References", "Sandbox", "Lessons"}
+
+    @classmethod
+    def _is_allowed_deletable_path(cls, rel_path: str, safe_path: str) -> bool:
+        norm_rel = (rel_path or "").replace("\\", "/").strip().lstrip("/")
+        if "/" not in norm_rel:
+            return False
+        top_dir = norm_rel.split("/", 1)[0]
+        if top_dir not in cls.DELETABLE_CATEGORIES:
+            return False
+        ext = os.path.splitext(safe_path)[1].lower()
+        if top_dir == "References":
+            return ext == ".md"
+        if top_dir == "Lessons":
+            return ext in {".md", ".html"}
+        if top_dir == "Sandbox":
+            return ext in cls.SANDBOX_EDITABLE_EXTS
+        return False
+
     @classmethod
     def _is_allowed_editable_path(cls, rel_path: str, safe_path: str) -> bool:
         norm_rel = (rel_path or "").replace("\\", "/").strip().lstrip("/")
@@ -214,3 +233,14 @@ class MaterialsManager:
         with open(safe_path, "w", encoding="utf-8") as f:
             f.write(content)
         return True
+
+    @classmethod
+    def delete_material(cls, rel_path: str, course_id: Optional[str] = None) -> str:
+        """Deletes a file strictly under References/, Sandbox/, or Lessons/ with path traversal protection."""
+        safe_path = cls._get_safe_path(rel_path, course_id=course_id, require_md=False)
+        if not cls._is_allowed_deletable_path(rel_path, safe_path):
+            raise ValueError("Forbidden: Only files under References/, Sandbox/, or Lessons/ may be deleted")
+        if not os.path.exists(safe_path) or not os.path.isfile(safe_path):
+            raise FileNotFoundError(f"Document not found: {rel_path}")
+        os.remove(safe_path)
+        return (rel_path or "").replace("\\", "/").strip().lstrip("/")

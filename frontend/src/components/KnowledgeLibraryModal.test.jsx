@@ -663,4 +663,107 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
 
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
+
+  it('15. Shows pure-SVG hover delete on References/Sandbox/Lessons (hides on Settings/LDRs & drafting lock), supports inline confirm/cancel, deletes via API, and clears open preview', async () => {
+    let dynamicTree = [
+      { category: 'Lessons', files: [{ name: '01_intro', path: 'Lessons/01_intro.md' }] },
+      { category: 'LDRs', files: [{ name: '001_mistake', path: 'LDRs/001_mistake.md' }] },
+      { category: 'References', files: [{ name: '01_gpio_note', path: 'References/01_gpio_note.md' }] },
+      { category: 'Sandbox', files: [{ name: 'lesson_01/draft.py', path: 'Sandbox/lesson_01/draft.py' }] },
+      { category: 'Settings', files: [{ name: 'user_mission', path: 'Settings/user_mission.md' }] },
+    ];
+    const deleteCalls = [];
+    const onFileSaved = vi.fn();
+
+    const baseFetch = global.fetch;
+    global.fetch = vi.fn((url, options) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/materials/tree')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ knowledge_tree: dynamicTree }),
+        });
+      }
+      if (urlStr.includes('/api/chat/materials/content')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ content: '# GPIO Note Content' }),
+        });
+      }
+      if (urlStr.includes('/api/chat/materials/delete')) {
+        const body = JSON.parse(options?.body || '{}');
+        deleteCalls.push(body);
+        dynamicTree = dynamicTree.map((g) => ({
+          ...g,
+          files: g.files.filter((f) => f.path !== body.path),
+        }));
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              status: 'success',
+              path: body.path,
+              course_id: body.course_id || 'default',
+              removed_chunks: 2,
+              git_commit: 'abc1234',
+            }),
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    const { container, rerender } = render(
+      <KnowledgeLibraryModal isOpen={true} onClose={vi.fn()} onFileSaved={onFileSaved} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('01_gpio_note')).toBeInTheDocument();
+      expect(screen.getByText('user_mission')).toBeInTheDocument();
+      expect(screen.getByText('001_mistake')).toBeInTheDocument();
+    });
+
+    // Allowed categories have pure-SVG delete button; Settings/LDRs do not
+    const refDelBtn = screen.getByRole('button', { name: '删除文档 01_gpio_note' });
+    expect(refDelBtn.querySelector('svg')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '删除文档 01_intro' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '删除文档 lesson_01/draft.py' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除文档 user_mission' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除文档 001_mistake' })).not.toBeInTheDocument();
+
+    // Clicking delete opens inline confirm/cancel without opening the file; cancel reverts cleanly
+    fireEvent.click(refDelBtn);
+    expect(screen.getByRole('button', { name: '确认' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+    expect(screen.queryByText('GPIO Note Content')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(deleteCalls).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '确认' })).not.toBeInTheDocument();
+
+    // Open References/01_gpio_note.md first, then delete and confirm
+    fireEvent.click(screen.getByText('01_gpio_note'));
+    await waitFor(() => {
+      expect(screen.getByText('GPIO Note Content')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '删除文档 01_gpio_note' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+
+    await waitFor(() => {
+      expect(deleteCalls).toEqual([{ path: 'References/01_gpio_note.md', course_id: 'default' }]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('01_gpio_note')).not.toBeInTheDocument();
+      expect(screen.queryByText('GPIO Note Content')).not.toBeInTheDocument();
+    });
+    expect(onFileSaved).toHaveBeenCalled();
+
+    // Drafting read-only lock hides all delete buttons
+    rerender(<KnowledgeLibraryModal isOpen={true} onClose={vi.fn()} isDrafting={true} />);
+    await waitFor(() => {
+      expect(container.querySelectorAll('.kl-file-delete-btn')).toHaveLength(0);
+    });
+
+    expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
+  });
 });

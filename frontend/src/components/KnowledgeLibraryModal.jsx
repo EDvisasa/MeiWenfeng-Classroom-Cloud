@@ -87,8 +87,18 @@ const Icons = {
     <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
       <path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h9A1.5 1.5 0 0 1 14 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-11zM3.5 2a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-11a.5.5 0 0 0-.5-.5h-9zM5 5h6v1H5V5zm0 2.5h6v1H5v-1zM5 10h4v1H5v-1z" />
     </svg>
+  ),
+  Trash: () => (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 4h11" />
+      <path d="M6 4V2.5a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8V4" />
+      <path d="M4 4l.7 9a1.2 1.2 0 0 0 1.2 1.1h4.2a1.2 1.2 0 0 0 1.2-1.1L12 4" />
+      <path d="M6.6 7v4.2M9.4 7v4.2" />
+    </svg>
   )
 };
+
+const DELETABLE_CATEGORIES = new Set(['References', 'Sandbox', 'Lessons']);
 
 const categoryLabels = {
   Lessons: '理论课时',
@@ -128,10 +138,12 @@ const KnowledgeLibraryModal = ({
   const [newCourseName, setNewCourseName] = useState('');
   const [createCourseError, setCreateCourseError] = useState('');
 
-  // Saving state
+  // Saving & deleting state
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmittingHw, setIsSubmittingHw] = useState(false);
   const [saveStatus, setSaveStatus] = useState(null);
+  const [confirmDeletePath, setConfirmDeletePath] = useState(null);
+  const [deletingPath, setDeletingPath] = useState(null);
   const prevIsOpenRef = React.useRef(false);
 
   // LDR Spaced-Repetition Panel state (ISSUE-72)
@@ -361,6 +373,43 @@ const KnowledgeLibraryModal = ({
     }
   };
 
+  // Delete a document under References/, Sandbox/, or Lessons/
+  const handleDeleteFile = useCallback(async (relPath) => {
+    if (!relPath || isDrafting) return;
+    setDeletingPath(relPath);
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/materials/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          path: relPath,
+          course_id: currentCourseId,
+        }),
+      });
+      if (res.ok) {
+        setConfirmDeletePath(null);
+        if (selectedFilePath === relPath) {
+          setSelectedFilePath(null);
+          setFileContent('');
+          setEditedContent('');
+          setMode('preview');
+          setSaveStatus(null);
+          setMobileView('tree');
+        }
+        await fetchTree(currentCourseId);
+        if (onFileSaved) onFileSaved(relPath, '', currentCourseId);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setSaveStatus({ type: 'error', text: err.detail || '删除失败' });
+      }
+    } catch (e) {
+      console.error('Failed to delete material', e);
+      setSaveStatus({ type: 'error', text: `删除失败: ${e.message}` });
+    } finally {
+      setDeletingPath(null);
+    }
+  }, [currentCourseId, fetchTree, isDrafting, onFileSaved, selectedFilePath]);
+
   // Fetch file content
   const loadFileContent = useCallback(async (relPath, courseId, desiredMode = 'preview') => {
     try {
@@ -393,6 +442,7 @@ const KnowledgeLibraryModal = ({
       const targetId = initialCourseId || 'default';
       setActiveWorkbenchView('file');
       setSaveStatus(null);
+      setConfirmDeletePath(null);
       if (initialFilePath) {
         setMobileView('workbench');
         if (targetId !== currentCourseId) {
@@ -427,6 +477,7 @@ const KnowledgeLibraryModal = ({
     setFileContent('');
     setEditedContent('');
     setSaveStatus(null);
+    setConfirmDeletePath(null);
     if (activeWorkbenchView === 'ldr') {
       fetchCourseLdrs(nextCourseId);
     } else if (activeWorkbenchView === 'curator') {
@@ -773,19 +824,74 @@ const KnowledgeLibraryModal = ({
                           ) : (
                             group.files.map(file => {
                               const isSelected = selectedFilePath === file.path;
+                              const canDelete = !isDrafting && DELETABLE_CATEGORIES.has(group.category);
+                              const isConfirmingDelete = confirmDeletePath === file.path;
+                              const isDeleting = deletingPath === file.path;
                               return (
                                 <div
                                   key={file.path}
-                                  className={`kl-file-item ${isSelected ? 'active' : ''}`}
+                                  className={`kl-file-item ${isSelected ? 'active' : ''}${canDelete ? ' deletable' : ''}${isConfirmingDelete ? ' confirming-delete' : ''}`}
                                   onClick={() => {
+                                    setConfirmDeletePath(null);
                                     setActiveWorkbenchView('file');
                                     loadFileContent(file.path, currentCourseId);
                                     setMobileView('workbench');
+                                  }}
+                                  onMouseLeave={() => {
+                                    if (isConfirmingDelete && !isDeleting) {
+                                      setConfirmDeletePath(null);
+                                    }
                                   }}
                                   title={file.path}
                                 >
                                   <span className="kl-file-icon"><Icons.FileText /></span>
                                   <span className="kl-file-name">{file.name}</span>
+                                  {canDelete && (
+                                    <div
+                                      className={`kl-file-actions${isConfirmingDelete ? ' confirming' : ''}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      {isConfirmingDelete ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="kl-file-confirm-btn danger"
+                                            disabled={isDeleting}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleDeleteFile(file.path);
+                                            }}
+                                          >
+                                            {isDeleting ? '...' : '确认'}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="kl-file-confirm-btn cancel"
+                                            disabled={isDeleting}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setConfirmDeletePath(null);
+                                            }}
+                                          >
+                                            取消
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="kl-file-delete-btn"
+                                          aria-label={`删除文档 ${file.name}`}
+                                          title="删除文档"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setConfirmDeletePath(file.path);
+                                          }}
+                                        >
+                                          <Icons.Trash />
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })

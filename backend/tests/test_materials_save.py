@@ -206,3 +206,92 @@ def test_settings_files_visible_sync_bidirectionally_to_db_and_commit_git(isolat
     commits = tracker.list_commits(limit=10)
     assert len(commits) >= 2
 
+
+def test_api_materials_delete_permissions_rag_cleanup_and_git_snapshot(isolate_materials_root, monkeypatch):
+    """TDD: Delete endpoint allows References/Sandbox/Lessons, blocks Settings/LDRs/traversal, removes ChromaDB vectors, and commits to workspace Git."""
+    from fastapi.testclient import TestClient
+    from backend.curator.git_tracker import WorkspaceGitTracker
+    from backend.main import app
+
+    cid = "delete_flow_course"
+    MaterialsManager.create_course(cid, "删除联动测试")
+    base = os.path.join(isolate_materials_root, "courses", cid)
+
+    # Seed files across all 5 categories
+    ref_file = os.path.join(base, "References", "01_gpio_note.md")
+    lesson_file = os.path.join(base, "Lessons", "01_intro.md")
+    lesson_html = os.path.join(base, "Lessons", "01_visual.html")
+    sandbox_file = os.path.join(base, "Sandbox", "lesson_01", "draft.py")
+    settings_file = os.path.join(base, "Settings", "user_mission.md")
+    ldr_file = os.path.join(base, "LDRs", "001_mistake.md")
+
+    os.makedirs(os.path.dirname(sandbox_file), exist_ok=True)
+    for fp, text in [
+        (ref_file, "# GPIO Note"),
+        (lesson_file, "# Lesson 1"),
+        (lesson_html, "<html><body>demo</body></html>"),
+        (sandbox_file, "print('draft')\n"),
+        (settings_file, "# Mission Objective\n"),
+        (ldr_file, "# LDR 1\n"),
+    ]:
+        with open(fp, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    # Commit initial baseline so deleting creates an actual traceable Git diff/commit
+    tracker = WorkspaceGitTracker(isolate_materials_root)
+    tracker.commit_changes("Seed initial files for delete test")
+    commits_before = len(tracker.list_commits(limit=20))
+
+    deleted_rag_sources = []
+
+    class DummyRag:
+        def delete_knowledge_source(self, source_key, dataset_name="Classroom_Knowledge", course_id=None):
+            deleted_rag_sources.append((source_key, dataset_name, course_id))
+            return 3
+
+    import backend.curator.rag_reindexer as reindexer_mod
+    monkeypatch.setattr(reindexer_mod, "get_rag_client", lambda: DummyRag())
+
+    client = TestClient(app)
+
+    # 1. Delete References/ file -> 200, file removed, ChromaDB source deleted, Git commit recorded
+    res_ref = client.post(
+        "/api/chat/materials/delete",
+        json={"path": "References/01_gpio_note.md", "course_id": cid},
+    )
+    assert res_ref.status_code == 200, res_ref.text
+    body = res_ref.json()
+    assert body["status"] == "success"
+    assert body["removed_chunks"] == 3
+    assert body["git_commit"]
+    assert not os.path.exists(ref_file)
+    assert ("References/01_gpio_note.md", "Classroom_Knowledge", cid) in deleted_rag_sources
+    assert len(tracker.list_commits(limit=20)) > commits_before
+
+    # 2. Delete Sandbox/ nested code file & Lessons/ .md / .html -> 200
+    for allowed_rel, disk_path in [
+        ("Sandbox/lesson_01/draft.py", sandbox_file),
+        ("Lessons/01_intro.md", lesson_file),
+        ("Lessons/01_visual.html", lesson_html),
+    ]:
+        r = client.post("/api/chat/materials/delete", json={"path": allowed_rel, "course_id": cid})
+        assert r.status_code == 200, f"Failed deleting {allowed_rel}: {r.text}"
+        assert not os.path.exists(disk_path)
+
+    # 3. Protected categories Settings/ and LDRs/ -> 403 and files remain intact
+    for protected_rel, disk_path in [
+        ("Settings/user_mission.md", settings_file),
+        ("LDRs/001_mistake.md", ldr_file),
+    ]:
+        r = client.post("/api/chat/materials/delete", json={"path": protected_rel, "course_id": cid})
+        assert r.status_code == 403, f"Expected 403 for {protected_rel}, got {r.status_code}"
+        assert os.path.exists(disk_path)
+
+    # 4. Path traversal -> 403; missing allowed file -> 404
+    r_trav = client.post("/api/chat/materials/delete", json={"path": "../outside.md", "course_id": cid})
+    assert r_trav.status_code == 403
+
+    r_missing = client.post("/api/chat/materials/delete", json={"path": "References/does_not_exist.md", "course_id": cid})
+    assert r_missing.status_code == 404
+
+

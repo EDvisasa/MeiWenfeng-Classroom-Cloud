@@ -401,6 +401,56 @@ def save_material(payload: Dict[str, Any] = Body(...), background_tasks: Backgro
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
+@router.post("/materials/delete")
+def delete_material(payload: Dict[str, Any] = Body(...)):
+    """删除指定课程下 References/、Sandbox/、Lessons/ 内的文档，并同步清理 ChromaDB 切片与记录工作区 Git 快照。"""
+    path = payload.get("path")
+    course_id = payload.get("course_id")
+    if not path:
+        raise HTTPException(status_code=400, detail="Missing path")
+
+    target_cid = course_id or "default"
+    try:
+        norm_path = MaterialsManager.delete_material(path, course_id=course_id)
+
+        removed_chunks = 0
+        try:
+            from backend.curator.rag_reindexer import remove_course_file
+
+            removed_chunks = remove_course_file(
+                norm_path,
+                course_id=target_cid,
+                dataset_name="Classroom_Knowledge",
+            )
+        except Exception as rag_err:
+            logger.warning(f"Failed to remove ChromaDB chunks for {target_cid}/{norm_path}: {rag_err}")
+
+        git_commit = None
+        try:
+            from backend.curator.git_tracker import WorkspaceGitTracker
+
+            tracker = WorkspaceGitTracker(MaterialsManager._get_materials_dir())
+            git_commit = tracker.commit_changes(f"Delete {target_cid}/{norm_path}")
+        except Exception as git_err:
+            logger.warning(f"Failed to record workspace git commit for delete {target_cid}/{norm_path}: {git_err}")
+
+        return {
+            "status": "success",
+            "path": norm_path,
+            "course_id": target_cid,
+            "removed_chunks": removed_chunks,
+            "git_commit": git_commit,
+        }
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @router.post("/update_affection")
 def update_affection(payload: Dict[str, Any] = Body(...)):
     """更新好感度值及动态属性值"""
