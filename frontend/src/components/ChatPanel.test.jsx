@@ -1577,4 +1577,65 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('TDD 34 [Bug #73]: renders zero-emoji cross-session uncompacted memory banner, triggers summarize, dismisses per session, and re-prompts on session switch', () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ baseSystemTokens: 100, system_prompt: '' }) }));
+    try {
+      const onSummarizeMemory = vi.fn();
+      const { container, rerender } = render(
+        <ChatPanel
+          {...makeBaseProps({
+            activeSessionId: 'sess_new_1',
+            crossSessionUncompactedCount: 4,
+            isSummarizingMemory: false,
+            onSummarizeMemory,
+          })}
+        />
+      );
+
+      const banner = container.querySelector('.cross-session-memory-banner');
+      expect(banner).toBeInTheDocument();
+      expect(banner.textContent).toContain('4');
+      expect(banner.textContent).toContain('未压缩归档');
+      expect(banner.querySelector('svg')).toBeInTheDocument();
+      expect(/\p{Extended_Pictographic}/u.test(banner.textContent)).toBe(false);
+
+      // Click primary action -> triggers onSummarizeMemory
+      fireEvent.click(screen.getByRole('button', { name: '立即压缩归档' }));
+      expect(onSummarizeMemory).toHaveBeenCalledTimes(1);
+
+      // Click secondary action -> dismisses for current session
+      fireEvent.click(screen.getByRole('button', { name: '暂不压缩' }));
+      expect(container.querySelector('.cross-session-memory-banner')).not.toBeInTheDocument();
+
+      // Switching to another session with remaining uncompacted turns re-shows banner
+      rerender(
+        <ChatPanel
+          {...makeBaseProps({
+            activeSessionId: 'sess_new_2',
+            crossSessionUncompactedCount: 4,
+            isSummarizingMemory: false,
+            onSummarizeMemory,
+          })}
+        />
+      );
+      expect(container.querySelector('.cross-session-memory-banner')).toBeInTheDocument();
+
+      // Once summarized (count drops to 0), banner disappears automatically
+      rerender(
+        <ChatPanel
+          {...makeBaseProps({
+            activeSessionId: 'sess_new_2',
+            crossSessionUncompactedCount: 0,
+            isSummarizingMemory: false,
+            onSummarizeMemory,
+          })}
+        />
+      );
+      expect(container.querySelector('.cross-session-memory-banner')).not.toBeInTheDocument();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

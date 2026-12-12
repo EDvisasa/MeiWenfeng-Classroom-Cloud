@@ -56,8 +56,8 @@ def force_decay():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/memory/status")
-def get_memory_status():
-    """获取当前记忆中枢状态与近期浓缩日记"""
+def get_memory_status(session_id: Optional[str] = None):
+    """获取当前记忆中枢状态、跨会话未归档计数与近期浓缩日记"""
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -65,6 +65,17 @@ def get_memory_status():
         # 未归档原始对话记录数 (level = 0, status = 'active')
         cursor.execute("SELECT COUNT(*) FROM memory_logs WHERE level = 0 AND status = 'active'")
         uncompacted_count = cursor.fetchone()[0]
+
+        # 跨会话未归档对话记录数：排除当前 session_id 后仍停留在其他会话的活跃 Level 0 (Bug #73)
+        cols = {row[1] for row in cursor.execute("PRAGMA table_info(memory_logs)").fetchall()}
+        if session_id and "session_id" in cols:
+            cursor.execute(
+                "SELECT COUNT(*) FROM memory_logs WHERE level = 0 AND status = 'active' AND COALESCE(session_id, '') != ?",
+                (session_id,),
+            )
+            cross_session_uncompacted_count = cursor.fetchone()[0]
+        else:
+            cross_session_uncompacted_count = uncompacted_count
 
         # 浓缩日记总篇数 (level >= 1)
         cursor.execute("SELECT COUNT(*) FROM memory_logs WHERE level >= 1")
@@ -93,6 +104,7 @@ def get_memory_status():
         return {
             "status": "success",
             "uncompacted_count": uncompacted_count,
+            "cross_session_uncompacted_count": cross_session_uncompacted_count,
             "threshold": LEVEL0_COMPACTION_THRESHOLD,
             "total_diaries": total_diaries,
             "recent_diaries": recent_diaries

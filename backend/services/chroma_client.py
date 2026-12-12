@@ -507,8 +507,9 @@ class ChromaRAGClient(RAGClient):
                 # Ensure is_liked column gracefully handled even on unmigrated snapshots
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(memory_logs)").fetchall()}
                 liked_expr = "COALESCE(is_liked, 0) AS is_liked" if "is_liked" in cols else "0 AS is_liked"
+                sess_expr = "COALESCE(session_id, '') AS session_id" if "session_id" in cols else "'' AS session_id"
                 rows = conn.execute(
-                    f"SELECT id, chroma_doc_id, status, timestamp, {liked_expr} "
+                    f"SELECT id, chroma_doc_id, status, timestamp, {liked_expr}, {sess_expr} "
                     f"FROM memory_logs WHERE chroma_doc_id IN ({placeholders})",
                     valid_ids,
                 ).fetchall()
@@ -518,6 +519,7 @@ class ChromaRAGClient(RAGClient):
                         "status": (r["status"] or "active").lower(),
                         "timestamp": r["timestamp"] or "",
                         "is_liked": int(r["is_liked"] or 0),
+                        "session_id": r["session_id"] or "",
                     }
                     for r in rows
                     if r["chroma_doc_id"]
@@ -533,15 +535,39 @@ class ChromaRAGClient(RAGClient):
         meta_map = ChromaRAGClient._get_memory_log_metadata_map(candidate_ids)
         return {did for did, info in meta_map.items() if info.get("status") == "rolled_back"}
 
-    def retrieve_memory_with_metadata(self, query: str, n_results: int = 3) -> List[Dict[str, Any]]:
-        """检索长期对话记忆并附带 memory_log_id/chroma_doc_id/is_liked/status 溯源元数据（自动过滤 rolled_back）。"""
+    @staticmethod
+    def _parse_memory_datetime(ts_str: str):
+        """Parses common ISO/SQLite timestamp formats to datetime for mild recency weighting."""
+        if not ts_str or not isinstance(ts_str, str):
+            return None
+        from datetime import datetime
+        cleaned = ts_str.strip().replace("T", " ")
+        m = re.search(r"(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2})(?::(\d{2}))?)?", cleaned)
+        if not m:
+            return None
+        norm = f"{m.group(1)} {m.group(2) or '00:00'}:{m.group(3) or '00'}"
         try:
+            return datetime.strptime(norm, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return None
+
+    def retrieve_memory_with_metadata(
+        self,
+        query: str,
+        n_results: int = 3,
+        exclude_session_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """检索长期对话记忆并附带溯源元数据（自动过滤 rolled_back 与当前会话，叠加轻度新近度加权，最终按时间正序返回）。"""
+        try:
+            import math
+            from datetime import datetime
+
             self._ensure_client()
             collection = self._get_collection("conversation_memory")
             count = collection.count()
             if count == 0:
                 return []
-            fetch_k = min(max(n_results * 3, n_results + 5), count)
+            fetch_k = min(max(n_results * 4, n_results + 8), count)
             results = collection.query(
                 query_texts=[query],
                 n_results=fetch_k,
@@ -559,38 +585,72 @@ class ChromaRAGClient(RAGClient):
             if distances and len(distances) == len(docs):
                 # 物理区间校准阈值 (Bug #10): 收敛阈值设定为 0.75
                 candidates = [
-                    (did, doc, meta or {})
+                    (did, doc, float(dist), meta or {})
                     for did, doc, dist, meta in zip(doc_ids, docs, distances, metadatas)
                     if dist <= 0.75
                 ]
             else:
-                candidates = list(zip(doc_ids, docs, metadatas))
+                candidates = [(did, doc, 0.5, meta or {}) for did, doc, meta in zip(doc_ids, docs, metadatas)]
 
-            meta_map = self._get_memory_log_metadata_map([did for did, _, _ in candidates if did])
-            items: List[Dict[str, Any]] = []
-            for did, doc, cmeta in candidates:
+            meta_map = self._get_memory_log_metadata_map([did for did, _, _, _ in candidates if did])
+            now_dt = datetime.now()
+            scored_items: List[tuple] = []
+            for order_idx, (did, doc, raw_dist, cmeta) in enumerate(candidates):
                 db_info = meta_map.get(did, {}) if did else {}
                 if db_info.get("status") == "rolled_back":
                     continue
-                items.append({
-                    "source_type": "memory",
-                    "chroma_doc_id": did or "",
-                    "memory_log_id": db_info.get("memory_log_id"),
-                    "content": doc,
-                    "timestamp": db_info.get("timestamp") or cmeta.get("timestamp") or "",
-                    "is_liked": int(db_info.get("is_liked") or 0),
-                    "status": db_info.get("status") or "active",
-                })
-                if len(items) >= n_results:
-                    break
-            return items
+                item_sess = str(db_info.get("session_id") or cmeta.get("session_id") or "")
+                if exclude_session_id and item_sess and item_sess == str(exclude_session_id):
+                    continue
+
+                ts_val = db_info.get("timestamp") or cmeta.get("timestamp") or ""
+                parsed_dt = self._parse_memory_datetime(ts_val)
+                recency_bonus = 0.0
+                if parsed_dt is not None:
+                    age_days = max(0.0, (now_dt - parsed_dt).total_seconds() / 86400.0)
+                    # Mild recency bonus (max 0.06, ~30d decay): resolves close semantic ties toward newer turns
+                    # while keeping strongly relevant distant memories ahead.
+                    recency_bonus = 0.06 * math.exp(-age_days / 30.0)
+
+                effective_dist = raw_dist - recency_bonus
+                sort_ts = parsed_dt.strftime("%Y-%m-%d %H:%M:%S") if parsed_dt else "9999-99-99 99:99:99"
+                scored_items.append(
+                    (
+                        effective_dist,
+                        order_idx,
+                        sort_ts,
+                        {
+                            "source_type": "memory",
+                            "chroma_doc_id": did or "",
+                            "memory_log_id": db_info.get("memory_log_id"),
+                            "session_id": item_sess,
+                            "content": doc,
+                            "timestamp": ts_val,
+                            "is_liked": int(db_info.get("is_liked") or 0),
+                            "status": db_info.get("status") or "active",
+                        },
+                    )
+                )
+
+            scored_items.sort(key=lambda tup: (tup[0], tup[1]))
+            selected = scored_items[:n_results]
+            # Sort selected items chronologically ascending (oldest -> newest) for coherent narrative recall (Bug #73)
+            selected.sort(key=lambda tup: (tup[2], tup[1]))
+            return [tup[3] for tup in selected]
         except Exception as e:
             print(f"ChromaDB retrieve_memory error: {e}")
             return []
 
-    def retrieve_memory(self, query: str, n_results: int = 3) -> List[str]:
+    def retrieve_memory(self, query: str, n_results: int = 3, exclude_session_id: Optional[str] = None) -> List[str]:
         """单独从对话记忆 collection 检索（自动过滤已回滚记录，供上下文召回调用）"""
-        return [item["content"] for item in self.retrieve_memory_with_metadata(query, n_results=n_results)]
+        return [
+            item["content"]
+            for item in self.retrieve_memory_with_metadata(
+                query,
+                n_results=n_results,
+                exclude_session_id=exclude_session_id,
+            )
+        ]
 
 
     def heal_memory_knowledge_from_db(self, db_path: Optional[str] = None, prune_orphans: bool = True) -> Dict[str, Any]:

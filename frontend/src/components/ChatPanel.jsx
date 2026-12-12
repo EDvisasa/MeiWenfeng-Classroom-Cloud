@@ -840,9 +840,13 @@ export default function ChatPanel({
   pendingAtmospherePrompt = null,
   onConfirmAtmospherePrompt,
   onCancelAtmospherePrompt,
-  onTurnFeedback
+  onTurnFeedback,
+  crossSessionUncompactedCount = 0,
+  isSummarizingMemory = false,
+  onSummarizeMemory
 }) {
   const [isEditing, setIsEditing] = React.useState(false);
+  const [dismissedCompressSessionId, setDismissedCompressSessionId] = React.useState(null);
   const [showShortcuts, setShowShortcuts] = React.useState(false);
   const [editingIndex, setEditingIndex] = React.useState(null);
   const [editContent, setEditContent] = React.useState('');
@@ -2054,6 +2058,40 @@ export default function ChatPanel({
             >
               <span>⚠️</span>
               <span>{visionToast}</span>
+            </div>
+          )}
+
+          {/* 跨会话未压缩记忆轻提醒条 (Bug #73，零 Emoji 纯 SVG) */}
+          {crossSessionUncompactedCount > 0 && dismissedCompressSessionId !== (activeSessionId || '__new__') && (
+            <div className="cross-session-memory-banner" role="status">
+              <div className="cross-session-memory-banner-text">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 8v13H3V8" />
+                  <path d="M1 3h22v5H1z" />
+                  <path d="M10 12h4" />
+                </svg>
+                <span>
+                  上一会话尚有 <strong>{crossSessionUncompactedCount}</strong> 轮对话未压缩归档，建议先沉淀为日记以保持记忆连贯
+                </span>
+              </div>
+              <div className="cross-session-memory-banner-actions">
+                <button
+                  type="button"
+                  className="cross-session-memory-btn primary"
+                  disabled={isSummarizingMemory}
+                  onClick={() => onSummarizeMemory && onSummarizeMemory()}
+                >
+                  {isSummarizingMemory ? '正在压缩...' : '立即压缩归档'}
+                </button>
+                <button
+                  type="button"
+                  className="cross-session-memory-btn secondary"
+                  disabled={isSummarizingMemory}
+                  onClick={() => setDismissedCompressSessionId(activeSessionId || '__new__')}
+                >
+                  暂不压缩
+                </button>
+              </div>
             </div>
           )}
 

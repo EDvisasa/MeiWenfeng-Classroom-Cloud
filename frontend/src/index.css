@@ -6481,3 +6481,82 @@ body {
   background: var(--bg-panel);
   padding: 7px 10px;
 }
+
+/* 跨会话未压缩记忆轻提醒条 (Bug #73) */
+.cross-session-memory-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.cross-session-memory-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.cross-session-memory-banner-text svg {
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+.cross-session-memory-banner-text strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.cross-session-memory-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cross-session-memory-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border-color);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cross-session-memory-btn.primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.cross-session-memory-btn.primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.cross-session-memory-btn.secondary {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.cross-session-memory-btn.secondary:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent-pink);
+}
+
+.cross-session-memory-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

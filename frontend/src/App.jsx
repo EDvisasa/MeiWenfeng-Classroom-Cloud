@@ -52,7 +52,13 @@ export default function App() {
   const [showKnowledgeLibrary, setShowKnowledgeLibrary] = useState(false);
   const [initialDbTable, setInitialDbTable] = useState(null);
   const [autoSummarize, setAutoSummarize] = useState(() => localStorage.getItem('classroom_auto_summarize') !== 'false');
-  const [memoryStatus, setMemoryStatus] = useState({ uncompacted_count: 0, threshold: 10, total_diaries: 0, recent_diaries: [] });
+  const [memoryStatus, setMemoryStatus] = useState({
+    uncompacted_count: 0,
+    cross_session_uncompacted_count: 0,
+    threshold: 10,
+    total_diaries: 0,
+    recent_diaries: []
+  });
   const [isSummarizingMemory, setIsSummarizingMemory] = useState(false);
   const [showMobileStatus, setShowMobileStatus] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('mei_theme') || 'light');
@@ -701,13 +707,16 @@ export default function App() {
     }
   };
 
-  const fetchMemoryStatus = async () => {
+  const fetchMemoryStatus = async (sessionIdOverride = undefined) => {
     try {
-      const res = await fetch(`${API_BASE}/api/chat/memory/status`);
+      const targetSessionId = sessionIdOverride !== undefined ? sessionIdOverride : activeSessionId;
+      const query = targetSessionId ? `?session_id=${encodeURIComponent(targetSessionId)}` : '';
+      const res = await fetch(`${API_BASE}/api/chat/memory/status${query}`);
       if (res.ok) {
         const data = await res.json();
         setMemoryStatus({
           uncompacted_count: data.uncompacted_count ?? 0,
+          cross_session_uncompacted_count: data.cross_session_uncompacted_count ?? 0,
           threshold: data.threshold ?? 10,
           total_diaries: data.total_diaries ?? 0,
           recent_diaries: data.recent_diaries ?? []
@@ -717,6 +726,11 @@ export default function App() {
       console.error('Failed to fetch memory status:', err);
     }
   };
+
+  // 会话切换或新建时刷新跨会话未归档计数，以便温和提醒用户先压缩记忆 (Bug #73)
+  useEffect(() => {
+    fetchMemoryStatus(activeSessionId);
+  }, [activeSessionId]);
 
   const handleSummarizeMemory = async () => {
     if (isSummarizingMemory) return;
@@ -748,6 +762,7 @@ export default function App() {
           const data = await res.json();
           setMemoryStatus({
             uncompacted_count: data.uncompacted_count ?? 0,
+            cross_session_uncompacted_count: data.cross_session_uncompacted_count ?? 0,
             threshold: data.threshold ?? 10,
             total_diaries: data.total_diaries ?? 0,
             recent_diaries: data.recent_diaries ?? []
@@ -1901,6 +1916,9 @@ export default function App() {
             onConfirmAtmospherePrompt={handleConfirmAtmospherePrompt}
             onCancelAtmospherePrompt={handleCancelAtmospherePrompt}
             onTurnFeedback={handleTurnFeedback}
+            crossSessionUncompactedCount={memoryStatus.cross_session_uncompacted_count || 0}
+            isSummarizingMemory={isSummarizingMemory}
+            onSummarizeMemory={handleSummarizeMemory}
           />
 
           {/* 右侧面板：导师人设与课程大纲 */}

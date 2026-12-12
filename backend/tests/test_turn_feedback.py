@@ -189,7 +189,7 @@ def test_pipeline_captures_turn_receipt_and_context_exposes_recalled_items(mock_
         def retrieve_memory_with_metadata(self, query, n_results=3):
             return [{
                 "source_type": "memory",
-                "chroma_doc_id": "doc_pipe_1",
+                "chroma_doc_id": "doc_recalled_99",
                 "memory_log_id": 99,
                 "content": "上次聊到指针",
                 "timestamp": "2026-12-09 20:00:00",
@@ -240,7 +240,7 @@ def test_pipeline_captures_turn_receipt_and_context_exposes_recalled_items(mock_
     # ContextBundle exposes recalled_items
     bundle, kb_cnt, mem_cnt = build_base_system_prompt(last_user_msg="虚函数表怎么回事", atmosphere_mode="study")
     assert kb_cnt == 1 and mem_cnt == 1
-    assert any(it.get("source_type") == "memory" and it.get("chroma_doc_id") == "doc_pipe_1" for it in bundle.recalled_items)
+    assert any(it.get("source_type") == "memory" and it.get("chroma_doc_id") == "doc_recalled_99" for it in bundle.recalled_items)
     assert any(it.get("source_type") == "knowledge" for it in bundle.recalled_items)
 
 

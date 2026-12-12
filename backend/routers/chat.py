@@ -50,7 +50,8 @@ def _build_full_system_prompt(payload: ChatRequest, original_last_user_msg: str)
         selection_end_line=payload.selection_end_line or 0,
         selected_text=payload.selected_text or "",
         persona_type=payload.persona_type or "default",
-        atmosphere_mode=payload.atmosphere_mode or "daily"
+        atmosphere_mode=payload.atmosphere_mode or "daily",
+        session_id=payload.session_id,
     )
 
 @router.post("/system_context")

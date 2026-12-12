@@ -98,6 +98,42 @@ def is_cooldown_intent_detected(user_msg: str) -> bool:
     msg = user_msg.strip().lower()
     return any(pattern in msg for pattern in _COOLDOWN_INTENT_PATTERNS)
 
+def _normalize_timestamp_str(raw: str) -> str:
+    """Normalizes a date/datetime string to sortable 'YYYY-MM-DD HH:MM:SS' format."""
+    if not raw or not isinstance(raw, str):
+        return ""
+    m = re.search(r"(\d{4}-\d{2}-\d{2})(?:[T\s]+(\d{2}:\d{2})(?::(\d{2}))?)?", raw.strip())
+    if not m:
+        return ""
+    date_part = m.group(1)
+    hm_part = m.group(2) or "00:00"
+    sec_part = m.group(3) or "00"
+    return f"{date_part} {hm_part}:{sec_part}"
+
+
+def _extract_memory_event_sort_key(text: str, fallback_ts: str = "") -> str:
+    """Extracts the true chronological event end-time from a memory summary/turn for ordering (Bug #73)."""
+    if text and isinstance(text, str):
+        span_m = re.search(r"【时间跨度】[：:]\s*([^\n【]+)", text)
+        if span_m:
+            span_str = span_m.group(1).strip()
+            end_part = span_str.split("~")[-1].strip() if "~" in span_str else span_str
+            norm = _normalize_timestamp_str(end_part)
+            if norm:
+                return norm
+        dlg_m = re.search(r"【对话记录\s*\(([^)]+)\)】", text)
+        if dlg_m:
+            norm = _normalize_timestamp_str(dlg_m.group(1))
+            if norm:
+                return norm
+        rec_m = re.search(r"【记录时间[：:]\s*([^】]+)】", text)
+        if rec_m:
+            norm = _normalize_timestamp_str(rec_m.group(1))
+            if norm:
+                return norm
+    return _normalize_timestamp_str(fallback_ts)
+
+
 def build_base_system_prompt(
     last_user_msg: str = "",
     current_file_path: str = None,
@@ -107,7 +143,8 @@ def build_base_system_prompt(
     selected_text: str = "",
     persona_type: str = "default",
     extra_system_injection: str = "",
-    atmosphere_mode: str = "daily"
+    atmosphere_mode: str = "daily",
+    session_id: str = None,
 ) -> Tuple[ContextBundle, int, int]:
     """
     统一构建基础顶部 System Prompt，整合人设、RAG 知识、近期日记与 IDE 状态。
@@ -155,20 +192,82 @@ def build_base_system_prompt(
         refractory_period = 0
 
     recent_memory_text = ""
+    anchor_summary_ids = set()
+    anchor_l0_ids = set()
+    anchor_l0_doc_ids = set()
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT summary, timestamp FROM memory_logs WHERE summary IS NOT NULL AND summary != '' AND status = 'active' ORDER BY id DESC LIMIT 5")
-        recent_logs = cursor.fetchall()
+
+        # Anchor 1: Top 3 active L1/L2/L3 compressed diaries sorted by true event end-time (excluding L4+ monthly/annual reports)
+        cursor.execute(
+            "SELECT id, level, summary, timestamp FROM memory_logs "
+            "WHERE summary IS NOT NULL AND summary != '' AND status = 'active' AND level BETWEEN 1 AND 3"
+        )
+        candidate_diaries = cursor.fetchall()
+
+        scored_diaries = []
+        for r in candidate_diaries:
+            cleaned_summary = strip_tool_xml_tags(r["summary"])
+            if not cleaned_summary:
+                continue
+            event_key = _extract_memory_event_sort_key(cleaned_summary, r["timestamp"] or "")
+            scored_diaries.append((event_key, int(r["id"]), int(r["level"] or 1), cleaned_summary, r["timestamp"] or ""))
+
+        scored_diaries.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        top_diaries = list(reversed(scored_diaries[:3]))  # chronological ascending
+
+        diary_entries = []
+        for event_key, log_id, lvl, cleaned_summary, raw_ts in top_diaries:
+            anchor_summary_ids.add(log_id)
+            display_date = event_key[:10] if event_key else (raw_ts.split()[0] if raw_ts else "")
+            diary_entries.append(f"[L{lvl} | {display_date}] {cleaned_summary}")
+
+        # Anchor 2: Up to 4 most recent uncompressed active Level 0 turns from OTHER sessions (cross-session continuity fallback)
+        cols = {row[1] for row in cursor.execute("PRAGMA table_info(memory_logs)").fetchall()}
+        has_session_col = "session_id" in cols
+        has_doc_col = "chroma_doc_id" in cols
+        doc_select = "chroma_doc_id" if has_doc_col else "'' AS chroma_doc_id"
+        if session_id and has_session_col:
+            cursor.execute(
+                f"SELECT id, content, timestamp, {doc_select} FROM memory_logs "
+                "WHERE level = 0 AND status = 'active' AND content IS NOT NULL AND content != '' "
+                "AND COALESCE(session_id, '') != ? "
+                "ORDER BY timestamp DESC, id DESC LIMIT 4",
+                (session_id,),
+            )
+        else:
+            cursor.execute(
+                f"SELECT id, content, timestamp, {doc_select} FROM memory_logs "
+                "WHERE level = 0 AND status = 'active' AND content IS NOT NULL AND content != '' "
+                "ORDER BY timestamp DESC, id DESC LIMIT 4"
+            )
+        recent_l0_rows = cursor.fetchall()
         conn.close()
-        if recent_logs:
-            cleaned_logs = [
-                f"[{r['timestamp'].split()[0]}] {cleaned_summary}"
-                for r in reversed(recent_logs)
-                if (cleaned_summary := strip_tool_xml_tags(r["summary"]))
-            ]
-            if cleaned_logs:
-                recent_memory_text = "【近期日记摘要（优先级最高，包含最近2-3天的确切记忆）】\n" + "\n---\n".join(cleaned_logs)
+
+        l0_entries = []
+        for r in reversed(recent_l0_rows):  # chronological ascending
+            cleaned_turn = strip_tool_xml_tags(r["content"])
+            if not cleaned_turn:
+                continue
+            anchor_l0_ids.add(int(r["id"]))
+            if r["chroma_doc_id"]:
+                anchor_l0_doc_ids.add(str(r["chroma_doc_id"]))
+            l0_entries.append(cleaned_turn)
+
+        recent_sections = []
+        if diary_entries:
+            recent_sections.append(
+                "【近期压缩日记摘要（按事件时间正序，最近 3 条 L1–L3 确切记忆）】\n"
+                + "\n---\n".join(diary_entries)
+            )
+        if l0_entries:
+            recent_sections.append(
+                "【跨会话近期未归档对话（最新未压缩片段，供跨窗口无缝衔接）】\n"
+                + "\n---\n".join(l0_entries)
+            )
+        if recent_sections:
+            recent_memory_text = "\n\n".join(recent_sections)
     except Exception as e:
         logger.error(f"Failed to fetch recent memory logs in context_manager: {e}")
 
@@ -216,17 +315,66 @@ def build_base_system_prompt(
                 return out_items
 
             kb_meta_items = _retrieve_dataset_items("Classroom_Knowledge")
-            mem_kb_items = _retrieve_dataset_items("Memory_Knowledge")
+            raw_mem_kb_items = _retrieve_dataset_items("Memory_Knowledge")
+
+            # Deduplicate Memory_Knowledge against fixed anchors & drop superseded `compressed`/`rolled_back` diaries (Bug #73)
+            kb_mem_log_ids = []
+            parsed_kb_ids: Dict[int, Optional[int]] = {}
+            for idx, mk in enumerate(raw_mem_kb_items):
+                m_id = re.search(r"Memory_Level_\d+_(\d+)\.md$", mk.get("source_file") or "")
+                lid = int(m_id.group(1)) if m_id else None
+                parsed_kb_ids[idx] = lid
+                if lid is not None:
+                    kb_mem_log_ids.append(lid)
+
+            kb_status_map: Dict[int, str] = {}
+            if kb_mem_log_ids:
+                try:
+                    conn = get_db_connection()
+                    placeholders = ",".join("?" for _ in kb_mem_log_ids)
+                    for row in conn.execute(
+                        f"SELECT id, status FROM memory_logs WHERE id IN ({placeholders})",
+                        kb_mem_log_ids,
+                    ).fetchall():
+                        kb_status_map[int(row["id"])] = (row["status"] or "active").lower()
+                    conn.close()
+                except Exception:
+                    pass
+
+            mem_kb_items = []
+            for idx, mk in enumerate(raw_mem_kb_items):
+                lid = parsed_kb_ids.get(idx)
+                if lid is not None:
+                    if lid in anchor_summary_ids:
+                        continue
+                    if kb_status_map.get(lid) in ("compressed", "rolled_back"):
+                        continue
+                mem_kb_items.append(mk)
 
             mem_meta_fn = getattr(rag_client, "retrieve_memory_with_metadata", None)
             mem_meta_items: List[Dict[str, Any]] = []
             used_meta_fn = False
             if callable(mem_meta_fn):
-                raw_meta = mem_meta_fn(last_user_msg, n_results=3)
+                try:
+                    import inspect
+                    sig = inspect.signature(mem_meta_fn)
+                    if "exclude_session_id" in sig.parameters:
+                        raw_meta = mem_meta_fn(last_user_msg, n_results=3, exclude_session_id=session_id)
+                    else:
+                        raw_meta = mem_meta_fn(last_user_msg, n_results=3)
+                except (ValueError, TypeError):
+                    raw_meta = mem_meta_fn(last_user_msg, n_results=3)
                 if isinstance(raw_meta, (list, tuple)):
                     used_meta_fn = True
                     for it in raw_meta:
                         if isinstance(it, dict) and it.get("content"):
+                            # Skip current-session turns & turns already in fixed cross-session L0 anchor (Bug #73)
+                            if session_id and it.get("session_id") and str(it.get("session_id")) == str(session_id):
+                                continue
+                            if it.get("memory_log_id") is not None and int(it["memory_log_id"]) in anchor_l0_ids:
+                                continue
+                            if it.get("chroma_doc_id") and str(it["chroma_doc_id"]) in anchor_l0_doc_ids:
+                                continue
                             cleaned_c = strip_tool_xml_tags(it["content"])
                             if cleaned_c:
                                 mem_meta_items.append({**it, "content": cleaned_c})
@@ -265,7 +413,16 @@ def build_base_system_prompt(
             recalled_items.extend(mem_meta_items)
 
             kb_count = len(kb_meta_items)
-            mem_chunks = [mk["content"] for mk in mem_kb_items] + [it["content"] for it in mem_meta_items]
+            # Chronologically order recalled past memory archives (oldest -> newest) to prevent timeline jumps (Bug #73)
+            sortable_mem_entries = []
+            for order_idx, mk in enumerate(mem_kb_items):
+                sort_key = _extract_memory_event_sort_key(mk["content"], "")
+                sortable_mem_entries.append((sort_key or "9999-99-99 99:99:99", order_idx, mk["content"]))
+            for order_idx, it in enumerate(mem_meta_items, start=len(mem_kb_items)):
+                sort_key = _extract_memory_event_sort_key(it["content"], it.get("timestamp") or "")
+                sortable_mem_entries.append((sort_key or "9999-99-99 99:99:99", order_idx, it["content"]))
+            sortable_mem_entries.sort(key=lambda item: (item[0], item[1]))
+            mem_chunks = [entry[2] for entry in sortable_mem_entries]
             mem_count = len(mem_chunks)
 
             # Group Classroom_Knowledge excerpts by source_file under structured headers (Bug #70)

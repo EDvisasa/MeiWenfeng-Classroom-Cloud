@@ -841,4 +841,257 @@ def test_chroma_classroom_knowledge_strict_course_isolation_excludes_default_bug
         assert "2026-11-19" in diary_items[0]["content"]
 
 
+def test_fixed_temporal_anchors_exclude_l4_sort_by_event_span_and_include_cross_session_l0_bug_73(mock_db_path):
+    """
+    TDD [Bug #73 Slice 1]:
+    - Fixed <recent_journal_summaries> picks top 3 active L1/L2/L3 sorted by true event end time (excluding L4+),
+      preventing newer-id L4 monthly reports from inverting or crowding out recent journals.
+    - Also appends up to 4 most recent active Level 0 turns from OTHER sessions (excluding current session_id),
+      in chronological order, so cross-session continuity never drops fresh uncompacted turns.
+    """
+    from unittest.mock import patch
+    from backend.database import get_db_connection
+    from backend.services.context_manager import build_base_system_prompt
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM memory_logs")
+    # Insert older L3 first, then an even older L4 with a LARGER id (mimics real decay order!)
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 3, 'active', '2026-11-18 17:46:03')",
+        ("【时间跨度】：2026-11-10 11:23 ~ 2026-11-16 09:54\n【详细纪要】：十一月中旬L3纪要。",),
+    )
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 4, 'active', '2026-11-18 17:46:28')",
+        ("【时间跨度】：2026-10-19 15:39 ~ 2026-11-06 20:43\n【详细纪要】：十月远古L4月报。",),
+    )
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 3, 'active', '2026-12-11 17:42:01')",
+        ("【时间跨度】：2026-11-27 18:06 ~ 2026-12-09 12:00\n【详细纪要】：十二月初L3纪要。",),
+    )
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 2, 'active', '2026-12-12 16:19:27')",
+        ("【时间跨度】：2026-12-10 10:43 ~ 2026-12-11 19:02\n【详细纪要】：昨天L2阶段摘要。",),
+    )
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 1, 'active', '2026-12-12 16:30:16')",
+        ("【时间跨度】：2026-12-12 10:00 ~ 2026-12-12 15:00\n【详细纪要】：今天下午L1高细节日记。",),
+    )
+    # 5 uncompressed active Level 0 turns from previous session + 2 from current session
+    for idx in range(1, 6):
+        cur.execute(
+            "INSERT INTO memory_logs (content, summary, level, status, session_id, chroma_doc_id, timestamp) VALUES (?, '', 0, 'active', 'sess_prev', ?, ?)",
+            (f"【对话记录 (2026-12-12 20:0{idx}:00)】\n用户：上一会话第{idx}轮\n媚吻锋：回复第{idx}轮", f"doc_prev_{idx}", f"2026-12-12 20:0{idx}:00"),
+        )
+    for idx in range(1, 3):
+        cur.execute(
+            "INSERT INTO memory_logs (content, summary, level, status, session_id, chroma_doc_id, timestamp) VALUES (?, '', 0, 'active', 'sess_curr', ?, ?)",
+            (f"【对话记录 (2026-12-13 00:1{idx}:00)】\n用户：当前会话第{idx}轮\n媚吻锋：当前回复{idx}", f"doc_curr_{idx}", f"2026-12-13 00:1{idx}:00"),
+        )
+    conn.commit()
+    conn.close()
+
+    bundle, _, _ = build_base_system_prompt(last_user_msg="", session_id="sess_curr")
+    tail = bundle.dynamic_tail
+    assert "<recent_journal_summaries>" in tail
+    journal_block = tail.split("<recent_journal_summaries>")[1].split("</recent_journal_summaries>")[0]
+
+    # 1. L4 ancient monthly report and 4th-oldest L3 must be excluded
+    assert "十月远古L4月报" not in journal_block
+    assert "十一月中旬L3纪要" not in journal_block
+
+    # 2. Top 3 L1/L2/L3 present in chronological ascending order (oldest -> newest)
+    idx_l3 = journal_block.find("十二月初L3纪要")
+    idx_l2 = journal_block.find("昨天L2阶段摘要")
+    idx_l1 = journal_block.find("今天下午L1高细节日记")
+    assert idx_l3 != -1 and idx_l2 != -1 and idx_l1 != -1
+    assert idx_l3 < idx_l2 < idx_l1
+
+    # 3. Cross-session Level 0 tail: only latest 4 from sess_prev (2..5), excluding #1 and sess_curr
+    assert "上一会话第1轮" not in journal_block
+    assert "当前会话第1轮" not in journal_block
+    idx_p2 = journal_block.find("上一会话第2轮")
+    idx_p3 = journal_block.find("上一会话第3轮")
+    idx_p4 = journal_block.find("上一会话第4轮")
+    idx_p5 = journal_block.find("上一会话第5轮")
+    assert idx_p2 != -1 and idx_p3 != -1 and idx_p4 != -1 and idx_p5 != -1
+    assert idx_l1 < idx_p2 < idx_p3 < idx_p4 < idx_p5
+
+
+def test_vector_recall_deduplicates_current_session_anchors_and_compressed_diaries_and_sorts_chronologically_bug_73(mock_db_path):
+    """
+    TDD [Bug #73 Slice 1]:
+    - <retrieved_past_memory_archives> removes duplicates already in <recent_journal_summaries> anchors,
+      removes current-session memories, drops superseded `compressed` Memory_Knowledge summaries,
+      and orders remaining archives chronologically (oldest -> newest).
+    """
+    from unittest.mock import MagicMock, patch
+    from backend.database import get_db_connection
+    from backend.services.context_manager import build_base_system_prompt
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM memory_logs")
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 2, 'active', '2026-12-12 16:00:00')",
+        ("【时间跨度】：2026-12-10 10:00 ~ 2026-12-11 19:00\n【详细纪要】：近期L2锚点摘要。",),
+    )
+    anchor_l2_id = cur.lastrowid
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 1, 'compressed', '2026-12-11 19:02:00')",
+        ("【时间跨度】：2026-12-11 10:00 ~ 2026-12-11 19:00\n【详细纪要】：已升格旧L1摘要。",),
+    )
+    superseded_l1_id = cur.lastrowid
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 4, 'active', '2026-10-15 14:00:00')",
+        ("【时间跨度】：2026-09-01 09:00 ~ 2026-09-22 18:00\n【详细纪要】：九月远期L4归档。",),
+    )
+    older_l4_id = cur.lastrowid
+    cur.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, session_id, chroma_doc_id, timestamp) VALUES (?, '', 0, 'active', 'sess_prev', 'doc_anchor_l0', '2026-12-12 20:00:00')",
+        ("【对话记录 (2026-12-12 20:00:00)】\n用户：刚聊过的跨会话内容\n媚吻锋：好的",),
+    )
+    anchor_l0_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+
+    mock_rag = MagicMock()
+
+    def _fake_retrieve_meta(query, dataset_names=None, n_results=4, course_id=None, where=None):
+        ds = (dataset_names or [""])[0]
+        if ds == "Memory_Knowledge":
+            return [
+                {"content": "【记录时间：2026-12-12 16:00:00】\n【时间跨度】：2026-12-10 10:00 ~ 2026-12-11 19:00\n【详细纪要】：近期L2锚点摘要。", "source_file": f"Memory_Level_2_{anchor_l2_id}.md", "course_id": "default", "dataset": ds},
+                {"content": "【记录时间：2026-12-11 19:02:00】\n【时间跨度】：2026-12-11 10:00 ~ 2026-12-11 19:00\n【详细纪要】：已升格旧L1摘要。", "source_file": f"Memory_Level_1_{superseded_l1_id}.md", "course_id": "default", "dataset": ds},
+                {"content": "【记录时间：2026-10-15 14:00:00】\n【时间跨度】：2026-09-01 09:00 ~ 2026-09-22 18:00\n【详细纪要】：九月远期L4归档。", "source_file": f"Memory_Level_4_{older_l4_id}.md", "course_id": "default", "dataset": ds},
+            ]
+        return []
+
+    mock_rag.retrieve_with_metadata.side_effect = _fake_retrieve_meta
+    # Intentionally returned out of chronological order + includes duplicate anchor & current session
+    mock_rag.retrieve_memory_with_metadata.return_value = [
+        {"source_type": "memory", "chroma_doc_id": "doc_curr", "memory_log_id": 9001, "session_id": "sess_curr", "content": "【对话记录 (2026-12-13 00:05:00)】\n用户：当前会话重复项", "timestamp": "2026-12-13 00:05:00", "is_liked": 0, "status": "active"},
+        {"source_type": "memory", "chroma_doc_id": "doc_anchor_l0", "memory_log_id": anchor_l0_id, "session_id": "sess_prev", "content": "【对话记录 (2026-12-12 20:00:00)】\n用户：刚聊过的跨会话内容", "timestamp": "2026-12-12 20:00:00", "is_liked": 0, "status": "active"},
+        {"source_type": "memory", "chroma_doc_id": "doc_nov", "memory_log_id": 9002, "session_id": "sess_old_2", "content": "【对话记录 (2026-11-20 15:00:00)】\n用户：十一月对话片段", "timestamp": "2026-11-20 15:00:00", "is_liked": 0, "status": "active"},
+        {"source_type": "memory", "chroma_doc_id": "doc_aug", "memory_log_id": 9003, "session_id": "sess_old_1", "content": "【对话记录 (2026-08-18 21:36:11)】\n用户：八月对话片段", "timestamp": "2026-08-18 21:36:11", "is_liked": 0, "status": "active"},
+    ]
+
+    with patch("backend.services.rag_factory.get_rag_client", return_value=mock_rag):
+        bundle, _, mem_cnt = build_base_system_prompt(last_user_msg="回忆一下之前聊过的事", session_id="sess_curr")
+
+    assert mem_cnt == 3
+    mem_block = bundle.dynamic_tail.split("<retrieved_past_memory_archives>")[1].split("</retrieved_past_memory_archives>")[0]
+    assert "当前会话重复项" not in mem_block
+    assert "刚聊过的跨会话内容" not in mem_block
+    assert "近期L2锚点摘要" not in mem_block
+    assert "已升格旧L1摘要" not in mem_block
+
+    # Chronological order: Aug -> Sep -> Nov
+    idx_aug = mem_block.find("八月对话片段")
+    idx_sep = mem_block.find("九月远期L4归档")
+    idx_nov = mem_block.find("十一月对话片段")
+    assert idx_aug != -1 and idx_sep != -1 and idx_nov != -1
+    assert idx_aug < idx_sep < idx_nov
+
+
+def test_chroma_retrieve_memory_mild_recency_weighting_and_chronological_sort_bug_73(mock_db_path):
+    """
+    TDD [Bug #73 Slice 2]:
+    - Mild recency boost favors newer memory when semantic distances are close (0.42 recent vs 0.40 old),
+      while still letting a far stronger semantic match (0.20 old) win.
+    - Excludes memories belonging to `exclude_session_id`.
+    - Returns final top-k sorted chronologically (oldest -> newest).
+    """
+    from datetime import datetime, timedelta
+    from unittest.mock import MagicMock, patch
+    from backend.services.chroma_client import ChromaRAGClient
+
+    now = datetime.now()
+    ts_recent = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    ts_old_close = (now - timedelta(days=120)).strftime("%Y-%m-%d %H:%M:%S")
+    ts_old_strong = (now - timedelta(days=150)).strftime("%Y-%m-%d %H:%M:%S")
+    ts_curr = now.strftime("%Y-%m-%d %H:%M:%S")
+
+    client = ChromaRAGClient()
+    fake_col = MagicMock()
+    fake_col.count.return_value = 4
+    fake_col.query.return_value = {
+        "ids": [["doc_curr", "doc_old_strong", "doc_old_close", "doc_recent"]],
+        "documents": [
+            [
+                f"【对话记录 ({ts_curr})】\n用户：当前会话消息",
+                f"【对话记录 ({ts_old_strong})】\n用户：强相关远期记忆",
+                f"【对话记录 ({ts_old_close})】\n用户：弱略近语义远期记忆",
+                f"【对话记录 ({ts_recent})】\n用户：近期近似语义记忆",
+            ]
+        ],
+        "distances": [[0.15, 0.20, 0.40, 0.42]],
+        "metadatas": [
+            [
+                {"timestamp": ts_curr, "session_id": "sess_curr"},
+                {"timestamp": ts_old_strong, "session_id": "sess_old_1"},
+                {"timestamp": ts_old_close, "session_id": "sess_old_2"},
+                {"timestamp": ts_recent, "session_id": "sess_prev"},
+            ]
+        ],
+    }
+
+    with patch.object(client, "_get_collection", return_value=fake_col), \
+         patch.object(client, "_get_memory_log_metadata_map", return_value={}):
+        items = client.retrieve_memory_with_metadata("查询测试", n_results=2, exclude_session_id="sess_curr")
+
+    assert len(items) == 2
+    ids = [it["chroma_doc_id"] for it in items]
+    # Selected: strong old match (0.20) + recent close match (0.42 boosted < 0.40 old), sorted chronologically!
+    assert ids == ["doc_old_strong", "doc_recent"]
+
+
+def test_memory_status_endpoint_returns_cross_session_uncompacted_count_bug_73(mock_db_path):
+    """
+    TDD [Bug #73 Slice 2]:
+    GET /api/chat/memory/status?session_id=... returns cross_session_uncompacted_count
+    excluding active Level 0 rows from the current session.
+    """
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend.database import get_db_connection
+    from backend.routers.memory import router as memory_router
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM memory_logs")
+    for i in range(3):
+        cur.execute(
+            "INSERT INTO memory_logs (content, level, status, session_id) VALUES (?, 0, 'active', 'sess_a')",
+            (f"msg_a_{i}",),
+        )
+    for i in range(2):
+        cur.execute(
+            "INSERT INTO memory_logs (content, level, status, session_id) VALUES (?, 0, 'active', 'sess_b')",
+            (f"msg_b_{i}",),
+        )
+    cur.execute(
+        "INSERT INTO memory_logs (content, level, status, session_id) VALUES ('compressed_a', 0, 'compressed', 'sess_a')"
+    )
+    conn.commit()
+    conn.close()
+
+    app = FastAPI()
+    app.include_router(memory_router)
+    client = TestClient(app)
+
+    res_b = client.get("/api/chat/memory/status?session_id=sess_b")
+    assert res_b.status_code == 200
+    data_b = res_b.json()
+    assert data_b["uncompacted_count"] == 5
+    assert data_b["cross_session_uncompacted_count"] == 3
+
+    res_new = client.get("/api/chat/memory/status")
+    assert res_new.status_code == 200
+    data_new = res_new.json()
+    assert data_new["uncompacted_count"] == 5
+    assert data_new["cross_session_uncompacted_count"] == 5
+
+
+
 
