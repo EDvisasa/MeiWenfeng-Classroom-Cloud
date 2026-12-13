@@ -405,30 +405,36 @@ def test_atmosphere_mode_injection_issue_48():
 
 def test_kv_cache_minute_time_and_static_first_ordering():
     """
-    验证 KV-Cache Prefix 防击穿机制：
-    1. <current_time> 精确到分钟 (YYYY-MM-DD HH:MM)，避免重试时秒级变化破坏缓存；
-    2. 静态协议 <agent_execution_protocol> 位于动态块 <openclaw_gateway_status> 与 <current_time> 之前；
-    3. <current_time> 位于 <system_injection> 最末尾（紧邻免责保护框）。
+    验证 KV-Cache Prefix 防击穿机制 (含 Bug #74 四层升级)：
+    1. 静态协议 <agent_execution_protocol> 上移至 Message 0 System Prefix 永久吃满 KV-Cache；
+    2. <current_time> 精确到分钟 (YYYY-MM-DD HH:MM)，避免重试时秒级变化破坏缓存；
+    3. 尾部 <system_injection> 严格遵循：动态状态 -> 网关与分钟时间 -> 极简执行指针 -> 免责保护框。
     """
     import re
     from backend.services.context_manager import assemble_messages, ContextBundle
 
     bundle = ContextBundle(static_system_prompt="You are a mentor.", dynamic_tail="<dynamic_attributes>score=10</dynamic_attributes>")
     assembled = assemble_messages([{"role": "user", "content": "再讲一遍"}], bundle)
+    sys_content = assembled[0]["content"]
     last_content = assembled[-1]["content"]
+
+    assert "<agent_execution_protocol>" in sys_content
+    assert "</agent_execution_protocol>" in sys_content
+    assert "</agent_execution_protocol>" not in last_content
+    assert "<environment_constraints>" not in last_content
 
     time_match = re.search(r"<current_time>(.*?)</current_time>", last_content)
     assert time_match is not None
     assert re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$", time_match.group(1)), f"Expected YYYY-MM-DD HH:MM, got {time_match.group(1)}"
 
-    idx_proto_start = last_content.find("<agent_execution_protocol>")
-    idx_proto_end = last_content.find("</agent_execution_protocol>")
-    idx_dyn = last_content.find("<dynamic_attributes>score=10", idx_proto_end)
-    idx_gw = last_content.find("<openclaw_gateway_status>", idx_proto_end)
+    idx_mode = last_content.find("<active_atmosphere_mode>")
+    idx_dyn = last_content.find("<dynamic_attributes>score=10")
+    idx_gw = last_content.find("<openclaw_gateway_status>")
     idx_time = last_content.find(f"<current_time>{time_match.group(1)}</current_time>")
-    idx_note = last_content.find("[NOTE:", idx_proto_end)
-    assert -1 not in (idx_proto_start, idx_proto_end, idx_dyn, idx_gw, idx_time, idx_note)
-    assert idx_proto_start < idx_proto_end < idx_dyn < idx_gw < idx_time < idx_note
+    idx_ptr = last_content.find("[EXECUTION POINTER:")
+    idx_note = last_content.find("[NOTE:")
+    assert -1 not in (idx_mode, idx_dyn, idx_gw, idx_time, idx_ptr, idx_note)
+    assert idx_mode < idx_dyn < idx_gw < idx_time < idx_ptr < idx_note
 
 
 def test_file_content_extracted_before_session_history_end():
@@ -584,42 +590,43 @@ def test_in_lesson_injects_course_settings_glossary_and_key_points_decoupled_fro
     exit_lesson_lock()
     bundle_off, _, _ = build_base_system_prompt(last_user_msg="晚上好", atmosphere_mode="daily")
     assert "<active_lesson_context>" not in bundle_off.dynamic_tail
-    assert "<course_settings>" not in bundle_off.dynamic_tail
-    assert "<course_glossary>" not in bundle_off.dynamic_tail
+    assert "<course_settings>" not in bundle_off
+    assert "<course_glossary>" not in bundle_off
 
     # In-lesson: injected in BOTH daily and study atmosphere modes (strictly decoupled)
     enter_lesson_lock(cid)
     for mode in ("daily", "study"):
         bundle_on, _, _ = build_base_system_prompt(last_user_msg="开始这一讲吧", atmosphere_mode=mode)
         tail = bundle_on.dynamic_tail
+        stable = bundle_on.session_stable_context
 
-        # Active lesson context includes key_points
+        # Active lesson context includes key_points (Layer 3A dynamic tail)
         assert "<active_lesson_context>" in tail
         assert "模块边界" in tail
         assert "单一事实来源" in tail
         assert "幂等性" in tail
 
-        # Course settings injected
-        assert "<course_settings>" in tail
-        assert "掌握高可靠架构设计与状态隔离" in tail
-        assert "每天 45 分钟" in tail
-        assert "优先实战案例，拒绝空泛理论" in tail
-        assert "后端中级" in tail
+        # Course settings injected in Layer 1 session-stable prefix (KV-Cache)
+        assert "<course_settings>" in stable
+        assert "掌握高可靠架构设计与状态隔离" in stable
+        assert "每天 45 分钟" in stable
+        assert "优先实战案例，拒绝空泛理论" in stable
+        assert "后端中级" in stable
 
-        # Course glossary injected & strictly capped (15 global + 10 local for lesson 1)
-        assert "<course_glossary>" in tail
-        assert "全局核心01" in tail
-        assert "全局核心15" in tail
-        assert "全局核心16" not in tail
-        assert "全局核心17" not in tail
+        # Course glossary injected in Layer 1 session-stable prefix & strictly capped (15 global + 10 local for lesson 1)
+        assert "<course_glossary>" in stable
+        assert "全局核心01" in stable
+        assert "全局核心15" in stable
+        assert "全局核心16" not in stable
+        assert "全局核心17" not in stable
 
-        assert "本讲概念01" in tail
-        assert "本讲概念10" in tail
-        assert "本讲概念11" not in tail
-        assert "本讲概念12" not in tail
+        assert "本讲概念01" in stable
+        assert "本讲概念10" in stable
+        assert "本讲概念11" not in stable
+        assert "本讲概念12" not in stable
 
-        assert "下讲概念" not in tail
-        assert "废弃术语" not in tail
+        assert "下讲概念" not in stable
+        assert "废弃术语" not in stable
 
 
 def test_in_lesson_injects_at_most_one_due_ldr_and_skips_off_class_or_dismissed(mock_db_path, tmp_path, monkeypatch):
@@ -892,9 +899,9 @@ def test_fixed_temporal_anchors_exclude_l4_sort_by_event_span_and_include_cross_
     conn.close()
 
     bundle, _, _ = build_base_system_prompt(last_user_msg="", session_id="sess_curr")
-    tail = bundle.dynamic_tail
-    assert "<recent_journal_summaries>" in tail
-    journal_block = tail.split("<recent_journal_summaries>")[1].split("</recent_journal_summaries>")[0]
+    stable = bundle.session_stable_context
+    assert "<recent_journal_summaries>" in stable
+    journal_block = stable.split("<recent_journal_summaries>")[1].split("</recent_journal_summaries>")[0]
 
     # 1. L4 ancient monthly report and 4th-oldest L3 must be excluded
     assert "十月远古L4月报" not in journal_block
@@ -1091,6 +1098,167 @@ def test_memory_status_endpoint_returns_cross_session_uncompacted_count_bug_73(m
     data_new = res_new.json()
     assert data_new["uncompacted_count"] == 5
     assert data_new["cross_session_uncompacted_count"] == 5
+
+
+def test_four_layer_kv_cache_prefix_and_cognitive_order_bug_74(mock_db_path, tmp_path, monkeypatch):
+    """
+    TDD [Bug #74]:
+    1. System Message (Message 0) holds Layer 0 (static persona -> relationship -> user_profile ->
+       pedagogy -> format -> agent_execution_protocol) + Layer 1 (session-stable recent_journal_summaries,
+       in-lesson course_settings & course_glossary) BEFORE <current_session_history>, staying byte-identical
+       across turns even when per-turn RAG results change.
+    2. Tail <system_injection> (Message N) holds ONLY Layer 3 per-turn dynamic state -> per-turn recall
+       (past memories -> course knowledge) -> gateway & time -> compact execution pointer -> user instruction.
+    3. <pedagogy_and_worldview> no longer duplicates <system_pass /> (owned by <active_lesson_context>).
+    """
+    from unittest.mock import MagicMock, patch
+    from backend.database import get_db_connection
+    from backend.services.assignment_manager import AssignmentManager
+    from backend.services.context_manager import build_base_system_prompt, assemble_messages
+    from backend.services.course_manager import (
+        append_to_syllabus,
+        create_course,
+        enter_lesson_lock,
+        ensure_active_lesson,
+        exit_lesson_lock,
+    )
+    from backend.services.glossary_manager import GlossaryManager
+    from backend.services.ldr_manager import LDRManager
+    from backend.services.materials_manager import MaterialsManager
+    from backend.services.mission_manager import MissionManager
+
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: str(tmp_path)))
+
+    cid = "course_bug74"
+    MaterialsManager.create_course(cid, "架构优化课")
+    create_course(cid, "架构优化课")
+    MissionManager.upsert_user_mission(cid, "**Goal**: 精通上下文分层\n**Time Budget**: 每日30分钟")
+    append_to_syllabus("第一阶段", "上下文分层", course_id=cid, lesson_no=1, key_points="动静分离;近因聚焦")
+    ensure_active_lesson(cid)
+    from datetime import datetime, timedelta
+    GlossaryManager.upsert_term(term="KV缓存", definition="复用前缀注意力键值缓存", course_id=cid, scope="global", lesson_no=1)
+    LDRManager.record_misconception(
+        course_id=cid,
+        topic="缓存失效",
+        misconception="把时间戳放最前面",
+        correction="时间放末尾",
+        lesson_no=1,
+        now=datetime.now() - timedelta(days=3),
+        sync_file=False,
+    )
+    conn = get_db_connection()
+    conn.execute("DELETE FROM memory_logs")
+    conn.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 2, 'active', '2026-12-12 16:00:00')",
+        ("【时间跨度】：2026-12-10 10:00 ~ 2026-12-11 19:00\n【详细纪要】：近期L2锚点摘要。",),
+    )
+    conn.execute(
+        "INSERT INTO memory_logs (content, summary, level, status, session_id, chroma_doc_id, timestamp) VALUES (?, '', 0, 'active', 'sess_prev', 'doc_l0_prev', '2026-12-12 20:00:00')",
+        ("【对话记录 (2026-12-12 20:00:00)】\n用户：上一会话未归档\n媚吻锋：明白",),
+    )
+    conn.commit()
+    conn.close()
+    AssignmentManager.create_assignment(cid, lesson_no=1, title="缓存对比实验", requirements="测算前缀命中率", entry_file="lesson_01/bench.md")
+
+    enter_lesson_lock(cid)
+    try:
+        rag_turn1 = MagicMock()
+        rag_turn1.retrieve_with_metadata.side_effect = lambda q, dataset_names=None, **kw: (
+            [{"content": "知识卡片A：动静分层原理", "source_file": "References/01_kv.md", "course_id": cid, "dataset": "Classroom_Knowledge"}]
+            if (dataset_names or [""])[0] == "Classroom_Knowledge"
+            else []
+        )
+        rag_turn1.retrieve_memory_with_metadata.return_value = [
+            {"source_type": "memory", "chroma_doc_id": "doc_old_1", "memory_log_id": 801, "session_id": "sess_old", "content": "【对话记录 (2026-10-01 10:00:00)】\n用户：十月记忆", "timestamp": "2026-10-01 10:00:00", "is_liked": 0, "status": "active"}
+        ]
+
+        with patch("backend.services.rag_factory.get_rag_client", return_value=rag_turn1):
+            bundle1, _, _ = build_base_system_prompt(
+                last_user_msg="帮我分析上下文分层",
+                current_file_path="d:/MeiWenfeng-Classroom/backend/services/context_manager.py",
+                cursor_line=100,
+                atmosphere_mode="study",
+                session_id="sess_curr_74",
+            )
+        assembled1 = assemble_messages([{"role": "user", "content": "帮我分析上下文分层"}], bundle1)
+        sys_msg = assembled1[0]["content"]
+        tail_msg = assembled1[-1]["content"]
+
+        # 1. Layer 0 + Layer 1 strictly ordered in Message 0 (System Prefix)
+        prefix_markers = [
+            "<character_persona>",
+            "<relationship_context>",
+            "<user_profile>",
+            "<pedagogy_and_worldview>",
+            "<response_format_rules>",
+            "<agent_execution_protocol>",
+            "<recent_journal_summaries>",
+            "<course_settings>",
+            "<course_glossary>",
+            "\n<current_session_history>",
+        ]
+        prefix_positions = [sys_msg.find(m) for m in prefix_markers]
+        for marker, pos in zip(prefix_markers, prefix_positions):
+            assert pos != -1, f"Missing {marker} in Message 0 system prefix"
+        assert prefix_positions == sorted(prefix_positions), f"Out-of-order prefix markers: {list(zip(prefix_markers, prefix_positions))}"
+
+        # Static prompt remains pure (no tool names) and pedagogy deduplicated <system_pass />
+        assert "search_memory" not in bundle1.static_system_prompt
+        pedagogy_block = bundle1.static_system_prompt.split("<pedagogy_and_worldview>")[1].split("</pedagogy_and_worldview>")[0]
+        assert "<system_pass" not in pedagogy_block
+
+        # Stable blocks MUST NOT be duplicated in tail_msg
+        for moved_up in ("</agent_execution_protocol>", "<environment_constraints>", "</recent_journal_summaries>", "</course_settings>", "</course_glossary>"):
+            assert moved_up not in tail_msg, f"{moved_up} should be in Message 0 prefix, not tail"
+
+        # 2. Layer 3 strictly ordered in Message N (Tail Dynamic Injection)
+        tail_markers = [
+            "</current_session_history>",
+            "<active_atmosphere_mode>",
+            "<dynamic_attributes>",
+            "<active_lesson_context>",
+            "<course_assignments",
+            "<due_misconception_review",
+            "<ide_context>",
+            "<retrieved_past_memory_archives>",
+            "<retrieved_course_knowledge>",
+            "<openclaw_gateway_status>",
+            "<current_time>",
+            "[EXECUTION POINTER:",
+            "[NOTE:",
+            "<current_user_instruction>",
+        ]
+        tail_positions = [tail_msg.find(m) for m in tail_markers]
+        for marker, pos in zip(tail_markers, tail_positions):
+            assert pos != -1, f"Missing {marker} in tail message"
+        assert tail_positions == sorted(tail_positions), f"Out-of-order tail markers: {list(zip(tail_markers, tail_positions))}"
+
+        # 3. Multi-turn KV-Cache prefix byte-identity across different RAG retrievals
+        rag_turn2 = MagicMock()
+        rag_turn2.retrieve_with_metadata.side_effect = lambda q, dataset_names=None, **kw: (
+            [{"content": "知识卡片B：完全不同的第二轮讲义", "source_file": "References/02_other.md", "course_id": cid, "dataset": "Classroom_Knowledge"}]
+            if (dataset_names or [""])[0] == "Classroom_Knowledge"
+            else []
+        )
+        rag_turn2.retrieve_memory_with_metadata.return_value = []
+        with patch("backend.services.rag_factory.get_rag_client", return_value=rag_turn2):
+            bundle2, _, _ = build_base_system_prompt(
+                last_user_msg="第二轮换个问题",
+                atmosphere_mode="study",
+                session_id="sess_curr_74",
+            )
+        assembled2 = assemble_messages(
+            [
+                {"role": "user", "content": "帮我分析上下文分层"},
+                {"role": "assistant", "content": "好的<monologue>嗯</monologue><property_update affection_delta=\"0\" />"},
+                {"role": "user", "content": "第二轮换个问题"},
+            ],
+            bundle2,
+        )
+        assert assembled1[0]["content"] == assembled2[0]["content"]
+    finally:
+        exit_lesson_lock()
+
 
 
 

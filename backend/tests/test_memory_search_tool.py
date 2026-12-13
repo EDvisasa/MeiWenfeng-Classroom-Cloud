@@ -557,9 +557,10 @@ def test_subconscious_memory_notices_point_in_situ_to_memory_tools(mock_rag_clie
 
     bundle, _, _ = build_base_system_prompt(last_user_msg="以前 I2C 电阻定多少？")
     tail = bundle.dynamic_tail
+    stable = bundle.session_stable_context
 
     archives_block = tail.split("<retrieved_past_memory_archives>")[1].split("</retrieved_past_memory_archives>")[0]
-    journals_block = tail.split("<recent_journal_summaries>")[1].split("</recent_journal_summaries>")[0]
+    journals_block = stable.split("<recent_journal_summaries>")[1].split("</recent_journal_summaries>")[0]
 
     for block in (archives_block, journals_block):
         assert "[Memory]" in block
@@ -781,7 +782,7 @@ def test_context_manager_strips_tool_batch_shells_from_history_and_archives(mock
 
     bundle, _, _ = build_base_system_prompt(last_user_msg="复习")
     archives_block = bundle.dynamic_tail.split("<retrieved_past_memory_archives>")[1].split("</retrieved_past_memory_archives>")[0]
-    journals_block = bundle.dynamic_tail.split("<recent_journal_summaries>")[1].split("</recent_journal_summaries>")[0]
+    journals_block = bundle.session_stable_context.split("<recent_journal_summaries>")[1].split("</recent_journal_summaries>")[0]
 
     assert "采用 4.7kΩ。" in archives_block
     assert "昨天讨论了上拉电阻。" in journals_block
