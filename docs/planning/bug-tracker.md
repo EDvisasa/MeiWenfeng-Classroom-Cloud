@@ -775,3 +775,10 @@ domain: project-planning
   2. **四层 `ContextBundle` 动静分离与前缀上移 ([context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py))**：为 `ContextBundle` 新增 `session_stable_context` 字段；`assemble_messages()` 将 `<agent_execution_protocol>`（Layer 0）与 `<recent_journal_summaries>` + 上课时的 `<course_settings>` / `<course_glossary>`（Layer 1）全部上移至 `Message 0` System Prefix（`<current_session_history>` 之前），确保跨轮不同 RAG 召回下 `Message 0` 字节级 100% 恒定吃满 KV-Cache；
   3. **Layer 3 尾部认知重排 ([context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py))**：尾部 `<system_injection>` 精简并严格按「本轮实时状态（`<active_atmosphere_mode>` → `<dynamic_attributes>` → `<active_lesson_context>` → `<course_assignments>` → `<due_misconception_review>` → `<ide_context>`）→ 本轮语义召回（`<retrieved_past_memory_archives>` → `<retrieved_course_knowledge>`）→ `<openclaw_gateway_status>` / `<current_time>` → 2 行极简 `[EXECUTION POINTER]`」排布，知识卡片与联想记忆紧贴 `<current_user_instruction>`；
   4. **TDD 回归闭环**：在 [test_context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py) 新增 `test_four_layer_kv_cache_prefix_and_cognitive_order_bug_74`（验证四层完整顺序、无重复及跨轮 `Message 0` 字节级恒等），并同步更新既有位置断言；实测后端 `pytest -m "not slow" -q` **`310 passed, 2 deselected`**。
+
+### 75. [已解决 / 前端键盘交互] 修复 `/` 快捷指令浮窗按 `Enter`/`Tab` 未选中填充完整指令及 `ArrowUp` 无法上移高亮
+- **现象描述**：输入 `/` 弹出 `Quick Commands` 补全浮窗后，按方向键选择指令再按 `Enter` 未填入完整指令，反而直接输入了回车换行；同时按上方向键 `ArrowUp` 高亮不会向上移动。
+- **解决路线（TDD 闭环）**：
+  1. 修复 [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx#L1186-L1220) 中 `handleKeyDown`：增加中文输入法 `isComposing` 保护，补全 `ArrowUp` 循环上移（`(prev - 1 + len) % len`）、`Enter`（非 `Shift+Enter`）与 `Tab` 拦截默认换行并调用 `selectCommand(chosen)` 填入完整指令并关闭浮窗；
+  2. 在 [ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx#L1915-L1920) 为当前激活 `.command-item` 绑定 `scrollIntoView({ block: 'nearest' })`，长指令列表键盘翻选时自动跟随滚动；
+  3. 在 [App.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.test.jsx#L744-L775) 新增键盘上下切换与 `Enter`/`Tab` 选中回归测试；实测前端 `11` 个测试文件 **`125 passed`**，Vite 生产构建通过（`684ms`）。

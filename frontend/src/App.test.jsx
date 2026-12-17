@@ -740,5 +740,37 @@ describe('App Component Top-Level Integration (TDD)', () => {
       expect(likeBtn).toHaveClass('liked');
     });
   });
+
+  it('navigates slash command popover with ArrowDown/ArrowUp and selects full command on Enter/Tab (Bug #75)', async () => {
+    const { container } = render(<App />);
+    const textarea = await screen.findByPlaceholderText(/Chat with tutor/i);
+
+    // 1. Type "/" to open Quick Commands popover (index 0: /set_mission)
+    fireEvent.change(textarea, { target: { value: '/' } });
+    expect(container.querySelector('.command-list-popover')).toBeInTheDocument();
+    expect(container.querySelector('.command-item.active')?.textContent).toContain('/set_mission');
+
+    // 2. ArrowDown twice -> index 2 (/lesson), then ArrowUp once -> index 1 (/cancel_mission)
+    fireEvent.keyDown(textarea, { key: 'ArrowDown' });
+    fireEvent.keyDown(textarea, { key: 'ArrowDown' });
+    expect(container.querySelector('.command-item.active')?.textContent).toContain('/lesson');
+
+    fireEvent.keyDown(textarea, { key: 'ArrowUp' });
+    expect(container.querySelector('.command-item.active')?.textContent).toContain('/cancel_mission');
+
+    // 3. Press Enter -> fills full command "/cancel_mission " and closes popover without newline
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(textarea).toHaveValue('/cancel_mission ');
+    expect(container.querySelector('.command-list-popover')).not.toBeInTheDocument();
+
+    // 4. Re-open with "/" -> ArrowUp wraps to last command -> Tab also selects it
+    fireEvent.change(textarea, { target: { value: '/' } });
+    expect(container.querySelector('.command-list-popover')).toBeInTheDocument();
+    fireEvent.keyDown(textarea, { key: 'ArrowUp' });
+    expect(container.querySelector('.command-item.active')?.textContent).toContain('/update_persona');
+    fireEvent.keyDown(textarea, { key: 'Tab' });
+    expect(textarea).toHaveValue('/update_persona ');
+    expect(container.querySelector('.command-list-popover')).not.toBeInTheDocument();
+  });
 });
 

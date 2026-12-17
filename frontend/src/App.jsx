@@ -1185,13 +1185,30 @@ export default function App() {
 
   // 处理键盘操作
   const handleKeyDown = (e) => {
+    if (e.nativeEvent?.isComposing) return;
     if (showCommandList) {
-      if (e.key === 'ArrowDown') {
+      if (filteredCommands.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setActiveCommandIndex(prev => (prev + 1) % filteredCommands.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setActiveCommandIndex(prev => (prev - 1 + filteredCommands.length) % filteredCommands.length);
+          return;
+        }
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+          e.preventDefault();
+          const chosen = filteredCommands[activeCommandIndex] || filteredCommands[0];
+          if (chosen) {
+            selectCommand(chosen);
+          }
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
         e.preventDefault();
-        setActiveCommandIndex(prev => (prev + 1) % filteredCommands.length);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-      } else if (e.key === 'Escape') {
         setShowCommandList(false);
       }
     } else if (e.key === 'Escape' && pendingAtmospherePrompt) {

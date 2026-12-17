@@ -1914,6 +1914,7 @@ export default function ChatPanel({
               {filteredCommands.map((item, idx) => (
                 <li
                   key={item.cmd}
+                  ref={idx === activeCommandIndex ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined}
                   onClick={() => selectCommand(item)}
                   className={`command-item ${idx === activeCommandIndex ? 'active' : ''}`}
                   style={{
