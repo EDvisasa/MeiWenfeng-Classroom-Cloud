@@ -1161,6 +1161,7 @@ export default function ChatPanel({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          session_id: activeSessionId || null,
           messages: messages,
           persona_type: activePersonaType,
           atmosphere_mode: activeAtmosphereMode,

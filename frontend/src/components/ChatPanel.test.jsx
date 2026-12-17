@@ -1638,4 +1638,35 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('TDD 35 [Bug #77]: forwards activeSessionId as session_id in /api/chat/system_context payload', async () => {
+    const originalFetch = global.fetch;
+    const systemContextBodies = [];
+    global.fetch = vi.fn((url, options = {}) => {
+      if (String(url).includes('/api/chat/system_context')) {
+        systemContextBodies.push(JSON.parse(options.body));
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ baseSystemTokens: 256, system_prompt: 'preview' }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    try {
+      render(
+        <ChatPanel
+          {...makeBaseProps({
+            activeSessionId: 'sess_preview_77',
+          })}
+        />
+      );
+      await waitFor(() => {
+        expect(systemContextBodies.length).toBeGreaterThan(0);
+      });
+      expect(systemContextBodies[0].session_id).toBe('sess_preview_77');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

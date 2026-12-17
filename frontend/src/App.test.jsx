@@ -772,5 +772,52 @@ describe('App Component Top-Level Integration (TDD)', () => {
     expect(textarea).toHaveValue('/update_persona ');
     expect(container.querySelector('.command-list-popover')).not.toBeInTheDocument();
   });
+
+  it('waits for activeSessionId before fetching memory/status on startup and avoids false cross-session banner (Bug #76)', async () => {
+    const baseFetch = global.fetch;
+    const memoryStatusUrls = [];
+
+    global.fetch = vi.fn((url, options = {}) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/memory/status')) {
+        memoryStatusUrls.push(urlStr);
+        const hasOwnSession = urlStr.includes('session_id=sess_startup_76');
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            status: 'success',
+            uncompacted_count: 13,
+            cross_session_uncompacted_count: hasOwnSession ? 0 : 13,
+            threshold: 10,
+            total_diaries: 5,
+            recent_diaries: [],
+          }),
+        });
+      }
+      if (urlStr.includes('/api/chat/sessions') && !urlStr.includes('/save') && !urlStr.includes('/delete')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            {
+              id: 'sess_startup_76',
+              title: '老婆，我来啦',
+              messages: [{ role: 'assistant', content: '回来啦~' }],
+            },
+          ]),
+        });
+      }
+      return baseFetch(url, options);
+    });
+
+    const { container } = render(<App />);
+    await screen.findByText('回来啦~', {}, { timeout: 3000 });
+
+    await waitFor(() => {
+      expect(memoryStatusUrls.some((u) => u.includes('session_id=sess_startup_76'))).toBe(true);
+    });
+    // Must NEVER fire an un-scoped /api/chat/memory/status without session_id during startup
+    expect(memoryStatusUrls.filter((u) => !u.includes('session_id='))).toHaveLength(0);
+    expect(container.querySelector('.cross-session-memory-banner')).not.toBeInTheDocument();
+  });
 });
 

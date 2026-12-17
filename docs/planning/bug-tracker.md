@@ -782,3 +782,16 @@ domain: project-planning
   1. 修复 [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx#L1186-L1220) 中 `handleKeyDown`：增加中文输入法 `isComposing` 保护，补全 `ArrowUp` 循环上移（`(prev - 1 + len) % len`）、`Enter`（非 `Shift+Enter`）与 `Tab` 拦截默认换行并调用 `selectCommand(chosen)` 填入完整指令并关闭浮窗；
   2. 在 [ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx#L1915-L1920) 为当前激活 `.command-item` 绑定 `scrollIntoView({ block: 'nearest' })`，长指令列表键盘翻选时自动跟随滚动；
   3. 在 [App.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.test.jsx#L744-L775) 新增键盘上下切换与 `Enter`/`Tab` 选中回归测试；实测前端 `11` 个测试文件 **`125 passed`**，Vite 生产构建通过（`684ms`）。
+
+### 76. [已解决 / 启动时序竞态] 修复应用启动时未等 `activeSessionId` 恢复就查询 `/api/chat/memory/status` 导致误弹跨会话压缩横幅
+- **现象描述**：每次打开前端时，即便未归档的 `Level 0` 对话全部属于当前正要加载的会话，界面仍会抢先弹出「上一会话尚有 N 轮对话未压缩归档」提示条。
+- **解决路线（TDD 闭环）**：
+  1. 移除 [App.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx#L525-L535) 初始化 `useEffect` 中不带 `session_id` 的提前 `fetchMemoryStatus()` 调用；
+  2. 将监听 `activeSessionId` 的 `useEffect` 守卫收紧为 `if (!isBackendReady || !activeSessionId) return;`，且 `crossSessionUncompactedCount` 仅在 `activeSessionId` 非空时透传给 `ChatPanel`；
+  3. 在 [App.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/App.test.jsx#L777-L821) 新增启动时序防误弹集成测试；实测前端 `11` 个测试文件 **`127 passed`**，Vite 生产构建通过（`1.37s`）。
+
+### 77. [已解决 / 报文预览重复] 修复 `ChatPanel` 请求 `/api/chat/system_context` 漏传 `session_id` 导致预览窗重复展示当前会话对话
+- **现象描述**：真实对话接口 `/api/chat/send` 已正确排除当前会话，但「实时组装报文视窗」与右上角 Token 估算调用 `/api/chat/system_context` 时未传 `session_id`，导致当前会话的近期未归档轮次同时出现在「跨会话近期未归档对话」和「当前窗口实时会话历史」中并虚高估算 Token。
+- **解决路线（TDD 闭环）**：
+  1. 在 [ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx#L1160-L1176) 的 `fetchSystemTokens` 请求体补全 `session_id: activeSessionId || null`；
+  2. 在 [ChatPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx#L1643-L1671) 新增 `TDD 35` 断言校验 `session_id` 透传；实测前端 `11` 个测试文件 **`127 passed`**，Vite 生产构建通过（`1.37s`）。

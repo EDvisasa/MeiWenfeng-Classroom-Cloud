@@ -526,7 +526,6 @@ export default function App() {
     loadSessions();
 
     fetchStatus();
-    fetchMemoryStatus();
     fetchModels();
     fetchAvatars();
     fetchRagConfig();
@@ -727,10 +726,11 @@ export default function App() {
     }
   };
 
-  // 会话切换或新建时刷新跨会话未归档计数，以便温和提醒用户先压缩记忆 (Bug #73)
+  // 会话切换或新建（且 activeSessionId 已就绪）时刷新跨会话未归档计数，避免启动空 session_id 误弹提醒 (Bug #73 & #76)
   useEffect(() => {
+    if (!isBackendReady || !activeSessionId) return;
     fetchMemoryStatus(activeSessionId);
-  }, [activeSessionId]);
+  }, [isBackendReady, activeSessionId]);
 
   const handleSummarizeMemory = async () => {
     if (isSummarizingMemory) return;
@@ -1933,7 +1933,7 @@ export default function App() {
             onConfirmAtmospherePrompt={handleConfirmAtmospherePrompt}
             onCancelAtmospherePrompt={handleCancelAtmospherePrompt}
             onTurnFeedback={handleTurnFeedback}
-            crossSessionUncompactedCount={memoryStatus.cross_session_uncompacted_count || 0}
+            crossSessionUncompactedCount={activeSessionId ? (memoryStatus.cross_session_uncompacted_count || 0) : 0}
             isSummarizingMemory={isSummarizingMemory}
             onSummarizeMemory={handleSummarizeMemory}
           />
