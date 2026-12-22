@@ -60,6 +60,9 @@
             <p class="mt-2 pt-2 border-t border-amber-200/70">
                 <strong>演进说明 (2026-11-16 · <a href="ADR-014_双层记忆主动召回漏斗与四类正交工具路由架构决策.html" class="underline font-bold text-amber-900">ADR-014</a>)</strong>：在保持 <code>get_static_system_prompt()</code> 字节级零改动的前提下，<code>get_cross_reference_protocol()</code> 将工具选型规则收敛为 <code>[Memory]/[Workspace]/[Web]/[Collab]</code> 四类正交 <code>TOOL ROUTING</code> 对照表，<code>build_base_system_prompt()</code> 为被动 RAG 记忆块与近期日记注入就地指针 <code>_memory_recall_pointer</code> 并通过 <code>strip_tool_xml_tags</code> 剔除残留 <code>&lt;tool_batch&gt;</code> 空壳。
             </p>
+            <p class="mt-2 pt-2 border-t border-amber-200/70">
+                <strong>演进说明 (2026-12-22 · <a href="ADR-017_四层KVCache动静分离提示词与思考强度双轨透传架构决策.html" class="underline font-bold text-amber-900">ADR-017</a>)</strong>：<code>ContextBundle</code> 进一步升级为<strong>四层动静分离 KV-Cache 架构</strong>（Layer 0 永久静态人设与协议 + Layer 1 会话稳定日记/课程配置上移至 <code>Message 0</code> 前缀；Layer 3 动态尾部按实时状态/<code>&lt;thinking_effort&gt;</code> → 独立记忆/课程知识区 → 当前用户指令重排），并新增固定时间连续锚点与按模型思考强度双轨透传。
+            </p>
         </div>
         
         <!-- Badge Row Extensions -->

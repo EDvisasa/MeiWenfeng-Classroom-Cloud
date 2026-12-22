@@ -87,12 +87,11 @@ domain: project-planning
 - **Verification Command**: `pytest backend/tests/test_zpd_tracking.py`
 
 ### <a id="issue-04"></a>[ISSUE-04] 信源白名单与参考资料强制附加元注释
-- **Status**: `TODO` (低优先级)
-- **User Story**: 作为平台合规审查机制，当大模型引用外部链接或检索文档回答问题时，强制附带来源元数据注释以保证可溯源。
+- **Status**: `SUPERSEDED / WONTFIX` (2026-12-22 经用户确认废止：现行全学科教学体系已由四层机制替代——① `prompts.py` 授课模式一手信源软约束；② `<retrieved_course_knowledge>` 自动标注 `来源：<source_file>` 与前端召回气泡溯源；③ 原生 `web_search` / `read_url_content` 工具卡片透明展示检索 URL；④ 内置白提子 `backend/curator/` 定期去冗余 + 消息级 👎 可逆撤回；不再引入易误伤全学科检索的静态 URL 域名白名单硬拦截)
+- **User Story**: *(早期编程单学科设想，已由上述全学科溯源与纯度治理体系替代)*
 - **Affected Files**: [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
 - **Acceptance Criteria**: 
-  1. 返回气泡末尾包含规范的引用徽章标签；
-  2. 非白名单链接直接在中间层过滤拦截。
+  1. *(已废止，见上方 Status 说明)*
 - **Verification Command**: `pytest backend/tests/test_agent_tools.py`
 
 ### <a id="issue-05"></a>[ISSUE-05] `ChatPanel` 与 `App` 的超时授权生命周期闭环及缺陷归档
@@ -1719,5 +1718,34 @@ domain: project-planning
   - [x] 点击聊天气泡中的「成功检索并加载…」可弹出本次召回明细，对任意历史记录点 👎 后后续检索不再召回该条，点 👍 记录收藏；
   - [x] `DatabaseViewer` 支持按日期、关键词、状态（激活/回滚/压缩）及点赞收藏组合筛选并准确分页。
 - **Verification Command**: `python -m pytest backend/tests/test_turn_feedback.py backend/tests/test_memory_rollback.py -q && npm --prefix frontend test -- --run`
+
+---
+
+### <a id="issue-76"></a>[ISSUE-76] 主对话按模型思考强度持久化与双抽屉磨砂选择器 (`Model` + `Thinking effort`)
+- **Status**: `DONE` (已完成 - 2026-12-22，提交 `0baeb58`，经前后端全量单测与 Vite 构建验证通过)
+- **User Story**: 作为课堂与日常对话用户，我希望在输入框右下角紧贴发送键左侧直接切换模型及该模型独立的思考强度（`Auto` / `Off` / `Low` / `Medium` / `High`），后端自动适配本地/云端模型的参数透传与 `400` 降级重试，且不影响前缀 KV-Cache 命中率。
+- **What to build**:
+  1. **后端按模型持久化与双轨透传 (`database.py` / `routers/models.py` / `model_router.py` / `agent_executor.py` / `context_manager.py`)**：
+     - `model_config` 新增 `reasoning_effort TEXT DEFAULT 'auto'` 幂等列及 `POST /api/chat/models/reasoning_effort` 接口；
+     - `build_reasoning_request_params` 双轨透传（`auto` 留空、`low`/`medium`/`high` 传 `reasoning_effort`、`off` 本地/Qwen 传 `extra_body={"enable_thinking": False}` 而云端非 Qwen 传 `reasoning_effort="none"`），遇上游 `BadRequestError` (400) 自动剥离参数重试；非 `auto` 时在 Layer 3 尾部追加单行 `<thinking_effort>` 提示，不破坏 Message 0 前缀缓存；
+  2. **前端磨砂双抽屉与工具栏图标对齐 (`App.jsx` / `ChatPanel.jsx` / `index.css`)**：
+     - 输入框右下角、发送键左侧渲染透明无装饰 SVG 的触发器，点击展开右侧 `Model` 主抽屉 + 左侧联动 `Thinking effort` 次级抽屉（英文标签 `Auto`/`Off`/`Low`/`Medium`/`High`、纯 CSS 居中几何箭头与勾选符、4px 细滚动条）；
+     - 顺手统一左侧 `/` 快捷指令框与图像上传框为完全一致的 `18×18`（`viewBox="0 0 24 24"`, `strokeWidth="1.8"`）尺寸与线条规范。
+- **Affected Files**:
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/routers/models.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/models.py)
+  - [`backend/services/model_router.py`](file:///d:/MeiWenfeng-Classroom/backend/services/model_router.py)
+  - [`backend/services/agent_executor.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py)
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
+  - [`backend/tests/test_reasoning_effort.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_reasoning_effort.py)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)
+  - [`frontend/src/index.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/index.css)
+- **Acceptance Criteria**:
+  - [x] 每个模型独立持久化 `reasoning_effort`，切换模型自动带出该模型档位，主对话生效且不干扰内置白提子；
+  - [x] 上游不支持参数返回 `400` 时静默降级重试成功；
+  - [x] 前后端全量测试（后端 `313 passed`、前端 `128 passed`）与 Vite 构建绿灯通过。
+- **Verification Command**: `python -m pytest backend/tests/test_reasoning_effort.py -q && npm --prefix frontend test -- --run`
 
 

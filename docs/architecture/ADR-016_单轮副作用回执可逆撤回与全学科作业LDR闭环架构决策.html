@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADR-016: 单轮副作用回执可逆撤回与全学科作业 LDR 闭环架构决策</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' });
+    </script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        .card { transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.08); }
+        .badge { display: inline-flex; align-items: center; font-weight: 600; font-size: 0.75rem; padding: 0.25rem 0.75rem; border-radius: 9999px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 p-6 md:p-12 leading-relaxed">
+
+<div class="max-w-5xl mx-auto">
+    <!-- Header -->
+    <header class="mb-10 bg-white rounded-2xl p-8 border border-slate-200/80 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+            <div class="flex items-center gap-3">
+                <span class="px-3.5 py-1.5 rounded-full text-sm font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                    Adopted (已落地列装)
+                </span>
+                <span class="text-sm font-mono text-slate-500 bg-slate-100 px-3 py-1 rounded-md">编号: ADR-016</span>
+            </div>
+            <div class="text-sm text-slate-500 font-medium">
+                决策时间：2026-12-22 | 决策方：媚吻锋架构审查团队 / Antigravity
+            </div>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight mb-4">
+            单轮副作用回执可逆撤回与全学科作业 LDR 闭环架构决策
+        </h1>
+        <p class="text-base text-slate-600 mb-6 leading-normal">
+            承接并固化 <code>PLAN-05</code>（<code>ISSUE-72</code> / <code>ISSUE-73</code> / <code>ISSUE-75</code>）与 <code>Bug #66</code> / <code>Bug #67</code> 演进成果。建立绑定于单条 AI 回复的 <code>TurnSideEffectReceipt</code>（<code>turn_side_effects</code>）事务回执机制，实现消息级 👍/👎 与编辑重发的<strong>可逆软撤回</strong>及召回气泡就地治理；同时落地错题驱动 5 阶间隔复习 <code>LDR</code> 调度器与全学科协商式作业闭环（<code>course_assignments</code>）。
+        </p>
+        <div class="flex flex-wrap gap-2 pt-4 border-t border-slate-100">
+            <span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200">DB-Transaction (单轮副作用回执与软撤回)</span>
+            <span class="badge bg-indigo-50 text-indigo-700 border border-indigo-200">RAG-Vector-Indexed (ChromaDB 记忆摘除与恢复)</span>
+            <span class="badge bg-amber-50 text-amber-700 border border-amber-200">ZPD-Adaptive (5阶遗忘曲线 LDR 错题调度)</span>
+            <span class="badge bg-blue-50 text-blue-700 border border-blue-200">Sandbox-Evolving (全学科协商式作业与滞留提醒)</span>
+        </div>
+    </header>
+
+    <!-- Section 1: Context & Challenges -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 mb-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-600 font-bold text-lg">1</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">背景与技术挑战 (Context &amp; Challenges)</h2>
+                <p class="text-sm text-slate-500">单轮不良回复副作用难以逆转、错误召回反复污染与教学闭环缺口</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-red-50/60 rounded-xl p-6 border border-red-100">
+                <h3 class="text-base font-bold text-red-900 mb-2">挑战一：AI 不良回复产生多系统不可逆副作用</h3>
+                <p class="text-sm text-red-800/80 leading-relaxed">
+                    单轮回复会同时触发 <code>memory_logs</code> 写入、ChromaDB 向量入库、<code>References/</code> 卡片落盘、<code>glossary</code> 与 <code>LDR</code> 记录及进度/好感变更。一旦该轮生成幻觉或用户点击编辑重发，旧副作用永久残留并持续污染后续召回。
+                </p>
+            </div>
+            <div class="bg-amber-50/60 rounded-xl p-6 border border-amber-100">
+                <h3 class="text-base font-bold text-amber-900 mb-2">挑战二：错误历史记忆在后续轮次中反复被召回</h3>
+                <p class="text-sm text-amber-800/80 leading-relaxed">
+                    系统虽在聊天气泡中提示“成功检索并加载了历史记忆”，但用户无法直接查看召回明细或标记某条历史记忆为无效，导致错误记忆在后续多轮对话中不断被语义召回。
+                </p>
+            </div>
+            <div class="bg-purple-50/60 rounded-xl p-6 border border-purple-100">
+                <h3 class="text-base font-bold text-purple-900 mb-2">挑战三：LDR 误区记录缺乏遗忘曲线与纠错入口</h3>
+                <p class="text-sm text-purple-800/80 leading-relaxed">
+                    早期 LDR 无错题门槛且缺乏复测间隔与毕业机制，容易把正常对话记成流水账，或在单堂课反复测试同一知识点；同时 AI 判定有误时用户缺少一键取消（<code>dismiss</code>）权利。
+                </p>
+            </div>
+            <div class="bg-blue-50/60 rounded-xl p-6 border border-blue-100">
+                <h3 class="text-base font-bold text-blue-900 mb-2">挑战四：综合实践作业缺乏协商契约与待办追踪</h3>
+                <p class="text-sm text-blue-800/80 leading-relaxed">
+                    <code>&lt;quiz&gt;</code> 仅覆盖单知识点即时测验，缺少面向全学科（文史/数学/代码等任意文件形态）的综合实践作业闭环、UI 待办提醒、师生协商调整以及滞留作业防堆积机制。
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 2: Decision & Solution -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 mb-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">2</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">决策方案与深模块解耦 (Decision &amp; Solution)</h2>
+                <p class="text-sm text-slate-500">可逆副作用回执、召回气泡治理、5 阶间隔复习 LDR 与协商式作业引擎</p>
+            </div>
+        </div>
+
+        <div class="space-y-4 mb-8">
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-emerald-500">
+                <h3 class="font-bold text-slate-900 mb-1">1. <code>TurnSideEffectReceipt</code> 单轮回执与可逆软撤回 (<code>turn_feedback.py</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    <code>ResponsePipeline</code> 每轮落盘一条 <code>turn_side_effects</code> 回执（含 <code>memory_log_id</code>、<code>chroma_doc_id</code>、Git 提交前后哈希、受影响文件、<code>glossary_ids</code>、<code>ldr_ids</code>、<code>assignment_ids</code> 及进度/好感快照），并通过 SSE <code>turn_receipt</code> 绑定前端消息。首次点击 👎（或编辑重发触发回滚）执行软撤回：数据库标 <code>rolled_back</code>、ChromaDB 摘除切片、Git 线性撤回 <code>References/</code> 并重刷向量；二次点击 👎 原路无损恢复。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-indigo-500">
+                <h3 class="font-bold text-slate-900 mb-1">2. 可点击召回气泡溯源与数据库多维筛选</h3>
+                <p class="text-sm text-slate-600">
+                    点击聊天气泡中的检索提示可打开双分区弹窗（<strong>长期记忆（可治理）</strong> + <strong>课程讲义片段（只读溯源）</strong>），支持对任意历史记忆就地 👍 收藏或 👎 软撤回；<code>DatabaseViewer</code> 同步支持按日期、关键词、状态（激活/回滚/压缩）与收藏自适应筛选。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-amber-500">
+                <h3 class="font-bold text-slate-900 mb-1">3. 错题驱动 5 阶间隔复习 LDR 调度器 (<code>ldr_manager.py</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    答对回合后端物理拒收新增误区；仅错题/纠偏写入 <code>learning_decision_records</code> 并同课程合并去重；按 <code>1d / 3d / 7d / 15d / 30d</code> 五阶遗忘曲线跨课到期回测，满 5 阶自动毕业归档，并支持前端一键 <code>dismiss</code> / <code>restore</code> 撤销 AI 误判。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-blue-500">
+                <h3 class="font-bold text-slate-900 mb-1">4. 全学科协商式作业闭环 (<code>assignment_manager.py</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    课后仅以询问发起作业协商（允许学生讨价还价、修改或取消，绝不未经同意强留），确认后在 <code>Sandbox/lesson_XX/</code> 建档并落表 <code>course_assignments</code>。右侧状态栏实时展示待办作业与快捷编辑提交入口；上下文注入未完成作业清单，滞留过多时软性督促先消化再开新课。
+                </p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-red-50/50 rounded-xl p-5 border-2 border-red-200">
+                <div class="text-xs font-bold text-red-700 uppercase tracking-wider mb-3">Before — 副作用散落无回执、不可撤回</div>
+                <div class="mermaid">
+%% DEPRECATED / HISTORICAL PATTERN (DO NOT USE)
+flowchart TD
+    RP["ResponsePipeline"] --> M[(memory_logs)]
+    RP --> C[(ChromaDB)]
+    RP --> F["References/*.md"]
+    RP --> G[(glossary / LDR)]
+    User["用户发现答错/编辑重发"] -.->|仅删前端气泡 · 副作用永久残留| M
+                </div>
+            </div>
+            <div class="bg-emerald-50/50 rounded-xl p-5 border-2 border-emerald-200">
+                <div class="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-3">After — TurnSideEffectReceipt 闭环可逆治理</div>
+                <div class="mermaid">
+%% ACTIVE / AUTHORITATIVE IMPLEMENTATION
+flowchart TD
+    RP["ResponsePipeline"] --> REC[(turn_side_effects)]
+    REC -->|SSE turn_receipt| UI["ChatPanel 👍/👎 &amp; 召回气泡"]
+    UI -->|👎 软撤回 / 二次点击恢复| TF["TurnFeedbackService"]
+    TF --> DB["SQLite: rolled_back / active"]
+    TF --> CH["ChromaDB: remove / restore"]
+    TF --> GIT["WorkspaceGitTracker: revert / restore"]
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 3: Consequences & Evaluation -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-lg">3</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">后果与架构评估 (Consequences &amp; Evaluation)</h2>
+                <p class="text-sm text-slate-500">正向收益与事务一致性边界</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+            <div class="p-5 rounded-xl bg-emerald-50/50 border border-emerald-200">
+                <h3 class="font-bold text-emerald-900 mb-2">正向收益 (Positive Outcomes)</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-emerald-900/80">
+                    <li>不良回复与误点操作 100% 可逆，彻底杜绝单次幻觉永久污染记忆库与教案库。</li>
+                    <li>编辑重发与 👎 按钮共用同一 <code>TurnFeedbackService</code> 事务链路，保证行为一致。</li>
+                    <li>LDR 聚焦真错题并按遗忘曲线跨课复习，全学科作业形成“协商 → 沙盒实操 → 提交评阅”完整学习闭环。</li>
+                </ul>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border border-slate-200">
+                <h3 class="font-bold text-slate-900 mb-2">边界与约束 (Trade-offs &amp; Constraints)</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-slate-700">
+                    <li>进度/好感快照仅在撤回最新一轮且无后续冲突变更时自动回退，避免覆盖后续多轮真实状态。</li>
+                    <li>点赞（👍）与撤回（👎）状态彼此正交：点 👍 仅记录收藏价值，不自动取消已撤回状态。</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADR-015: 独立教务整理引擎与对称双空间 Git 追溯架构决策</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' });
+    </script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        .card { transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.08); }
+        .badge { display: inline-flex; align-items: center; font-weight: 600; font-size: 0.75rem; padding: 0.25rem 0.75rem; border-radius: 9999px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 p-6 md:p-12 leading-relaxed">
+
+<div class="max-w-5xl mx-auto">
+    <!-- Header -->
+    <header class="mb-10 bg-white rounded-2xl p-8 border border-slate-200/80 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+            <div class="flex items-center gap-3">
+                <span class="px-3.5 py-1.5 rounded-full text-sm font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                    Adopted (已落地列装)
+                </span>
+                <span class="text-sm font-mono text-slate-500 bg-slate-100 px-3 py-1 rounded-md">编号: ADR-015</span>
+            </div>
+            <div class="text-sm text-slate-500 font-medium">
+                决策时间：2026-12-22 | 决策方：媚吻锋架构审查团队 / Antigravity
+            </div>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight mb-4">
+            独立教务整理引擎与对称双空间 Git 追溯架构决策
+        </h1>
+        <p class="text-base text-slate-600 mb-6 leading-normal">
+            承接并固化 <code>PLAN-05</code>（<code>ISSUE-70</code> / <code>ISSUE-71</code> / <code>ISSUE-74</code>）与 <code>Bug #68</code> / <code>Bug #71</code> / <code>Bug #72</code> 演进成果。将 <code>data/materials/</code> 收敛为 <code>daily/default/</code> 与 <code>courses/&lt;course_id&gt;/</code> 物理对称双空间，为每个课题建立独立 <code>WorkspaceGitTracker</code> 版本追溯层与 <code>AI_MANAGED</code> / <code>USER_OWNED</code> 块级主权保护，并内置物理隔离主导师记忆库的独立多轮流式教务整理引擎 <code>CurriculumCurator</code>（<code>backend/curator/</code>）。
+        </p>
+        <div class="flex flex-wrap gap-2 pt-4 border-t border-slate-100">
+            <span class="badge bg-indigo-50 text-indigo-700 border border-indigo-200">Sandbox-Evolving (对称双空间物理隔离)</span>
+            <span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200">RAG-Vector-Indexed (ChromaDB 课程向量全量重刷)</span>
+            <span class="badge bg-blue-50 text-blue-700 border border-blue-200">CurriculumCurator (内置多轮流式教务整理引擎)</span>
+            <span class="badge bg-amber-50 text-amber-700 border border-amber-200">WorkspaceGitTracker (课题级独立 .git 与一键回滚)</span>
+            <span class="badge bg-purple-50 text-purple-700 border border-purple-200">Block-Ownership (AI_MANAGED / USER_OWNED 块级主权)</span>
+        </div>
+    </header>
+
+    <!-- Section 1: Context & Challenges -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 mb-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-600 font-bold text-lg">1</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">背景与技术挑战 (Context &amp; Challenges)</h2>
+                <p class="text-sm text-slate-500">平铺目录混乱、教案碎片冗余、用户笔记被覆写风险与跨测试污染</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-red-50/60 rounded-xl p-6 border border-red-100">
+                <h3 class="text-base font-bold text-red-900 mb-2">挑战一：日常空间与课程空间目录层级不对称</h3>
+                <p class="text-sm text-red-800/80 leading-relaxed">
+                    早期 <code>data/materials/</code> 根目录下直接平铺 <code>Lessons/</code>、<code>References/</code>、<code>Sandbox/</code> 与 <code>courses/</code>，导致大模型工具检索与各后端模块不得不维护多套手拼路径分支，且极易混淆“日常归档”与“具体课程档案”。
+                </p>
+            </div>
+            <div class="bg-amber-50/60 rounded-xl p-6 border border-amber-100">
+                <h3 class="text-base font-bold text-amber-900 mb-2">挑战二：教案持续膨胀且缺乏安全可回滚的自动整理</h3>
+                <p class="text-sm text-amber-800/80 leading-relaxed">
+                    长期授课后 <code>References/</code> 与 <code>glossary</code> 迅速积累重复卡片，但要求学生手工维护教务违背产品定位；若让主导师直接整理又会污染主对话上下文与角色记忆库，且缺少可追溯 Diff 与一键撤销保护。
+                </p>
+            </div>
+            <div class="bg-purple-50/60 rounded-xl p-6 border border-purple-100">
+                <h3 class="text-base font-bold text-purple-900 mb-2">挑战三：AI 自动维护与用户个人笔记主权冲突</h3>
+                <p class="text-sm text-purple-800/80 leading-relaxed">
+                    用户习惯在单讲主文件（<code>Lessons/XX.md</code>）中将教案大纲与个人总结/知识框图保存在同一份文档中。若无代码级只读锚点，后台自动化整理极易覆写或删改用户亲手沉淀的总结内容。
+                </p>
+            </div>
+            <div class="bg-blue-50/60 rounded-xl p-6 border border-blue-100">
+                <h3 class="text-base font-bold text-blue-900 mb-2">挑战四：测试运行污染生产课程目录</h3>
+                <p class="text-sm text-blue-800/80 leading-relaxed">
+                    早期单元测试未在 <code>conftest.py</code> 隔离 <code>MATERIALS_DIR</code>，导致测试运行后在生产目录遗留 <code>courses/course_a</code> 等脏目录，干扰大模型文件检索与前端课程树展示。
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 2: Decision & Solution -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 mb-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">2</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">决策方案与深模块解耦 (Decision &amp; Solution)</h2>
+                <p class="text-sm text-slate-500">对称双空间、块级主权锚点、课题级 Git 追溯与内置独立流式教务整理引擎</p>
+            </div>
+        </div>
+
+        <div class="space-y-4 mb-8">
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-indigo-500">
+                <h3 class="font-bold text-slate-900 mb-1">1. 物理对称双空间与统一路径解析 (<code>MaterialsManager</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    全库统一收口为 <code>data/materials/daily/default/{Lessons,References,Sandbox,Settings,LDRs}</code>（日常空间）与 <code>data/materials/courses/&lt;course_id&gt;/{Lessons,References,Sandbox,Settings,LDRs}</code>（课程空间）。所有后端模块统一经由 <code>resolve_course_root</code> / <code>MaterialsManager</code> 寻址，并由 <code>conftest.py</code> 的 <code>isolate_materials_dir</code> 自动夹具与运行时护栏物理阻断测试写穿生产目录。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-emerald-500">
+                <h3 class="font-bold text-slate-900 mb-1">2. 块级所有权隔离 (<code>AI_MANAGED</code> / <code>USER_OWNED</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    在 <code>backend/curator/lesson_doc.py</code> 中建立代码级区块解析器：<code>Lessons/</code> 单讲文件包含 <code>&lt;!-- AI_MANAGED:START/END --&gt;</code> 与 <code>&lt;!-- USER_OWNED:START/END --&gt;</code> 双锚点。后台教务整理只允许改写 <code>AI_MANAGED</code> 区块，<code>USER_OWNED</code> 个人总结与框图区在写入前执行字节级原样回填保护。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-blue-500">
+                <h3 class="font-bold text-slate-900 mb-1">3. 课题级独立 <code>WorkspaceGitTracker</code> 与 ChromaDB 同步重刷</h3>
+                <p class="text-sm text-slate-600">
+                    每个课程根目录下初始化独立 <code>.git</code> 仓库（完全独立于主源码仓库并受 <code>.gitignore</code> 屏蔽）。每次教案写入、配置变更或教务整理均自动生成可查验 Diff 的 Git 提交，并通过 <code>rag_reindexer.py</code> 重刷当前课程的 ChromaDB 向量分片；支持一键线性回滚文档与向量索引。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-amber-500">
+                <h3 class="font-bold text-slate-900 mb-1">4. 内置独立教务整理引擎 (<code>CurriculumCurator</code> · <code>backend/curator/</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    与主导师共享模型 API 配置但物理隔离 <code>memory_logs</code> 与 <code>affection</code> 表。提供多轮流式执行器 <code>CuratorAgentRunner.run_stream</code>（SSE 实时推送思考与工具轨迹，支持前端折叠合并同类工具调用与主动中止）、受限工具集（<code>curator/tools.py</code>）及 <code>curator_runs</code> 工作日志表。
+                </p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-red-50/50 rounded-xl p-5 border-2 border-red-200">
+                <div class="text-xs font-bold text-red-700 uppercase tracking-wider mb-3">Before — 平铺混杂目录与无追溯人工维护</div>
+                <div class="mermaid">
+%% DEPRECATED / HISTORICAL PATTERN (DO NOT USE)
+flowchart TD
+    Root["data/materials/ (平铺混杂)"]
+    Root --> R1["References/ (日常与课程混存)"]
+    Root --> C1["courses/course_a (测试污染残留)"]
+    User["学生手工整理教案"] -.->|易误删/无回滚| R1
+    MainAI["主导师对话"] -.->|上下文污染| R1
+                </div>
+            </div>
+            <div class="bg-emerald-50/50 rounded-xl p-5 border-2 border-emerald-200">
+                <div class="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-3">After — 对称双空间 + 独立教务引擎 + 课题级 Git</div>
+                <div class="mermaid">
+%% ACTIVE / AUTHORITATIVE IMPLEMENTATION
+flowchart TD
+    Root["data/materials/"]
+    Root --> Daily["daily/default/ (.git)"]
+    Root --> Course["courses/&lt;course_id&gt;/ (.git)"]
+    Curator["CurriculumCurator (backend/curator/)"]
+    Curator -->|仅改写 AI_MANAGED| Course
+    Curator -->|保留 USER_OWNED| Course
+    Curator -->|提交快照与回滚| Git["WorkspaceGitTracker"]
+    Curator -->|重刷分片| Chroma["ChromaDB (Classroom_Knowledge)"]
+    Curator -->|记录日志| Runs[(SQLite: curator_runs)]
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 3: Consequences & Evaluation -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-lg">3</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">后果与架构评估 (Consequences &amp; Evaluation)</h2>
+                <p class="text-sm text-slate-500">正向收益、物理隔离保障与演进边界</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+            <div class="p-5 rounded-xl bg-emerald-50/50 border border-emerald-200">
+                <h3 class="font-bold text-emerald-900 mb-2">正向收益 (Positive Outcomes)</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-emerald-900/80">
+                    <li>日常与课程目录层级 100% 对称，大模型路径理解与代码寻址彻底消除歧义。</li>
+                    <li>教务去冗余与配置调整全自动执行，且每步均具 Git Diff 透明度与一键线性回滚能力。</li>
+                    <li><code>USER_OWNED</code> 个人总结受代码级只读保护，实现人机共创单讲文档而不互毁。</li>
+                    <li><code>CurriculumCurator</code> 与主导师记忆物理隔离，避免教务操作噪声混入情感与对话记忆。</li>
+                </ul>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border border-slate-200">
+                <h3 class="font-bold text-slate-900 mb-2">边界与约束 (Trade-offs &amp; Constraints)</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-slate-700">
+                    <li>课题级 <code>.git</code> 依赖宿主机可用 <code>git</code> 可执行文件；缺失时降级记录日志并跳过版本快照。</li>
+                    <li>多轮流式整理默认上限 12 轮、单轮 120s 超时，异常或手动停止时强制执行收尾（保留已完成改动 → 重刷向量 → Git 提交）。</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+</div>
+</body>
+</html>

@@ -52,7 +52,7 @@ domain: project-planning
 | `learning-records/` (学习日志) | **学习决策记录 (LDR)**：利用 SQLite 存储突破的关键认知。**其表结构必须包含**：`evidence`（用户是如何证明自己掌握的，防止大模型幻觉）、`implications`（该认知解锁了什么新能力）、以及 `superseded_by`（当对某概念的认知深化时，用于废弃/覆盖早期的浅层认知记录）。 |
 | `lessons/*.html` (单节微课) | **交互式 Markdown/React 卡片**：废弃静态 HTML。后端实时生成具有高亮、沙盒运行或测验表单（Checkbox/Input）的 React 组件流。 |
 | `reference/` (速查表/知识卡片) | **混合精炼知识库 (Hybrid Reference)**：大模型通过 `<explainer>` 输出独立的 Markdown 备忘录文件（供用户翻阅），系统后台自动将其向量化并沉淀进 ChromaDB 供 RAG 调用。<br>**纯度审查 (High-trust only)**：严格执行白名单过滤机制，剔除浅层或营销性质教程，只沉淀高信噪比文档。 |
-| `RESOURCES.md` (信源白名单) | **高可信度信源库**：区分「知识来源 (Knowledge)」与「智慧社区 (Wisdom)」两类，每条资源必须附带元注释（涵盖内容 + 适用场景），禁止裸链接。对应系统中的 ChromaDB 白名单准入机制与原生 `web_search` / `read_url_content` 检索链（原 `<community_delegate>` 标签已裁剪收口）。 |
+| `RESOURCES.md` (信源白名单) | **全学科信源溯源与纯度治理**：早期静态域名白名单设想（`ISSUE-04`）已于 2026-12-22 正式废止，统一收口为全学科四层机制——`prompts.py` 一手信源约束、`<retrieved_course_knowledge>` 物理来源头与前端召回气泡溯源、原生 `web_search` / `read_url_content` 透明工具卡片、以及内置白提子 `backend/curator/` 定期去冗余 + 消息级 👎 可逆撤回（原 `<community_delegate>` 标签亦已裁剪收口）。 |
 | `GLOSSARY.md` (术语表) | **教条式术语表 (Opinionated Glossary)**：绝非预习词典。仅在用户证明掌握后由 AI 提取。强制设定 `avoid`（弃用词）属性，并在后续对话中严格复用唯一标准词汇，实现知识语言的压缩。 |
 | `assets/` (复用资产) | 前端现有的 UI 组件（如 `ChatPanel` 内嵌的小工具）将被复用为测验题板、流程图渲染器等。 |
 

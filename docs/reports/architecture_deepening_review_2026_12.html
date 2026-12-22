@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MeiWenfeng-Classroom 架构深模块审查与 ADR 升格报告 (2026-12-22)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f8fafc; color: #0f172a; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04); }
+    .badge-strong { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .badge-worth { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .badge-spec { background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; }
+    .badge-domain { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .before-box { background: #fff5f5; border: 1.5px solid #fecaca; border-radius: 12px; }
+    .after-box { background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: 12px; }
+    .mermaid { display: flex; justify-content: center; overflow-x: auto; }
+  </style>
+</head>
+<body class="py-10 px-4 sm:px-8 max-w-6xl mx-auto">
+
+  <!-- Header -->
+  <header class="card p-8 mb-8 border-t-4 border-t-indigo-600">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <span class="px-3 py-1 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800">Architecture Review Snapshot</span>
+      <span class="px-3 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-700">2026-12-22</span>
+      <span class="px-3 py-1 text-xs font-semibold rounded-full badge-domain">Codebase Deepening</span>
+      <span class="px-3 py-1 text-xs font-semibold rounded-full badge-domain">ADR Lifecycle Audit</span>
+    </div>
+    <h1 class="text-3xl font-bold tracking-tight text-slate-900 mb-3">
+      MeiWenfeng-Classroom 架构深模块审查与 ADR 升格清单
+    </h1>
+    <p class="text-slate-600 leading-relaxed max-w-4xl">
+      基于 <code>docs/GLOSSARY.md</code> 领域词汇与 <code>codebase-design</code> 深模块原则（<strong>Module / Interface / Depth / Seam / Adapter / Leverage / Locality / Deletion Test</strong>），对 <code>PLAN-05</code> 六期及 <code>ISSUE-76</code> 收官后的全栈代码与 <code>docs/architecture/</code> 资产进行全面体检。
+    </p>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-100">
+      <div class="p-3 rounded-xl bg-slate-50">
+        <div class="text-xs text-slate-500">代码深模块候选</div>
+        <div class="text-2xl font-bold text-slate-900">3 项</div>
+        <div class="text-xs text-emerald-700 mt-0.5">2 Strong · 1 Worth exploring</div>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-50">
+        <div class="text-xs text-slate-500">待新立 ADR 蓝图</div>
+        <div class="text-2xl font-bold text-indigo-700">3 份</div>
+        <div class="text-xs text-slate-600 mt-0.5">ADR-015 / 016 / 017</div>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-50">
+        <div class="text-xs text-slate-500">滞留过期报告</div>
+        <div class="text-2xl font-bold text-amber-700">4 份</div>
+        <div class="text-xs text-slate-600 mt-0.5">位于 docs/reports/</div>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-50">
+        <div class="text-xs text-slate-500">最大模块行数</div>
+        <div class="text-2xl font-bold text-rose-700">2,670</div>
+        <div class="text-xs text-slate-600 mt-0.5">App.jsx / ChatPanel.jsx</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Section A: ADR Upgrade & Report Cleanup Audit -->
+  <section class="card p-8 mb-8">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center">A</div>
+      <div>
+        <h2 class="text-xl font-bold text-slate-900">架构文件升格与历史报告治理清单 (docs/architecture &amp; docs/reports)</h2>
+        <p class="text-sm text-slate-500">当前正式 ADR 停留在 2026-11-16 (ADR-014)，近一个月已落地 6 期重大架构演进尚未落档。</p>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-bold text-indigo-900">新立 ADR-015：独立教务整理引擎与对称双空间 Git 追溯</span>
+          <span class="px-2 py-0.5 text-xs font-semibold rounded-full badge-strong">Strong</span>
+        </div>
+        <p class="text-sm text-slate-700">
+          涵盖 <code>CurriculumCurator</code> (<code>backend/curator/</code> 多轮流式 Agent)、<code>WorkspaceGitTracker</code> (课程级独立 <code>.git</code>)、<code>daily/default</code> vs <code>courses/&lt;id&gt;</code> 对称目录与 <code>Block-Level Ownership Isolation</code> (<code>AI_MANAGED</code> / <code>USER_OWNED</code>)。并在 <code>ADR-013</code> 头部追加演进注记（不篡改历史）。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-bold text-indigo-900">新立 ADR-016：单轮副作用回执与可逆软撤回治理</span>
+          <span class="px-2 py-0.5 text-xs font-semibold rounded-full badge-strong">Strong</span>
+        </div>
+        <p class="text-sm text-slate-700">
+          涵盖 <code>TurnSideEffectReceipt</code> (<code>turn_side_effects</code>)、消息级 👍/👎 软撤回与二次点击无损恢复、重发联动撤回、可点击召回气泡治理，以及错题驱动 5 阶间隔复习 <code>LDR</code> + 全学科协商式作业闭环。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-bold text-indigo-900">新立 ADR-017：四层 KV-Cache 动静分离与思考强度双轨透传</span>
+          <span class="px-2 py-0.5 text-xs font-semibold rounded-full badge-strong">Strong</span>
+        </div>
+        <p class="text-sm text-slate-700">
+          涵盖 <code>ContextManager</code> 从三层升级为四层（Layer 0 永久静态 / Layer 1 会话稳定前缀 / Layer 2 历史对白 / Layer 3 认知重排尾部）、固定时间连续锚点、<code>&lt;retrieved_course_knowledge&gt;</code> 隔离、Sparkle 本地直连工厂及按模型 <code>reasoning_effort</code> 400 自动降级。在 <code>ADR-009</code> 头部追加演进注记。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-bold text-amber-900">清理 docs/reports/ 4 份已闭环历史快照</span>
+          <span class="px-2 py-0.5 text-xs font-semibold rounded-full badge-worth">Cleanup</span>
+        </div>
+        <p class="text-sm text-slate-700">
+          依据 <code>docs/00_doc_guidelines.md</code>「严禁永久滞留过期 HTML」规约，以下 4 份分析均已落地归档，可直接清理：<code>improve_architecture_report.html</code> (07-04)、<code>openclaw_bridge_architecture_report.html</code> (07-10)、<code>zpd_architecture_analysis.html</code> (10-15)、<code>teaching_engine_architecture_analysis.html</code> (12-02)。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Candidate 1 -->
+  <section class="card p-8 mb-8">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center">1</div>
+        <h2 class="text-xl font-bold text-slate-900">下沉 SessionStore 深模块，剥离 HTTP 路由层 28 处直连 SQL 与跨库副作用</h2>
+      </div>
+      <div class="flex gap-2">
+        <span class="px-3 py-1 text-xs font-semibold rounded-full badge-strong">Strong</span>
+        <span class="px-3 py-1 text-xs font-semibold rounded-full badge-domain">DB-Transaction</span>
+      </div>
+    </div>
+
+    <div class="text-sm text-slate-600 mb-4">
+      <strong>Files:</strong> <code>backend/routers/memory.py</code> (626 lines, 28 direct SQL calls), <code>backend/services/turn_feedback.py</code>, <code>backend/services/memory_decay.py</code>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-4 mb-6 text-sm">
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Problem (Friction)</div>
+        <p class="text-slate-600"><code>routers/memory.py</code> 承担了 4 个无关域：会话 CRUD、带副作用联动的回滚重发、跨会话未归档统计、人设流式更新。路由函数直接拼接 SQLite + ChromaDB + Git，失去 <strong>locality</strong>，且无法绕开 HTTP 层直接测试。</p>
+      </div>
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Solution</div>
+        <p class="text-slate-600">建立一个深模块 <code>SessionStore</code>（放在独立 <strong>seam</strong> 后），把会话保存、删除、回滚重发及跨会话未归档统计收拢为 5 个简洁方法；<code>routers/memory.py</code> 退化为只做参数解析与 HTTP 映射的薄 <strong>adapter</strong>。</p>
+      </div>
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Benefits (Leverage &amp; Locality)</div>
+        <p class="text-slate-600"><strong>Interface 即测试表面</strong>：回滚联动与跨会话统计可直接通过纯 Python 单元测试验证，不再依赖慢速 FastAPI TestClient；未来 CLI / MCP / 白提子需要读取或操作会话时零重复代码。</p>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="before-box p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-rose-700 mb-2">Before — 路由层直连三套底层引擎 (Shallow / Scattered)</div>
+        <div class="mermaid">
+%% DEPRECATED / HISTORICAL PATTERN (DO NOT USE)
+flowchart TD
+  R["routers/memory.py (626行 · 28处SQL)"]
+  R -->|直连 SQL| DB[(SQLite)]
+  R -->|直连删除/重建| CH[(ChromaDB)]
+  R -->|内联回滚| TF[TurnFeedbackService]
+  R -->|SSE 生成器| LLM[Persona LLM]
+        </div>
+      </div>
+      <div class="after-box p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2">After — SessionStore 深模块收拢事务接缝 (Deep Module)</div>
+        <div class="mermaid">
+%% ACTIVE / AUTHORITATIVE IMPLEMENTATION
+flowchart TD
+  HTTP["routers/memory.py (Thin HTTP Adapter)"]
+  SS["SessionStore (Deep Module · 小接口)"]
+  HTTP --> SS
+  SS --> DB[(SQLite)]
+  SS --> CH[(ChromaDB)]
+  SS --> TF[TurnFeedbackService]
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Candidate 2 -->
+  <section class="card p-8 mb-8">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center">2</div>
+        <h2 class="text-xl font-bold text-slate-900">收束 App.jsx ↔ ChatPanel.jsx 的 45+ 零散 Props 宽接口为两个控制器深模块</h2>
+      </div>
+      <div class="flex gap-2">
+        <span class="px-3 py-1 text-xs font-semibold rounded-full badge-strong">Strong</span>
+        <span class="px-3 py-1 text-xs font-semibold rounded-full badge-domain">Frontend Seam</span>
+      </div>
+    </div>
+
+    <div class="text-sm text-slate-600 mb-4">
+      <strong>Files:</strong> <code>frontend/src/App.jsx</code> (2,670 lines), <code>frontend/src/components/ChatPanel.jsx</code> (2,629 lines)
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-4 mb-6 text-sm">
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Problem (Friction)</div>
+        <p class="text-slate-600"><code>ChatPanel</code> 的 <strong>interface</strong> 暴露超过 45 个零散 props（会话列表、斜杠指令索引、输入态、编辑重发、思考强度、跨会话提醒等）。每加一个小交互（如 <code>reasoning_effort</code> 或快捷键修复）都要同时在两个 2,600 行巨型文件里透传修改，<strong>locality</strong> 极低。</p>
+      </div>
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Solution</div>
+        <p class="text-slate-600">在前端引入两个深模块（Custom Hooks）：<code>useChatSessionModule</code>（会话、SSE 流、停止、撤回、重发）与 <code>useComposerModule</code>（输入、<code>/</code> 键盘补全、图片粘贴压缩、模型与思考强度）。<code>ChatPanel</code> 仅接收 3 个语义对象。</p>
+      </div>
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Benefits (Leverage &amp; Locality)</div>
+        <p class="text-slate-600">大幅缩小 <strong>interface</strong> 表面积，单测无需在 <code>ChatPanel.test.jsx</code> 中手工拼装 30+ 个 mock props；AI 导航与修改单个交互时只需读一个 300 行的聚焦模块。</p>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="before-box p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-rose-700 mb-2">Before — 45+ 零散 Props 透传 (Wide Shallow Interface)</div>
+        <div class="mermaid">
+%% DEPRECATED / HISTORICAL PATTERN (DO NOT USE)
+flowchart LR
+  APP["App.jsx (2,670行)"]
+  CP["ChatPanel.jsx (2,629行)"]
+  APP -->|messages, models, activeModel...| CP
+  APP -->|inputText, handleKeyDown, activeCommandIndex...| CP
+  APP -->|sessions, onSwitchSession, onEditAndResend...| CP
+  APP -->|crossSessionCount, onReasoningEffortChange...| CP
+        </div>
+      </div>
+      <div class="after-box p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2">After — 深模块控制器收束接缝 (Narrow Deep Interface)</div>
+        <div class="mermaid">
+%% ACTIVE / AUTHORITATIVE IMPLEMENTATION
+flowchart LR
+  S["useChatSessionModule"] --> CP["ChatPanel (纯视图呈现)"]
+  C["useComposerModule"] --> CP
+  M["App Shell (布局协调)"] --> S
+  M --> C
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Candidate 3 -->
+  <section class="card p-8 mb-8">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 font-bold flex items-center justify-center">3</div>
+        <h2 class="text-xl font-bold text-slate-900">对 rag_factory + external_rag_client 执行删除测试，收敛单适配器假想接缝</h2>
+      </div>
+      <div class="flex gap-2">
+        <span class="px-3 py-1 text-xs font-semibold rounded-full badge-worth">Worth exploring</span>
+        <span class="px-3 py-1 text-xs font-semibold rounded-full badge-domain">RAG-Vector-Indexed</span>
+      </div>
+    </div>
+
+    <div class="text-sm text-slate-600 mb-4">
+      <strong>Files:</strong> <code>backend/services/rag_factory.py</code> (88 lines), <code>backend/services/external_rag_client.py</code> (97 lines), <code>backend/services/chroma_client.py</code> (715 lines), <code>backend/services/turn_feedback.py</code>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-4 mb-6 text-sm">
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Problem (Deletion Test)</div>
+        <p class="text-slate-600">RAGFlow 已在 <code>5b36a1e</code> 下线，当前生产实际只有 <strong>1 个真实 adapter</strong>（<code>ChromaDB</code>）。但全库 12 处调用仍经由 <code>rag_factory.get_rag_client()</code> 间接寻址，导致 <code>turn_feedback.py</code> 为兼容单测 monkeypatch 被迫写双重解析逻辑——典型的「One adapter = hypothetical seam」。</p>
+      </div>
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Solution</div>
+        <p class="text-slate-600">删除历史 <code>ragflow</code> 分支与未使用的 <code>ExternalRAGClient</code>（或明确其是否仍计划保留），把 <code>ChromaDB</code> 背后收口为唯一的 <code>KnowledgeVectorStore</code> 深模块接口，并允许依赖注入测试 fake。</p>
+      </div>
+      <div class="p-4 rounded-xl bg-slate-50">
+        <div class="font-semibold text-slate-900 mb-1">Benefits (Leverage &amp; Locality)</div>
+        <p class="text-slate-600">消除 12 处无收益的工厂间接层和 <code>hasattr(rag, "restore_memory")</code> 等防御性鸭子类型检查，静态类型与测试接口一次对齐。</p>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="before-box p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-rose-700 mb-2">Before — 单适配器假想接缝 + 鸭子类型兜底</div>
+        <div class="mermaid">
+%% DEPRECATED / HISTORICAL PATTERN (DO NOT USE)
+flowchart LR
+  C12["12个调用方 + 双重 monkeypatch"] --> RF["rag_factory.py (Pass-through)"]
+  RF -->|实际唯一使用| CH[ChromaClient]
+  RF -.->|已下线回退| X1[ragflow]
+  RF -.->|无人使用| X2[ExternalRAGClient]
+        </div>
+      </div>
+      <div class="after-box p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2">After — 单一实态深模块 + 显式依赖注入</div>
+        <div class="mermaid">
+%% ACTIVE / AUTHORITATIVE IMPLEMENTATION
+flowchart LR
+  C12["调用方 / 单测注入"] --> KVS["KnowledgeVectorStore (ChromaDB Deep Module)"]
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Top Recommendation -->
+  <section class="card p-8 border-l-4 border-l-emerald-600 bg-emerald-50/30">
+    <h2 class="text-xl font-bold text-slate-900 mb-2">Top Recommendation（优先推进建议）</h2>
+    <p class="text-slate-700 leading-relaxed mb-3">
+      建议分两步走，<strong>投入产出比最高</strong>：
+    </p>
+    <ol class="list-decimal list-inside space-y-2 text-sm text-slate-700">
+      <li><strong>先完成 Section A（架构文件升格 + 过期报告清理）</strong>：零风险、不碰业务代码，即可把过去一个月最核心的三大里程碑（白提子与课程 Git、可逆撤回与作业/LDR、四层 KV-Cache 与思考强度）正式固化为 <code>ADR-015</code> / <code>ADR-016</code> / <code>ADR-017</code>，并清掉 <code>docs/reports/</code> 里的 4 份历史快照，让后续任意 AI 智能体读仓零误导。</li>
+      <li><strong>代码重构首选 Candidate 1（<code>SessionStore</code> 深模块）或 Candidate 2（前端控制器收束）</strong>：两者均为 <code>Strong</code> 级痛点，其中 <code>SessionStore</code> 边界最干净、回归风险最低；前端控制器则能直接解放 <code>App.jsx</code> 与 <code>ChatPanel.jsx</code> 未来所有 UI 迭代速度。</li>
+    </ol>
+  </section>
+
+  <script>
+    mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' });
+  </script>
+</body>
+</html>

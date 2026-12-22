@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADR-017: 四层 KV-Cache 动静分离提示词与思考强度双轨透传架构决策</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' });
+    </script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        .card { transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.08); }
+        .badge { display: inline-flex; align-items: center; font-weight: 600; font-size: 0.75rem; padding: 0.25rem 0.75rem; border-radius: 9999px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 p-6 md:p-12 leading-relaxed">
+
+<div class="max-w-5xl mx-auto">
+    <!-- Header -->
+    <header class="mb-10 bg-white rounded-2xl p-8 border border-slate-200/80 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+            <div class="flex items-center gap-3">
+                <span class="px-3.5 py-1.5 rounded-full text-sm font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                    Adopted (已落地列装)
+                </span>
+                <span class="text-sm font-mono text-slate-500 bg-slate-100 px-3 py-1 rounded-md">编号: ADR-017</span>
+            </div>
+            <div class="text-sm text-slate-500 font-medium">
+                决策时间：2026-12-22 | 决策方：媚吻锋架构审查团队 / Antigravity
+            </div>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight mb-4">
+            四层 KV-Cache 动静分离提示词与思考强度双轨透传架构决策
+        </h1>
+        <p class="text-base text-slate-600 mb-6 leading-normal">
+            演进自 <code>ADR-009</code>，固化 <code>Bug #66</code>（Sparkle 本地直连工厂）、<code>Bug #70</code>（课程知识独立隔离区）、<code>Bug #73</code>（固定时间连续锚点与跨会话提醒）、<code>Bug #74</code>（四层动静分离 KV-Cache 架构）与 <code>ISSUE-76</code>（按模型思考强度双轨透传与双抽屉选择器）。将上下文组装升级为严格四层前缀稳态结构，最大化多轮 KV-Cache 命中率，同时保证本地/云端模型的思考强度与网络直连兼容。
+        </p>
+        <div class="flex flex-wrap gap-2 pt-4 border-t border-slate-100">
+            <span class="badge bg-purple-50 text-purple-700 border border-purple-200">LLM-Prompt-Injection (四层动静分离 KV-Cache 架构)</span>
+            <span class="badge bg-indigo-50 text-indigo-700 border border-indigo-200">RAG-Vector-Indexed (时间连续锚点与课程知识独立区)</span>
+            <span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200">Reasoning-Effort (双轨参数透传与 400 自动降级)</span>
+            <span class="badge bg-blue-50 text-blue-700 border border-blue-200">Local-Direct-HTTP (Sparkle/TUN 本地回环直连工厂)</span>
+        </div>
+    </header>
+
+    <!-- Section 1: Context & Challenges -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 mb-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-600 font-bold text-lg">1</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">背景与技术挑战 (Context &amp; Challenges)</h2>
+                <p class="text-sm text-slate-500">每轮重复 Prefill、记忆时间断层、本地代理劫持与模型思考强度异构协议</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-red-50/60 rounded-xl p-6 border border-red-100">
+                <h3 class="text-base font-bold text-red-900 mb-2">挑战一：会话稳定块沉底导致每轮重复 Prefill</h3>
+                <p class="text-sm text-red-800/80 leading-relaxed">
+                    原版将 <code>&lt;agent_execution_protocol&gt;</code>、<code>&lt;recent_journal_summaries&gt;</code> 以及上课时的 <code>&lt;course_settings&gt;</code> / <code>&lt;course_glossary&gt;</code> 全塞在最后一条 <code>user</code> 消息尾部，位于每轮变化的 RAG 切片之后，造成每轮多出 1,500–3,000 tokens 无法命中 KV-Cache。
+                </p>
+            </div>
+            <div class="bg-amber-50/60 rounded-xl p-6 border border-amber-100">
+                <h3 class="text-base font-bold text-amber-900 mb-2">挑战二：纯向量召回时间不连续且讲义与记忆混排</h3>
+                <p class="text-sm text-amber-800/80 leading-relaxed">
+                    旧版未固定锚定上一段压缩记忆与跨会话未归档尾段，导致跨窗口对话时间断层；同时课程讲义切片混在回忆区块中，易与历史聊天记录互相干扰。
+                </p>
+            </div>
+            <div class="bg-purple-50/60 rounded-xl p-6 border border-purple-100">
+                <h3 class="text-base font-bold text-purple-900 mb-2">挑战三：异构推理模型的思考强度参数不统一</h3>
+                <p class="text-sm text-purple-800/80 leading-relaxed">
+                    OpenAI/Gemini 云端模型使用 <code>reasoning_effort</code>，而本地/Qwen 模型关闭思考依赖 <code>extra_body={"enable_thinking": False}</code>，部分旧接口遇到未知字段会直接返回 <code>HTTP 400</code> 报错。
+                </p>
+            </div>
+            <div class="bg-blue-50/60 rounded-xl p-6 border border-blue-100">
+                <h3 class="text-base font-bold text-blue-900 mb-2">挑战四：系统代理（Sparkle / TUN）劫持本地模型回环地址</h3>
+                <p class="text-sm text-blue-800/80 leading-relaxed">
+                    默认 <code>httpx</code> 客户端开启 <code>trust_env=True</code>，在开启代理软件时将发往 <code>http://127.0.0.1:18200/v1</code> 的本地推理请求误转发至代理端口导致拒连。
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 2: Decision & Solution -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 mb-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">2</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">决策方案与深模块解耦 (Decision &amp; Solution)</h2>
+                <p class="text-sm text-slate-500">四层动静分离报文、固定时间连续锚点、双轨思考强度与本地直连工厂</p>
+            </div>
+        </div>
+
+        <div class="space-y-4 mb-8">
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-purple-500">
+                <h3 class="font-bold text-slate-900 mb-1">1. 四层动静分离提示词布局 (<code>ContextBundle</code> · <code>context_manager.py</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    <strong>Layer 0（永久静态）</strong>：人设 → 关系 → 用户画像 → 教学观 → 格式规范 → <code>&lt;agent_execution_protocol&gt;</code>；<strong>Layer 1（会话稳定前缀，随 Message 0 命中 KV-Cache）</strong>：<code>&lt;recent_journal_summaries&gt;</code> + 上课态 <code>&lt;course_settings&gt;</code> / <code>&lt;course_glossary&gt;</code>；<strong>Layer 2（会话历史）</strong>：<code>&lt;compact_summary&gt;</code> + 实时多轮对白；<strong>Layer 3（动态尾部认知重排）</strong>：实时状态（模式/属性/课次/作业/LDR/IDE/<code>&lt;thinking_effort&gt;</code>）→ 独立语义召回（<code>&lt;retrieved_past_memory_archives&gt;</code> → <code>&lt;retrieved_course_knowledge&gt;</code>）→ 网关/分钟时间 → <code>&lt;current_user_instruction&gt;</code>。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-indigo-500">
+                <h3 class="font-bold text-slate-900 mb-1">2. 固定时间连续锚点与轻度新近度加权 (<code>chroma_client.py</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    <code>&lt;recent_journal_summaries&gt;</code> 固定注入最近 3 条活跃 <code>L1–L3</code> 压缩日记（排除 <code>L4+</code>）与非当前会话最多 4 轮活跃 <code>Level 0</code> 尾段，前端在检测到跨会话未压缩对话时展示温和压缩提醒条；向量召回在 <code>dist &lt;= 0.75</code> 候选集内叠加轻度时间衰减并剔除重复，按时间正序呈现。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-emerald-500">
+                <h3 class="font-bold text-slate-900 mb-1">3. 按模型思考强度双轨透传与 400 自动降级 (<code>agent_executor.py</code> / <code>models.py</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    <code>model_config.reasoning_effort</code> 按模型持久化（<code>auto</code> / <code>off</code> / <code>low</code> / <code>medium</code> / <code>high</code>，仅主对话生效，不干扰 <code>CurriculumCurator</code>）。<code>build_reasoning_request_params</code> 按本地/Qwen 与云端模型双轨映射参数，遇上游 <code>BadRequestError</code> (400) 自动剥离参数静默重试；前端在发送键左侧提供透明无图标触发器与磨砂双抽屉（<code>Model</code> + <code>Thinking effort</code>）。
+                </p>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border-l-4 border-blue-500">
+                <h3 class="font-bold text-slate-900 mb-1">4. 统一代理绕过客户端工厂 (<code>http_client.py</code>)</h3>
+                <p class="text-sm text-slate-600">
+                    全后端 OpenAI 客户端统一经由 <code>create_openai_client()</code> 构建：自动将 <code>localhost</code> 归一化为 <code>127.0.0.1</code>，并对回环及 RFC1918 内网地址注入 <code>httpx.Client(trust_env=False)</code>，公网域名保留 <code>trust_env=True</code> 兼容 Sparkle 代理。
+                </p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-red-50/50 rounded-xl p-5 border-2 border-red-200">
+                <div class="text-xs font-bold text-red-700 uppercase tracking-wider mb-3">Before — 稳定块沉底击穿缓存 + 单轨固定思考</div>
+                <div class="mermaid">
+%% DEPRECATED / HISTORICAL PATTERN (DO NOT USE)
+flowchart TD
+    M0["Message 0: 仅人设"] --> HIST["历史多轮对白"]
+    HIST --> TAIL["末条 User 尾部: RAG(每轮变) → 日记/课程配置/工具协议(每轮重算!)"]
+    TAIL --> API["直连 OpenAI Client (无思考控制 · 受系统代理劫持)"]
+                </div>
+            </div>
+            <div class="bg-emerald-50/50 rounded-xl p-5 border-2 border-emerald-200">
+                <div class="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-3">After — 四层 KV-Cache 稳态前缀 + 双轨思考与直连</div>
+                <div class="mermaid">
+%% ACTIVE / AUTHORITATIVE IMPLEMENTATION
+flowchart TD
+    L01["Message 0 (KV-Cache 100%命中): Layer 0 静态人设与协议 + Layer 1 日记锚点/课程配置"]
+    L01 --> L2["Layer 2: 历史多轮对白"]
+    L2 --> L3["Layer 3 尾部: 实时状态/&lt;thinking_effort&gt; → 独立记忆/知识区 → 当前指令"]
+    L3 --> HTTP["http_client 本地直连 + reasoning_effort 双轨(400降级)"]
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 3: Consequences & Evaluation -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8 card">
+        <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-lg">3</div>
+            <div>
+                <h2 class="text-2xl font-bold text-slate-900">后果与架构评估 (Consequences &amp; Evaluation)</h2>
+                <p class="text-sm text-slate-500">吞吐加速、记忆连贯性与前端交互一致性</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+            <div class="p-5 rounded-xl bg-emerald-50/50 border border-emerald-200">
+                <h3 class="font-bold text-emerald-900 mb-2">正向收益 (Positive Outcomes)</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-emerald-900/80">
+                    <li>跨轮不同 RAG 召回下 <code>Message 0</code> 字节级恒定，显著降低端侧与云端模型 Prefill 延迟与成本。</li>
+                    <li>记忆时间轴连贯不断档，课程知识卡片独立分区且严格按当前 <code>course_id</code> 隔离。</li>
+                    <li>按模型自由切换思考强度且具备 400 自动降级兜底，不因上游网关差异报错中断。</li>
+                </ul>
+            </div>
+            <div class="p-5 rounded-xl bg-slate-50 border border-slate-200">
+                <h3 class="font-bold text-slate-900 mb-2">边界与约束 (Trade-offs &amp; Constraints)</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-slate-700">
+                    <li>当会话中发生日记压缩（<code>/summarize</code>）或切换课程时，Layer 1 会话前缀将合法刷新并重建新前缀缓存。</li>
+                    <li><code>&lt;thinking_effort&gt;</code> 仅在非 <code>auto</code> 时注入 Layer 3 尾部，确保修改思考强度亦不会击穿 Message 0 前缀缓存。</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+</div>
+</body>
+</html>

@@ -39,6 +39,14 @@
         <p class="text-base text-slate-600 mb-6 leading-normal">
             彻底重构原全局单例教学目标（ADR-006）与扁平术语表（ADR-003），在 <code>data/materials/courses/</code> 与底层 SQLite 中引入课题级物理多租户隔离。打通 <code>/set_mission</code> 自动建卷、<code>/lesson</code> 双轨选课授课、术语与 RAG 向量防污染隔离，以及阶段化课时进度编排全链路。
         </p>
+
+        <!-- 架构演进补丁说明 -->
+        <div class="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
+            <div class="font-bold mb-1 text-amber-950 text-sm">[架构演进注记] 对称双空间、课题级 Git 追溯与内置教务整理引擎 (Amended by ADR-015)</div>
+            <p>
+                <strong>演进说明 (2026-12-22 · <a href="ADR-015_独立教务整理引擎与对称双空间Git追溯架构决策.html" class="underline font-bold text-amber-900">ADR-015</a>)</strong>：目录结构已进一步演进为 <code>data/materials/daily/default/</code> 与 <code>data/materials/courses/&lt;course_id&gt;/</code> 物理对称双空间，每个课题独立初始化 <code>WorkspaceGitTracker</code>（<code>.git</code>），并在单讲文件引入 <code>AI_MANAGED</code> / <code>USER_OWNED</code> 块级主权隔离及内置多轮流式教务整理引擎 <code>CurriculumCurator</code>（<code>backend/curator/</code>）。
+            </p>
+        </div>
         
         <div class="flex flex-wrap gap-2 pt-4 border-t border-slate-100">
             <span class="badge bg-indigo-50 text-indigo-700 border border-indigo-200">Multi-Course-Isolation (多课题物理隔离)</span>
