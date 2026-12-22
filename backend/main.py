@@ -111,7 +111,6 @@ from backend.routers.memory import router as memory_router
 from backend.routers.rag import router as rag_router
 from backend.routers.course import router as course_router
 from backend.routers.models import router as models_router
-from backend.routers.files import router as files_router
 from backend.routers.db_viewer import router as db_viewer_router
 from backend.routers.openclaw import router as openclaw_router
 from backend.curator.router import router as curator_router
@@ -121,7 +120,6 @@ app.include_router(memory_router)
 app.include_router(rag_router)
 app.include_router(course_router)
 app.include_router(models_router)
-app.include_router(files_router)
 app.include_router(db_viewer_router)
 app.include_router(openclaw_router)
 app.include_router(curator_router)

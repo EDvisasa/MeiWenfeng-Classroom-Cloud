@@ -2,7 +2,6 @@ import { API_BASE } from './config';
 import React, { useState, useEffect, useRef } from 'react';
 import { dispatchSystemCommand } from './services/commandDispatcher';
 import { executeRecursiveRollback } from './services/rollbackService';
-import FileTree from './components/FileTree';
 import ChatPanel from './components/ChatPanel';
 import StatusPanel from './components/StatusPanel';
 import CropModal from './components/CropModal';

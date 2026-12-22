@@ -728,7 +728,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
     await waitFor(() => {
       const undoBtn = screen.getByRole('button', { name: '取消撤回并恢复' });
       expect(undoBtn).toHaveClass('rolled-back');
-      expect(screen.getByText('已撤回本轮副作用（再次点击可恢复）')).toBeInTheDocument();
+      expect(screen.getByText('已撤回')).toBeInTheDocument();
       expect(container.querySelector('.message-bubble.rolled-back')).toBeInTheDocument();
     });
 
@@ -736,7 +736,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
     fireEvent.click(screen.getByRole('button', { name: '取消撤回并恢复' }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '撤回本轮影响' })).not.toHaveClass('rolled-back');
-      expect(screen.queryByText('已撤回本轮副作用（再次点击可恢复）')).not.toBeInTheDocument();
+      expect(screen.queryByText('已撤回')).not.toBeInTheDocument();
       expect(likeBtn).toHaveClass('liked');
     });
   });

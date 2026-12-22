@@ -1,6 +1,3 @@
-from fastapi.testclient import TestClient
-
-from backend.main import app
 from backend.services.chroma_client import ChromaRAGClient
 from backend.services.rag_factory import get_rag_client, get_rag_config
 
@@ -31,8 +28,3 @@ def test_legacy_ragflow_and_external_config_normalize_to_chroma(mock_db_path):
     cfg = get_rag_config()
     assert cfg["backend_type"] == "chromadb"
     assert isinstance(get_rag_client(), ChromaRAGClient)
-
-    res = TestClient(app).get("/api/chat/rag/config")
-    assert res.status_code == 200
-    assert res.json()["backend_type"] == "chromadb"
-    assert "ragflow_url" not in res.json()

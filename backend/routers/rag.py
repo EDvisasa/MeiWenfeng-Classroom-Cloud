@@ -1,8 +1,7 @@
 import os
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Dict, Any, Optional
-from backend.database import get_db_connection
+from typing import Dict, Optional
 from backend.services.rag_factory import get_rag_client
 
 router = APIRouter(prefix="/api/chat", tags=["rag", "knowledge"])
@@ -67,40 +66,3 @@ def get_sync_status_api(dataset_name: str = "Classroom_Knowledge"):
     if result["status"] == "error":
         raise HTTPException(status_code=500, detail=result["message"])
     return result
-
-# ── RAG 配置端点 ────────────────────────────────────────────────────
-
-class RagConfigUpdate(BaseModel):
-    backend_type: str = "chromadb"
-
-
-@router.get("/rag/config")
-def get_rag_config_api():
-    """获取当前 RAG 后端配置（统一收敛为本地 ChromaDB）"""
-    from backend.services.rag_factory import get_rag_config
-    return get_rag_config()
-
-
-@router.post("/rag/update")
-def update_rag_config(payload: RagConfigUpdate):
-    """保存 RAG 后端配置（历史接口兼容，始终归一化为 chromadb）"""
-    backend_type = "chromadb"
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM rag_config")
-        if cursor.fetchone()[0] == 0:
-            cursor.execute(
-                "INSERT INTO rag_config (id, backend_type, external_url, external_key) VALUES (1, ?, '', '')",
-                (backend_type,),
-            )
-        else:
-            cursor.execute(
-                "UPDATE rag_config SET backend_type=?, external_url='', external_key='' WHERE id=1",
-                (backend_type,),
-            )
-        conn.commit()
-        conn.close()
-        return {"status": "success", "backend_type": backend_type}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
