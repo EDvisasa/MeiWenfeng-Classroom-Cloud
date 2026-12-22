@@ -1,0 +1,987 @@
+﻿/* ================== 主题定义 ================== */
+
+/* 1. VS Code 白底黑与多彩字 (theme-light) */
+.vscode-env.theme-light {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+  --bg-primary: #ffffff;
+  --bg-secondary: #f6f8fa;
+  --bg-tertiary: #eaeef2;
+  --bg-panel: #ffffff;
+  --border-color: #d0d7de;
+  --text-primary: #000000;
+  --text-secondary: #57606a;
+
+  /* 多彩字定义 */
+  --text-dialog: #8250df;
+  /* 紫色动作旁白 */
+  --success: #1a7f37;
+  /* 绿色 */
+  --danger: #cf222e;
+  /* 红色 */
+  --warning: #9a6700;
+
+  --accent-pink: #0969da;
+  /* 主色调蓝色 */
+  --accent-pink-hover: #0c59ba;
+}
+
+.vscode-env.theme-light .message-row.user .sender-name {
+  color: #0969da !important;
+  /* 学生姓名: 蓝色 */
+}
+
+.vscode-env.theme-light .message-row.assistant .sender-name {
+  color: #cf222e !important;
+  /* 导师姓名: 红色 */
+}
+
+.vscode-env.theme-light .action-text {
+  color: #8250df !important;
+  /* 动作/旁白: 紫色 */
+  font-weight: 500 !important;
+}
+
+.vscode-env.theme-light .system-info-msg {
+  color: #0969da !important;
+  /* 系统提示: 蓝色 */
+  background-color: rgba(9, 105, 218, 0.1) !important;
+  border: 1px solid rgba(9, 105, 218, 0.2) !important;
+}
+
+.vscode-env.theme-light .send-button {
+  background-color: #0969da !important;
+  color: #ffffff !important;
+}
+
+.vscode-env.theme-light .send-button:hover {
+  background-color: #0c59ba !important;
+}
+
+.vscode-env.theme-light .header-btn {
+  background: #f6f8fa !important;
+  border: 1px solid #d0d7de !important;
+  color: #24292f !important;
+}
+
+.vscode-env.theme-light .header-btn:hover {
+  background: #eaeef2 !important;
+}
+
+.vscode-env.theme-light .settings-popover,
+.vscode-env.theme-light .shortcuts-popover,
+.vscode-env.theme-light .command-list-popover {
+  background-color: #ffffff !important;
+  border: 1px solid #d0d7de !important;
+  box-shadow: 0 8px 24px rgba(140, 149, 159, 0.2) !important;
+  color: #24292f !important;
+}
+
+.vscode-env.theme-light .command-list-popover .command-item.active {
+  background-color: rgba(9, 105, 218, 0.1) !important;
+  color: #0969da !important;
+  border-left-color: #0969da !important;
+}
+
+.vscode-env.theme-light input[type="text"],
+.vscode-env.theme-light input[type="password"],
+.vscode-env.theme-light select,
+.vscode-env.theme-light textarea {
+  background-color: #ffffff !important;
+  border: 1px solid #d0d7de !important;
+  color: #24292f !important;
+}
+
+.vscode-env.theme-light input[type="text"]:focus,
+.vscode-env.theme-light input[type="password"]:focus,
+.vscode-env.theme-light select:focus,
+.vscode-env.theme-light textarea:focus {
+  border-color: #0969da !important;
+  outline: none !important;
+}
+
+
+/* 2. VS Code 黑底白与多彩字 (theme-dark) */
+.vscode-env.theme-dark {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  --bg-primary: #000000;
+  --bg-secondary: #161b22;
+  --bg-tertiary: #21262d;
+  --bg-panel: #000000;
+  --border-color: #30363d;
+  --text-primary: #ffffff;
+  --text-secondary: #8b949e;
+
+  /* 多彩字定义 */
+  --text-dialog: #d2a8ff;
+  /* 亮紫色动作旁白 */
+  --success: #39d353;
+  /* 亮绿色 */
+  --danger: #ff7b72;
+  /* 亮红色 */
+  --warning: #d29922;
+
+  --accent-pink: #58a6ff;
+  /* 主色调天蓝色 */
+  --accent-pink-hover: #1f6feb;
+}
+
+.vscode-env.theme-dark .message-row.user .sender-name {
+  color: #58a6ff !important;
+  /* 学生姓名: 亮蓝色 */
+}
+
+.vscode-env.theme-dark .message-row.assistant .sender-name {
+  color: #ff7b72 !important;
+  /* 导师姓名: 亮红色 */
+}
+
+.vscode-env.theme-dark .action-text {
+  color: #d2a8ff !important;
+  /* 动作/旁白: 亮紫色 */
+  font-weight: 500 !important;
+}
+
+.vscode-env.theme-dark .system-info-msg {
+  color: #58a6ff !important;
+  /* 系统提示: 蓝色 */
+  background-color: rgba(88, 166, 255, 0.1) !important;
+  border: 1px solid rgba(88, 166, 255, 0.2) !important;
+}
+
+.vscode-env.theme-dark .send-button {
+  background-color: #21262d !important;
+  color: #c9d1d9 !important;
+  border: 1px solid #30363d !important;
+}
+
+.vscode-env.theme-dark .send-button:hover {
+  background-color: #30363d !important;
+  color: #ffffff !important;
+}
+
+.vscode-env.theme-dark .header-btn {
+  background: #21262d !important;
+  border: 1px solid #30363d !important;
+  color: #c9d1d9 !important;
+}
+
+.vscode-env.theme-dark .header-btn:hover {
+  background: #30363d !important;
+}
+
+.vscode-env.theme-dark .settings-popover,
+.vscode-env.theme-dark .shortcuts-popover,
+.vscode-env.theme-dark .command-list-popover {
+  background-color: #161b22 !important;
+  border: 1px solid #30363d !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+  color: #c9d1d9 !important;
+}
+
+.vscode-env.theme-dark .command-list-popover .command-item.active {
+  background-color: rgba(88, 166, 255, 0.15) !important;
+  color: #58a6ff !important;
+  border-left-color: #58a6ff !important;
+}
+
+.vscode-env.theme-dark input[type="text"],
+.vscode-env.theme-dark input[type="password"],
+.vscode-env.theme-dark select,
+.vscode-env.theme-dark textarea {
+  background-color: #0d1117 !important;
+  border: 1px solid #30363d !important;
+  color: #c9d1d9 !important;
+}
+
+.vscode-env.theme-dark input[type="text"]:focus,
+.vscode-env.theme-dark input[type="password"]:focus,
+.vscode-env.theme-dark select:focus,
+.vscode-env.theme-dark textarea:focus {
+  border-color: #58a6ff !important;
+  outline: none !important;
+}
+
+
+/* ================== 通用 VS Code 重写样式 ================== */
+.vscode-env .message-item {
+  width: 100% !important;
+  max-width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  margin-bottom: 16px !important;
+}
+
+.vscode-env .message-header {
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  margin-bottom: 4px !important;
+}
+
+.vscode-env .user-msg .message-header {
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+.vscode-env .assistant-msg .message-header {
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
+
+.vscode-env .avatar {
+  width: var(--avatar-size, 36px) !important;
+  height: var(--avatar-size, 36px) !important;
+  font-size: calc(var(--avatar-size, 36px) * 0.45) !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.vscode-env .message-bubble-row {
+  display: flex !important;
+  width: 100% !important;
+}
+
+.vscode-env .user-msg .message-bubble-row {
+  justify-content: stretch !important;
+}
+
+.vscode-env .assistant-msg .message-bubble-row {
+  justify-content: stretch !important;
+}
+
+.vscode-env .message-bubble {
+  padding: 8px 12px !important;
+  border-radius: 12px !important;
+  font-size: var(--chat-font-size, 13px) !important;
+  line-height: 1.5 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  word-break: break-word !important;
+}
+
+
+.vscode-env .sender-name {
+  font-size: var(--name-font-size, 11px) !important;
+  text-align: left !important;
+  margin-bottom: 4px !important;
+  font-weight: 700 !important;
+  opacity: 0.8 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+}
+
+/* Light Theme bubbles */
+.vscode-env.theme-light .user-msg .message-bubble {
+  background-color: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.vscode-env.theme-light .assistant-msg .message-bubble {
+  background-color: var(--bg-primary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+/* Dark Theme bubbles */
+.vscode-env.theme-dark .user-msg .message-bubble {
+  background-color: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.vscode-env.theme-dark .assistant-msg .message-bubble {
+  background-color: var(--bg-primary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.vscode-env .edit-message-btn {
+  background: transparent !important;
+  border: none !important;
+  cursor: pointer !important;
+  font-size: 11px !important;
+  color: var(--text-secondary) !important;
+  margin-left: 8px !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  opacity: 0.6 !important;
+}
+
+.vscode-env .edit-message-btn:hover {
+  opacity: 1 !important;
+  background-color: var(--bg-tertiary) !important;
+  color: var(--accent-pink) !important;
+}
+
+.vscode-env .input-area {
+  background: var(--bg-primary) !important;
+  border-top: 1px solid var(--border-color) !important;
+  padding: 6px 10px 10px !important;
+}
+
+.vscode-env .input-wrapper {
+  background: var(--bg-secondary) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 8px !important;
+  overflow: visible !important;
+}
+
+.vscode-env .input-wrapper:focus-within {
+  border-color: var(--accent-pink) !important;
+  box-shadow: none !important;
+}
+
+.vscode-env .chat-input {
+  color: var(--text-primary) !important;
+  font-size: var(--chat-font-size, 13px) !important;
+  min-height: 18px !important;
+  padding: 8px 12px !important;
+  flex: none !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.vscode-env .input-toolbar {
+  padding: 3px 6px 4px !important;
+}
+
+.vscode-env .shortcuts-trigger-btn {
+  background: transparent !important;
+  border: none !important;
+  color: var(--text-secondary) !important;
+  width: 22px !important;
+  height: 22px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+.vscode-env .shortcuts-trigger-btn svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.vscode-env .shortcuts-trigger-btn:hover {
+  background-color: var(--bg-tertiary) !important;
+  color: var(--text-primary) !important;
+}
+
+.vscode-env .send-button {
+  background-color: var(--accent-pink) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 4px !important;
+  width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  cursor: pointer !important;
+}
+
+.vscode-env .hint-badge {
+  background-color: var(--bg-tertiary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 4px !important;
+  font-size: 11px !important;
+  padding: 2px 6px !important;
+}
+
+.vscode-env .hint-badge:hover {
+  background-color: var(--bg-secondary) !important;
+  border-color: var(--accent-pink) !important;
+}
+
+.vscode-env .right-panel-container.show-mobile {
+  z-index: 9999 !important;
+}
+
+.vscode-env .thought-box {
+  background: var(--bg-secondary) !important;
+  border-left: 3px solid var(--text-dialog) !important;
+  border-radius: 4px !important;
+  color: var(--text-dialog) !important;
+  font-size: 12px !important;
+  padding: 10px 12px !important;
+}
+
+
+
+.vscode-env .progress-widget,
+.vscode-env .model-widget {
+  background: var(--bg-secondary) !important;
+  border: 1px solid var(--border-color) !important;
+  box-shadow: none !important;
+  border-radius: 6px !important;
+  color: var(--text-primary) !important;
+  padding: 12px !important;
+}
+
+.vscode-env .widget-title,
+.vscode-env .topic-title {
+  color: var(--text-primary) !important;
+  border-bottom-color: var(--border-color) !important;
+}
+
+.vscode-env .topic-title {
+  font-size: 12px !important;
+}
+
+.vscode-env .topic-status {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.vscode-env .model-selector {
+  background-color: var(--bg-primary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 4px !important;
+  padding: 6px !important;
+  font-size: 12px !important;
+}
+
+.vscode-env .character-details {
+  padding: 8px 4px !important;
+}
+
+.vscode-env .character-name {
+  font-size: 14px !important;
+}
+
+.vscode-env .character-role {
+  font-size: 11px !important;
+}
+
+/* 毛玻璃效果切换 */
+.disable-blur {
+  --bg-primary: #ffffff !important;
+  --bg-secondary: #f5f5f5 !important;
+  --bg-tertiary: #e6e6e6 !important;
+  --bg-panel: #ffffff !important;
+}
+
+.disable-blur.theme-dark {
+  --bg-primary: #141418 !important;
+  --bg-secondary: #23232d !important;
+  --bg-tertiary: #323241 !important;
+  --bg-panel: #121216 !important;
+}
+
+.disable-blur .header-bar,
+.disable-blur .ide-panel,
+.disable-blur .settings-popover,
+.disable-blur .crop-modal-content {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.vscode-env .character-role {
+  color: var(--accent-pink) !important;
+}
+
+/* Claude Code Tool Block Styles */
+/* Elegant Thinking Block */
+.thinking-content {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 12px;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  position: relative;
+  overflow: hidden;
+  margin-top: 8px;
+  transition: max-height 0.3s ease-out, border-color 0.2s;
+  max-height: 2000px;
+}
+
+.thinking-content.collapsed {
+  max-height: 42px;
+  /* Approx 1 line + padding */
+}
+
+.thinking-content:not(.collapsed) {
+  overflow-y: auto;
+}
+
+.thinking-content.clickable {
+  cursor: pointer;
+}
+
+.thinking-content.clickable:hover {
+  border-color: var(--text-secondary);
+}
+
+.thinking-content.collapsed::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  background: linear-gradient(to bottom, transparent, var(--bg-secondary));
+  pointer-events: none;
+}
+
+.claude-tool-block {
+  margin: 12px 0;
+  font-family: var(--font-sans);
+}
+
+.claude-tool-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.claude-tool-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #2ea043;
+  /* Green */
+}
+
+.claude-tool-status-dot.running {
+  background-color: #d29922;
+  /* Yellow */
+  box-shadow: 0 0 5px #d29922;
+  animation: pulse 1.5s infinite;
+}
+
+.claude-tool-status-dot.running.remembering {
+  background-color: #a855f7;
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.75);
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 0.6;
+  }
+
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.6;
+  }
+}
+
+.claude-tool-name {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-primary);
+  text-transform: capitalize;
+}
+
+.claude-tool-step-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+  opacity: 0.75;
+}
+
+.claude-tool-step-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.claude-tool-step-group:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.claude-tool-step-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.claude-tool-io {
+  margin: 0.5rem 0;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  position: relative;
+  transition: max-height 0.3s ease-out, border-color 0.2s;
+  max-height: 2000px;
+}
+
+.claude-tool-io.collapsed {
+  max-height: 90px;
+}
+
+.claude-tool-io:not(.collapsed) {
+  overflow-x: auto;
+}
+
+.claude-tool-io.clickable {
+  cursor: pointer;
+}
+
+.claude-tool-io.clickable:hover {
+  border-color: var(--text-secondary);
+}
+
+.claude-tool-io.collapsed::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  background: linear-gradient(to bottom, transparent, var(--bg-secondary));
+  pointer-events: none;
+}
+
+.claude-tool-io-row {
+  display: flex;
+  gap: 16px;
+}
+
+.claude-tool-io-label {
+  font-weight: 600;
+  color: var(--text-primary);
+  opacity: 0.5;
+  width: 25px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.claude-tool-io-content {
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text-primary);
+}
+
+/* ==========================================
+   Startup Loading Overlay
+   ========================================== */
+.startup-loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(255, 255, 255, 0.6);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.theme-dark .startup-loading-overlay {
+  background: rgba(20, 20, 24, 0.7);
+}
+
+.loading-content-box {
+  background: var(--bg-panel);
+  padding: 40px 30px;
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+  max-width: 450px;
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bouncing-dots {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.bouncing-dots div {
+  width: 16px;
+  height: 16px;
+  background-color: var(--accent-pink);
+  border-radius: 50%;
+  animation: bounce 1.4s infinite ease-in-out both;
+}
+
+.bouncing-dots div:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.bouncing-dots div:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes bounce {
+
+  0%,
+  80%,
+  100% {
+    transform: scale(0);
+  }
+
+  40% {
+    transform: scale(1);
+  }
+}
+
+.loading-tip {
+  margin-top: 24px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  min-height: 42px;
+  animation: fadeIn 0.5s ease-in-out;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tips-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  color: var(--text-primary);
+  border: 1.5px solid var(--text-primary);
+  font-weight: 900;
+  font-family: "Arial Rounded MT Bold", "Nunito", sans-serif;
+  font-size: 10px;
+  padding: 1.5px 6.5px;
+  border-radius: 10px;
+  margin-right: 8px;
+  letter-spacing: 0.5px;
+}
+
+.retry-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background-color: var(--danger);
+  color: white;
+  border: none;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.retry-btn:hover {
+  background-color: #b01030;
+  transform: scale(1.05);
+}
+
+.retry-btn svg {
+  animation: none;
+}
+
+.retry-btn:active svg,
+.retry-btn.spinning svg {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================
+   Hybrid Aesthetic: Tufte Typography for Text Blocks
+   ========================================== */
+.text-block {
+  white-space: pre-wrap;
+  font-family: "Georgia", "Times New Roman", "STSong", "Songti SC", serif;
+  line-height: 1.7;
+  font-size: 15.5px;
+  padding: 0 8px;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.text-block p {
+  margin-bottom: 0.1rem;
+}
+
+.text-block ul,
+.text-block ol {
+  margin-bottom: 1.5rem;
+  padding-left: 24px;
+}
+
+.text-block li {
+  margin-bottom: 0.6rem;
+}
+
+.text-block blockquote {
+  margin: 1.6rem 0;
+  padding: 12px 20px;
+  border-left: 3px solid var(--accent-pink);
+  background: rgba(244, 114, 182, 0.04);
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.text-block h1,
+.text-block h2,
+.text-block h3,
+.text-block h4 {
+  font-family: var(--font-sans);
+  margin-top: 2rem;
+  margin-bottom: 1rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.text-block h1 {
+  font-size: 1.6em;
+}
+
+.text-block h2 {
+  font-size: 1.4em;
+}
+
+.text-block h3 {
+  font-size: 1.2em;
+}
+
+.text-block pre {
+  margin-bottom: 1.5rem;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+
+.text-block div[class*="language-"],
+.explainer-content-wrapper pre,
+.explainer-content-wrapper div[class*="language-"] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* ==========================================
+   Tufte Academic Typography Refinements for Explainer Cards
+   ========================================== */
+.explainer-content-wrapper.text-block {
+  line-height: 1.7 !important;
+  font-size: 15px !important;
+  color: var(--text-primary);
+  /* CRITICAL: Overriding pre-wrap to fix mysterious gaps. ReactMarkdown outputs \n between blocks, pre-wrap renders them as huge gaps! */
+  white-space: normal !important;
+  /* Modern sans-serif for body to ensure legibility */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+}
+
+/* Prevent the first heading from pushing down the top of the card */
+.explainer-content-wrapper.text-block>*:first-child {
+  margin-top: 0 !important;
+}
+
+.explainer-content-wrapper.text-block h1,
+.explainer-content-wrapper.text-block h2,
+.explainer-content-wrapper.text-block h3 {
+  margin-top: 2.8rem !important;
+  /* Huge gap above headings for section separation */
+  margin-bottom: 0 !important;
+  /* Force ZERO gap below heading */
+  font-weight: 600 !important;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.15) !important;
+  padding-bottom: 6px !important;
+  /* Elegant paper heading font: prioritize beautiful brushed serifs or classic serifs */
+  font-family: "Noto Serif SC", "Source Han Serif SC", "KaiTi", "楷体", "STKaiti", "Georgia", serif !important;
+  letter-spacing: 0.5px;
+}
+
+/* If AI generates an HR by accident, neutralize it so it doesn't cause a gap */
+.explainer-content-wrapper.text-block hr {
+  margin: 0 !important;
+  display: none !important;
+}
+
+.explainer-content-wrapper.text-block p {
+  margin-top: 0.8rem !important;
+  margin-bottom: 0.8rem !important;
+  text-align: justify !important;
+}
+
+/* Eliminate empty paragraphs which often cause huge mysterious gaps in ReactMarkdown */
+.explainer-content-wrapper.text-block p:empty,
+.explainer-content-wrapper.text-block p:has(br:only-child) {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Fix Markdown "Loose List" excessive spacing */
+.explainer-content-wrapper.text-block li>p {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  display: inline;
+}
+
+.explainer-content-wrapper.text-block ul,
+.explainer-content-wrapper.text-block ol {
+  margin-top: 0 !important;
+  /* Force ZERO gap above list */
+  margin-bottom: 1rem !important;
+  padding-left: 20px !important;
+}
+
+.explainer-content-wrapper.text-block li {
+  margin-top: 0.3rem !important;
+  margin-bottom: 0.3rem !important;
+  line-height: 1.7 !important;
+}
+

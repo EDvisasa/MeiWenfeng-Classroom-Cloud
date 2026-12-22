@@ -49,6 +49,7 @@ describe('ChatPanel Editing Behavior Tests', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) });
   });
 
   const getBaseProps = () => ({
@@ -180,7 +181,7 @@ describe('ChatPanel Editing Behavior Tests', () => {
     vi.useRealTimers();
   });
 
-  it('TDD 4: renders markdown_doc system_info message without ReferenceError and parses custom cards', () => {
+  it('TDD 4: renders markdown_doc system_info message without ReferenceError and parses custom cards', async () => {
     const originalFetch = global.fetch;
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
 
@@ -196,7 +197,9 @@ describe('ChatPanel Editing Behavior Tests', () => {
       ]
     };
 
-    render(<ChatPanel {...props} />);
+    await act(async () => {
+      render(<ChatPanel {...props} />);
+    });
 
     expect(screen.getByText('📖 本地知识档案')).toBeInTheDocument();
     expect(screen.getByText(/文件路径：data\/materials\/Lessons\/test_lesson\.md/)).toBeInTheDocument();
@@ -221,12 +224,17 @@ describe('ChatPanel Editing Behavior Tests', () => {
       messages: [{ role: 'assistant', content: '流式生成完毕的内容' }]
     };
 
-    const { rerender } = render(<ChatPanel {...props} />);
+    let rerender;
+    await act(async () => {
+      ({ rerender } = render(<ChatPanel {...props} />));
+    });
     expect(mockFetch).toHaveBeenCalled();
     mockFetch.mockClear();
 
     // Rerender with isStreaming=false while messages.length remains the same
-    rerender(<ChatPanel {...props} isStreaming={false} />);
+    await act(async () => {
+      rerender(<ChatPanel {...props} isStreaming={false} />);
+    });
     expect(mockFetch).toHaveBeenCalled();
 
     global.fetch = originalFetch;
@@ -246,12 +254,16 @@ describe('ChatPanel Editing Behavior Tests', () => {
       messages: [{ role: 'user', content: '现在呢？' }]
     };
 
-    render(<ChatPanel {...props} />);
+    await act(async () => {
+      render(<ChatPanel {...props} />);
+    });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     mockFetch.mockClear();
 
     const btn = screen.getByTitle('查看实时组装报文视窗 (Assembled Context Payload)');
-    fireEvent.click(btn);
+    await act(async () => {
+      fireEvent.click(btn);
+    });
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
@@ -1240,6 +1252,11 @@ describe('ChatPanel Editing Behavior Tests', () => {
 });
 
 describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) });
+  });
+
   const makeBaseProps = (overrides = {}) => ({
     theme: 'light',
     messages: [],
@@ -1579,10 +1596,7 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
   });
 
   it('TDD 34 [Bug #73]: renders zero-emoji cross-session uncompacted memory banner, triggers summarize, dismisses per session, and re-prompts on session switch', () => {
-    const originalFetch = global.fetch;
-    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ baseSystemTokens: 100, system_prompt: '' }) }));
-    try {
-      const onSummarizeMemory = vi.fn();
+    const onSummarizeMemory = vi.fn();
       const { container, rerender } = render(
         <ChatPanel
           {...makeBaseProps({
@@ -1634,9 +1648,6 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
         />
       );
       expect(container.querySelector('.cross-session-memory-banner')).not.toBeInTheDocument();
-    } finally {
-      global.fetch = originalFetch;
-    }
   });
 
   it('TDD 35 [Bug #77]: forwards activeSessionId as session_id in /api/chat/system_context payload', async () => {
@@ -1671,10 +1682,7 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
   });
 
   it('TDD 36: renders dual-drawer transparent icon-free Model + Thinking effort selector with English labels left of send button', () => {
-    const originalFetch = global.fetch;
-    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ baseSystemTokens: 100, system_prompt: '' }) }));
-    try {
-      const onModelChange = vi.fn();
+    const onModelChange = vi.fn();
       const onReasoningEffortChange = vi.fn();
       const models = [
         { id: 1, name: 'DeepSeek (在线)', selected_model_id: 'deepseek-chat', reasoning_effort: 'medium', supports_vision: 1, max_context_tokens: 64000 },
@@ -1723,8 +1731,5 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       expect(onModelChange).toHaveBeenCalledWith(2);
       expect(onReasoningEffortChange).toHaveBeenCalledWith('high', 2);
       expect(container.querySelector('.toolbar-dual-drawer-wrap')).not.toBeInTheDocument();
-    } finally {
-      global.fetch = originalFetch;
-    }
   });
 });

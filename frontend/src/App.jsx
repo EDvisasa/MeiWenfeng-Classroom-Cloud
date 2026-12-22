@@ -6,9 +6,10 @@ import FileTree from './components/FileTree';
 import ChatPanel from './components/ChatPanel';
 import StatusPanel from './components/StatusPanel';
 import CropModal from './components/CropModal';
-import DatabaseViewer from './components/DatabaseViewer';
 import PreviewEditModal from './components/PreviewEditModal';
-import KnowledgeLibraryModal from './components/KnowledgeLibraryModal';
+
+const DatabaseViewer = React.lazy(() => import('./components/DatabaseViewer'));
+const KnowledgeLibraryModal = React.lazy(() => import('./components/KnowledgeLibraryModal'));
 
 import { COMMANDS, isTeachingStudyCommand } from './constants/commands';
 import { useComposerController } from './hooks/useComposerController';
@@ -422,14 +423,6 @@ export default function App() {
   const [newConfigSupportsVision, setNewConfigSupportsVision] = useState(true);
   const [renameConfigName, setRenameConfigName] = useState('');
 
-  // RAG 知识库后端配置
-  const [ragConfig, setRagConfig] = useState({
-    backend_type: 'chromadb',
-    external_url: '',
-    external_key: ''
-  });
-  const [savingRag, setSavingRag] = useState(false);
-
   const handlePersonaTypeChange = (type) => {
     if (type === personaType) return;
     setPersonaType(type);
@@ -541,7 +534,6 @@ export default function App() {
     fetchStatus();
     fetchModels();
     fetchAvatars();
-    fetchRagConfig();
   }, [isBackendReady]);
 
   const [cursorLine, setCursorLine] = useState(1);
@@ -817,42 +809,6 @@ export default function App() {
       }
     } catch (e) {
       console.error('Failed to fetch avatars:', e);
-    }
-  };
-
-  const fetchRagConfig = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/chat/rag/config`);
-      if (res.ok) {
-        const data = await res.json();
-        setRagConfig(data);
-      }
-    } catch (e) {
-      console.error('Failed to fetch rag config:', e);
-    }
-  };
-
-  const saveRagConfig = async () => {
-    setSavingRag(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/chat/rag/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ragConfig)
-      });
-      if (res.ok) {
-        setMessages(prev => [
-          ...prev,
-          { role: 'system_info', content: `[知识库配置] 已切换知识库后端为：${ragConfig.backend_type === 'external' ? '🔗 外部 API' : '🚀 本地 ChromaDB'}` }
-        ]);
-      } else {
-        alert('保存知识库配置失败，请检查后端状态。');
-      }
-    } catch (e) {
-      console.error(e);
-      alert('保存失败，请检查网络或后端状态。');
-    } finally {
-      setSavingRag(false);
     }
   };
 
@@ -2335,15 +2291,17 @@ export default function App() {
           />
         )}
 
-        {/* 内置数据库查看器 */}
+        {/* 内置数据库查看器（React.lazy 按需懒加载） */}
         {showDbViewer && (
-          <DatabaseViewer
-            onClose={() => {
-              setShowDbViewer(false);
-              setInitialDbTable(null);
-            }}
-            initialTable={initialDbTable}
-          />
+          <React.Suspense fallback={null}>
+            <DatabaseViewer
+              onClose={() => {
+                setShowDbViewer(false);
+                setInitialDbTable(null);
+              }}
+              initialTable={initialDbTable}
+            />
+          </React.Suspense>
         )}
 
         {/* 新增 API 配置模态弹窗 */}
@@ -2498,36 +2456,40 @@ export default function App() {
         }}
       />
 
-      <KnowledgeLibraryModal
-        isOpen={showKnowledgeLibrary}
-        onClose={() => {
-          setShowKnowledgeLibrary(false);
-          setLibraryInitialTarget({ filePath: null, mode: 'preview', assignment: null });
-        }}
-        isDrafting={Boolean(mission?.is_drafting)}
-        initialCourseId={
-          libraryInitialTarget.assignment
-            ? (libraryInitialTarget.assignment.course_id || (isInLesson ? activeCourseId : selectedCourseId) || 'default')
-            : (isInLesson ? (activeCourseId || 'default') : 'default')
-        }
-        initialFilePath={libraryInitialTarget.filePath}
-        initialMode={libraryInitialTarget.mode}
-        activeAssignment={libraryInitialTarget.assignment}
-        onSubmitAssignment={(submitCmd) => {
-          setShowKnowledgeLibrary(false);
-          setLibraryInitialTarget({ filePath: null, mode: 'preview', assignment: null });
-          fetchStatus();
-          if (submitCmd) {
-            handleSendMessage(submitCmd);
-          }
-        }}
-        onCourseCreated={() => {
-          fetchStatus();
-        }}
-        onFileSaved={() => {
-          fetchStatus();
-        }}
-      />
+      {showKnowledgeLibrary && (
+        <React.Suspense fallback={null}>
+          <KnowledgeLibraryModal
+            isOpen={showKnowledgeLibrary}
+            onClose={() => {
+              setShowKnowledgeLibrary(false);
+              setLibraryInitialTarget({ filePath: null, mode: 'preview', assignment: null });
+            }}
+            isDrafting={Boolean(mission?.is_drafting)}
+            initialCourseId={
+              libraryInitialTarget.assignment
+                ? (libraryInitialTarget.assignment.course_id || (isInLesson ? activeCourseId : selectedCourseId) || 'default')
+                : (isInLesson ? (activeCourseId || 'default') : 'default')
+            }
+            initialFilePath={libraryInitialTarget.filePath}
+            initialMode={libraryInitialTarget.mode}
+            activeAssignment={libraryInitialTarget.assignment}
+            onSubmitAssignment={(submitCmd) => {
+              setShowKnowledgeLibrary(false);
+              setLibraryInitialTarget({ filePath: null, mode: 'preview', assignment: null });
+              fetchStatus();
+              if (submitCmd) {
+                handleSendMessage(submitCmd);
+              }
+            }}
+            onCourseCreated={() => {
+              fetchStatus();
+            }}
+            onFileSaved={() => {
+              fetchStatus();
+            }}
+          />
+        </React.Suspense>
+      )}
     </>
   );
 }
