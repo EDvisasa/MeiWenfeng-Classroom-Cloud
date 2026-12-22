@@ -1732,4 +1732,47 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       expect(onReasoningEffortChange).toHaveBeenCalledWith('high', 2);
       expect(container.querySelector('.toolbar-dual-drawer-wrap')).not.toBeInTheDocument();
   });
+
+  it('TDD 37: renders unified bottom-right action bar [已撤回?] [Copy] [Like] [Rollback] [Edit] inside message bubble and copies clean text', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const { container } = render(
+      <ChatPanel
+        {...makeBaseProps({
+          messages: [
+            {
+              role: 'assistant',
+              turn_id: 'turn_copy_1',
+              is_rolled_back: true,
+              content: '<think>内部思考</think><monologue>内心独白</monologue>这是干净的正文回答。<property_update affection_delta="1" />',
+            },
+          ],
+        })}
+      />
+    );
+
+    const bubble = container.querySelector('.message-bubble');
+    const actionBar = bubble.querySelector('.msg-action-bar');
+    expect(actionBar).toBeInTheDocument();
+
+    // Rolled-back tag sits at leftmost of action bar, followed by copy, like, rollback, edit
+    expect(actionBar.querySelector('.msg-rolled-back-badge')?.textContent).toBe('已撤回');
+    const buttons = Array.from(actionBar.querySelectorAll('button'));
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      '复制内容',
+      '点赞认可',
+      '取消撤回并恢复',
+      '查看并编辑原始流',
+    ]);
+
+    await act(async () => {
+      fireEvent.click(buttons[0]);
+    });
+    expect(writeText).toHaveBeenCalledWith('这是干净的正文回答。');
+    expect(screen.getByRole('button', { name: '已复制' })).toBeInTheDocument();
+  });
 });

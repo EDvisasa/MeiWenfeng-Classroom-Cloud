@@ -92,10 +92,58 @@ export default function ChatPanel(rawProps) {
   const onConfirmAtmospherePrompt = atmosphereCtrl.onConfirmAtmospherePrompt ?? flat.onConfirmAtmospherePrompt;
   const onCancelAtmospherePrompt = atmosphereCtrl.onCancelAtmospherePrompt ?? flat.onCancelAtmospherePrompt;
   const [isEditing, setIsEditing] = React.useState(false);
+  const [copiedMsgIdx, setCopiedMsgIdx] = React.useState(null);
+  const copyTimerRef = React.useRef(null);
   const [dismissedCompressSessionId, setDismissedCompressSessionId] = React.useState(null);
   const [openToolbarMenu, setOpenToolbarMenu] = React.useState(null); // null | 'unified'
   const [hoveredModelId, setHoveredModelId] = React.useState(null);
   const toolbarSelectorRef = React.useRef(null);
+
+  React.useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
+
+  const extractCopyableText = (msg, isUserMsg) => {
+    const raw = typeof msg?.content === 'string'
+      ? msg.content
+      : (Array.isArray(msg?.blocks)
+          ? msg.blocks.filter((b) => b.type === 'text').map((b) => b.text || '').join('\n')
+          : '');
+    if (isUserMsg) return raw.trim();
+    return raw
+      .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+      .replace(/<monologue>[\s\S]*?(?:<\/monologue>|$)/gi, '')
+      .replace(/<tool_batch>[\s\S]*?(?:<\/tool_batch>|$)/gi, '')
+      .replace(/<property_update\b[^>]*\/?>/gi, '')
+      .replace(/<system_pass\s*\/?>/gi, '')
+      .replace(/<finalize_mission\b[^>]*\/?>/gi, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  };
+
+  const handleCopyMessage = async (msg, idx, isUserMsg) => {
+    const text = extractCopyableText(msg, isUserMsg);
+    if (!text) return;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedMsgIdx(idx);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedMsgIdx(null), 1500);
+    } catch (err) {
+      console.error('Copy failed:', err);
+    }
+  };
 
   const REASONING_EFFORT_OPTIONS = [
     { value: 'auto', label: 'Auto' },
@@ -1058,15 +1106,62 @@ export default function ChatPanel(rawProps) {
                   <textarea
                     className="edit-textarea"
                     value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
-                    rows={10}
+                    ref={(el) => {
+                      if (el) {
+                        el.style.height = 'auto';
+                        el.style.height = `${Math.min(Math.max(el.scrollHeight, 36), 360)}px`;
+                      }
+                    }}
+                    onChange={(e) => {
+                      setEditContent(e.target.value);
+                      e.target.style.height = 'auto';
+                      e.target.style.height = `${Math.min(Math.max(e.target.scrollHeight, 36), 360)}px`;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        handleCancelEdit();
+                      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        handleConfirmEdit();
+                      }
+                    }}
+                    rows={1}
                     autoFocus
                   />
                   <div className="edit-actions">
-                    <button className="edit-confirm-btn" onClick={handleConfirmEdit}>
-                      {isUser ? '重新发送' : '保存修改'}
+                    <button
+                      type="button"
+                      className="msg-action-btn edit-cancel-btn"
+                      onClick={handleCancelEdit}
+                      aria-label="取消"
+                      title="取消 (Esc)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                      <span className="sr-only">取消</span>
                     </button>
-                    <button className="edit-cancel-btn" onClick={handleCancelEdit}>取消</button>
+                    <button
+                      type="button"
+                      className="msg-action-btn edit-confirm-btn"
+                      onClick={handleConfirmEdit}
+                      aria-label={isUser ? '重新发送' : '保存修改'}
+                      title={isUser ? '重新发送 (Ctrl+Enter)' : '保存修改 (Ctrl+Enter)'}
+                    >
+                      {isUser ? (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                          <polyline points="21 3 21 9 15 9" />
+                        </svg>
+                      ) : (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      )}
+                      <span className="sr-only">{isUser ? '重新发送' : '保存修改'}</span>
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -1094,53 +1189,71 @@ export default function ChatPanel(rawProps) {
                       </div>
                     )}
                     {(isStreaming && msg.streaming && !pendingApproval) && <span className="typing-cursor" />}
-                    {isUser ? (
-                      <button className="edit-msg-btn" onClick={handleStartEdit} title="编辑并重发">
-                        <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-                          <path d="M11.5 1a.5.5 0 0 1 .354.146l2 2A.5.5 0 0 1 14 3.5v.793L4.5 13.793 1 15l1.207-3.5L11.5 1zm-1.207 2.5L8.5 1.707 2 8.207V9.5h1.293L11.5 1.5zm1.914 0l.793-.793-1.207-1.207-.793.793 1.207 1.207z" />
-                        </svg>
-                      </button>
-                    ) : (
-                      <button className="edit-msg-btn" onClick={handleStartEdit} title="查看并编辑原始流">
-                        <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-                          <path d="M11.5 1a.5.5 0 0 1 .354.146l2 2A.5.5 0 0 1 14 3.5v.793L4.5 13.793 1 15l1.207-3.5L11.5 1zm-1.207 2.5L8.5 1.707 2 8.207V9.5h1.293L11.5 1.5zm1.914 0l.793-.793-1.207-1.207-.793.793 1.207 1.207z" />
-                        </svg>
-                      </button>
+                    {!msg.streaming && (
+                      <div className="msg-action-bar">
+                        {!isUser && msg.turn_id && Boolean(msg.is_rolled_back) && (
+                          <span className="msg-rolled-back-badge">已撤回</span>
+                        )}
+                        <button
+                          type="button"
+                          className={`msg-action-btn${copiedMsgIdx === index ? ' copied' : ''}`}
+                          aria-label={copiedMsgIdx === index ? '已复制' : '复制内容'}
+                          onClick={() => handleCopyMessage(msg, index, isUser)}
+                        >
+                          {copiedMsgIdx === index ? (
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          ) : (
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                            </svg>
+                          )}
+                        </button>
+                        {!isUser && msg.turn_id && (
+                          <>
+                            <button
+                              type="button"
+                              className={`msg-action-btn msg-feedback-btn${msg.is_liked ? ' liked' : ''}`}
+                              aria-label="点赞认可"
+                              aria-pressed={Boolean(msg.is_liked)}
+                              onClick={() => onTurnFeedback && onTurnFeedback(msg.turn_id, 'like')}
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill={msg.is_liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M7 10v12" />
+                                <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+                              </svg>
+                            </button>
+                            <button
+                              type="button"
+                              className={`msg-action-btn msg-feedback-btn${msg.is_rolled_back ? ' rolled-back' : ''}`}
+                              aria-label={msg.is_rolled_back ? '取消撤回并恢复' : '撤回本轮影响'}
+                              aria-pressed={Boolean(msg.is_rolled_back)}
+                              onClick={() => onTurnFeedback && onTurnFeedback(msg.turn_id, 'toggle_rollback')}
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill={msg.is_rolled_back ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M17 14V2" />
+                                <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+                              </svg>
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className="msg-action-btn edit-msg-btn-inline"
+                          onClick={handleStartEdit}
+                          title={isUser ? '编辑并重发' : '查看并编辑原始流'}
+                          aria-label={isUser ? '编辑并重发' : '查看并编辑原始流'}
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                          </svg>
+                        </button>
+                      </div>
                     )}
                   </div>
-                  {!isUser && !msg.streaming && msg.turn_id && (
-                    <div className="message-feedback-bar">
-                      <button
-                        type="button"
-                        className={`msg-feedback-btn${msg.is_liked ? ' liked' : ''}`}
-                        aria-label="点赞认可"
-                        aria-pressed={Boolean(msg.is_liked)}
-                        title={msg.is_liked ? '已认可该回复（点击取消收藏）' : '点赞认可（标记为有价值回复）'}
-                        onClick={() => onTurnFeedback && onTurnFeedback(msg.turn_id, 'like')}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill={msg.is_liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M7 10v12" />
-                          <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        className={`msg-feedback-btn${msg.is_rolled_back ? ' rolled-back' : ''}`}
-                        aria-label={msg.is_rolled_back ? '取消撤回并恢复' : '撤回本轮影响'}
-                        aria-pressed={Boolean(msg.is_rolled_back)}
-                        title={msg.is_rolled_back ? '已撤回本轮副作用（再次点击恢复）' : '撤回本轮影响（记忆、术语、教案与状态，可再次点击恢复）'}
-                        onClick={() => onTurnFeedback && onTurnFeedback(msg.turn_id, 'toggle_rollback')}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill={msg.is_rolled_back ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M17 14V2" />
-                          <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
-                        </svg>
-                      </button>
-                      {Boolean(msg.is_rolled_back) && (
-                        <span className="msg-rolled-back-badge">已撤回本轮副作用（再次点击可恢复）</span>
-                      )}
-                    </div>
-                  )}
                   {msg.blocks && msg.blocks.some(b => b.type === 'retry') && (
                     <div style={{ marginTop: '8px' }}>
                       {renderNormalizedBlocks(parseAndMergeBlocks(msg.blocks).filter(b => b.type === 'retry'))}
