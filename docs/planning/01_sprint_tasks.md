@@ -1770,4 +1770,76 @@ domain: project-planning
   - [x] 前端输入栏右下角提供极简透明三档切换器并持久化至 `localStorage`。
 - **Verification Command**: `python -m pytest backend/tests/test_permission_modes.py backend/tests/test_agent_tools.py -q && npm --prefix frontend test -- --run`
 
+---
+
+## [第四阶段 · UI 2.0] 三栏现代工作台与杂志化阅读流升级 (`PLAN-06`)
+
+### <a id="issue-78"></a>[ISSUE-78] UI 2.0 Phase 1：无全局顶栏三栏现代布局壳与左栏分组历史会话
+- **Status**: `DONE` (已完成 - 2026-12-23，13 个测试文件 / 136 项单测与 Vite 构建全绿)
+- **Parent**: [`PLAN-06`](file:///d:/MeiWenfeng-Classroom/docs/planning/06_ui_2_0_workbench_arch.md)
+- **User Story**: 作为桌面与移动端用户，我希望取消冗余的全局顶部 Header 栏以释放垂直阅读空间，默认进入可一键折叠的三栏布局，并在左侧常驻边栏中按「三人专属置顶 + 日常/课题折叠分组 + 实时搜索」管理全部历史对话，同时在左下角便捷查看后端状态与切换主题/设置。
+- **Affected Files**:
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/hooks/useColumnResize.js`](file:///d:/MeiWenfeng-Classroom/frontend/src/hooks/useColumnResize.js) *(新建：三栏可拖拽分隔条与上下限保护)*
+  - [`frontend/src/hooks/useColumnResize.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/hooks/useColumnResize.test.jsx) *(新建)*
+  - [`frontend/src/components/layout/LeftSidebar.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/layout/LeftSidebar.jsx) *(新建)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+  - [`frontend/src/components/layout/LeftSidebar.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/layout/LeftSidebar.test.jsx) *(新建)*
+- **Acceptance Criteria**:
+  - [x] 移除旧全局 Header，三栏各自使用超薄顶栏（左栏 Logo/新建/折叠，中栏展开左右栏快捷图标与当前标题，右栏独立顶栏）；
+  - [x] 桌面端默认三栏全开，支持一键折叠左栏与右栏，移动端保持抽屉兼容；
+  - [x] 左栏支持三人会话置顶、按日常与课程折叠分组、标题搜索、切换/新建/删除会话，底部集成连通状态灯、主题切换与设置入口；
+  - [x] 前端全量单测与 Vite 构建绿灯通过。
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-79"></a>[ISSUE-79] UI 2.0 Phase 2：右侧动态多标签工作台与「开始」磁贴启动台
+- **Status**: `TODO` (Blocked by `ISSUE-78`)
+- **Parent**: [`PLAN-06`](file:///d:/MeiWenfeng-Classroom/docs/planning/06_ui_2_0_workbench_arch.md)
+- **User Story**: 作为学习用户，我希望右侧边栏升级为浏览器/IDE 式的动态多标签工作台（默认打开 `导师状态`、`课程大纲`、`开始` 三个 Tab），支持点击「开始」页三大分组磁贴按需打开任意功能 Tab、关闭/切换 Tab 及右上角一键全屏展开，一边操作教务或查资料一边保持对话区可见。
+- **Affected Files**:
+  - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx) *(新建)*
+  - [`frontend/src/components/workbench/LauncherGrid.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/LauncherGrid.jsx) *(新建)*
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+  - [`frontend/src/components/workbench/RightWorkbench.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.test.jsx) *(新建)*
+- **Acceptance Criteria**:
+  - [ ] 默认打开 `导师状态` + `课程大纲` + `开始` 三个 Tab，支持点击 `+` 回到/打开 `开始` 页、关闭非固定 Tab、一键全屏展开与折叠；
+  - [ ] `开始` 页按「课堂与导师 / 知识与教务 / 系统与配置」三组呈现统一极简图标磁贴，点击即可在右侧打开对应模块 Tab；
+  - [ ] 全量前端单测与构建绿灯通过。
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-80"></a>[ISSUE-80] UI 2.0 Phase 3：杂志级无框对话阅读流与底部实时遥测条
+- **Status**: `TODO` (Blocked by `ISSUE-78`)
+- **Parent**: [`PLAN-06`](file:///d:/MeiWenfeng-Classroom/docs/planning/06_ui_2_0_workbench_arch.md)
+- **User Story**: 作为伴读用户，我希望中间对话流去除 AI 回答外层生硬的卡片白框，采用居中适宽的杂志级阅读排版（用户发言保持轻柔浅底胶囊右对齐），并在输入框底部展示一行极简实时遥测条（当前轮次 · Token 占用比 · 生成速率 `tok/s`）。
+- **Affected Files**:
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)
+- **Acceptance Criteria**:
+  - [ ] AI 回复去外框、居中最大阅读宽度与舒展行距，动作条仍自然右对齐于正文底部；用户发言为轻柔浅底胶囊右对齐；
+  - [ ] 输入框下方展示实时遥测条（轮次、Token 占用比、流式生成 `tok/s`）；
+  - [ ] 前端全量单测与构建绿灯通过。
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-81"></a>[ISSUE-81] UI 2.0 Phase 4：导师角色卡、克制三主题重制与全弹窗收编
+- **Status**: `TODO` (Blocked by `ISSUE-79`)
+- **Parent**: [`PLAN-06`](file:///d:/MeiWenfeng-Classroom/docs/planning/06_ui_2_0_workbench_arch.md)
+- **User Story**: 作为用户，我希望「导师状态」升级为精致角色卡片（立绘/头图 + 态度徽章 + 此刻心绪引言 + 氛围/人设切换），拥有「冷白极简（默认）/ 暖米纸书卷 / 深石板护眼暗色」三套克制配色（彻底摒弃旧版红黑撞色），且知识档案库、白提子教务、数据库查看器、报文视窗、模型与 API、外观设置全部作为右侧 Tab 无缝运行并支持全屏。
+- **Affected Files**:
+  - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx)
+  - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx)
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
+  - [`frontend/src/components/DatabaseViewer.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/DatabaseViewer.jsx)
+  - [`frontend/src/styles/themes-and-vscode.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/themes-and-vscode.css)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+- **Acceptance Criteria**:
+  - [ ] 彻底去除旧版高饱和红黑配色，三套主题（冷白默认 / 暖纸 / 深石板暗色）视觉统一克制，保留自定义背景图、毛玻璃、字号与头像裁剪；
+  - [ ] 知识档案库、白提子、数据库查看器、报文视窗、模型与 API、外观设置全部可在右侧 Tab 中平滑运行并支持一键全屏展开；
+  - [ ] 导师状态角色卡支持立绘/头图展示与无立绘时的优雅回退；
+  - [ ] 全量前后端测试与构建绿灯通过。
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
 

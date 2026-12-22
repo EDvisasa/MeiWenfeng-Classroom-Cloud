@@ -29,6 +29,7 @@ export default function ChatPanel(rawProps) {
     sessionCtrl = {},
     ideContext = {},
     atmosphereCtrl = {},
+    layoutCtrl = {},
     theme,
     userAvatar,
     assistantAvatar,
@@ -655,13 +656,31 @@ export default function ChatPanel(rawProps) {
   return (
     <section className="ide-panel center-panel">
       <div className="panel-header">
+        {layoutCtrl.leftSidebarCollapsed && layoutCtrl.onToggleLeftSidebar && (
+          <button
+            type="button"
+            className="cc-icon-btn"
+            onClick={layoutCtrl.onToggleLeftSidebar}
+            aria-label="展开左侧边栏"
+            title="展开左侧边栏"
+            style={{ width: '24px', height: '24px', marginRight: '6px' }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="9" y1="3" x2="9" y2="21" />
+            </svg>
+          </button>
+        )}
         {/* 当前会话标题 */}
-        <span style={{ fontWeight: 600, fontSize: '13px', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {(sessions?.find(s => s.id === activeSessionId)?.title || 'Mei Wenfeng').slice(0, 20)}
+        <span style={{ fontWeight: 600, fontSize: '13.5px', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '0.1px' }}>
+          {(sessions?.find(s => s.id === activeSessionId)?.title || 'Mei Wenfeng').slice(0, 24)}
         </span>
 
-        {/* 历史对话(时钟) + 新建对话(圆圈加号) 图标按钮 */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2px', marginLeft: '6px' }}>
+        {/* 历史对话(时钟) + 新建对话(圆圈加号)：仅在左侧栏折叠/移动端/独立渲染时展示，避免与 LeftSidebar 重复 */}
+        <div
+          className={`chat-header-session-fallback ${layoutCtrl.onToggleLeftSidebar && !layoutCtrl.leftSidebarCollapsed ? 'hide-on-desktop' : ''}`}
+          style={{ display: 'flex', alignItems: 'center', gap: '2px', marginLeft: '6px' }}
+        >
 
           {/* 历史对话 - 时钟图标 */}
           <div ref={sessionDropdownRef} style={{ position: 'relative' }}>
@@ -710,9 +729,9 @@ export default function ChatPanel(rawProps) {
               setShowSystemPromptModal(true);
             }}
             title="查看实时组装报文视窗 (Assembled Context Payload)"
-            style={{ width: '20px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-color)', borderRadius: '50%', background: 'var(--bg-secondary)' }}
+            style={{ width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
               <polyline points="14 2 14 8 20 8"></polyline>
               <line x1="16" y1="13" x2="8" y2="13"></line>
@@ -720,9 +739,21 @@ export default function ChatPanel(rawProps) {
               <polyline points="10 9 9 9 8 9"></polyline>
             </svg>
           </button>
-          <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'none', letterSpacing: 'normal' }}>
-            {activeModel}
-          </span>
+          {layoutCtrl.onToggleRightPanel && (
+            <button
+              type="button"
+              className="cc-icon-btn"
+              onClick={layoutCtrl.onToggleRightPanel}
+              aria-label={layoutCtrl.rightPanelCollapsed ? '展开右侧工作台' : '收起右侧工作台'}
+              title={layoutCtrl.rightPanelCollapsed ? '展开右侧工作台' : '收起右侧工作台'}
+              style={{ width: '24px', height: '24px' }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <line x1="15" y1="3" x2="15" y2="21" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 

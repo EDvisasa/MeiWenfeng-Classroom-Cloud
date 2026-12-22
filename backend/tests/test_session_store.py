@@ -121,3 +121,24 @@ def test_session_store_delete_and_rollback_drift_guard(tmp_path, monkeypatch):
     assert del_res["invalidated_memory_count"] == 1
     assert del_res["deleted_chroma_count"] == 1
     assert deleted_docs == ["doc_123"]
+
+
+def test_rename_session_and_trio_protection(tmp_path, monkeypatch):
+    store, _ = _make_isolated_store(tmp_path, monkeypatch)
+    store.save_session("sess_r1", "旧标题", [{"role": "user", "content": "hi"}])
+
+    res = store.rename_session("sess_r1", "  新标题：滴天髓复盘  ")
+    assert res["status"] == "success"
+    assert res["title"] == "新标题：滴天髓复盘"
+
+    sessions = store.list_sessions()
+    target = next(s for s in sessions if s["id"] == "sess_r1")
+    assert target["title"] == "新标题：滴天髓复盘"
+
+    with pytest.raises(SessionStoreError) as empty_exc:
+        store.rename_session("sess_r1", "   ")
+    assert empty_exc.value.status_code == 400
+
+    with pytest.raises(SessionStoreError) as trio_exc:
+        store.rename_session(PROTECTED_TRIO_SESSION_ID, "试图改名")
+    assert trio_exc.value.status_code == 403

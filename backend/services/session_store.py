@@ -250,6 +250,28 @@ class SessionStore:
         set_active_course_id(course_id)
         return {"status": "success", "session_id": session_id, "course_id": course_id}
 
+    def rename_session(self, session_id: str, title: str) -> Dict[str, Any]:
+        """重命名指定历史会话标题（保留原 updated_at 排序，永久保护三人专属会话）。"""
+        if session_id == PROTECTED_TRIO_SESSION_ID:
+            raise SessionStoreError("【小白有话说...】为永久专属三人会话，标题不可修改。", status_code=403)
+
+        clean_title = (title or "").strip()[:80]
+        if not clean_title:
+            raise SessionStoreError("会话标题不能为空。", status_code=400)
+
+        conn = self._connect()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM chat_sessions WHERE id = ?", (session_id,))
+            if not cursor.fetchone():
+                raise SessionStoreError("目标会话不存在。", status_code=404)
+            cursor.execute("UPDATE chat_sessions SET title = ? WHERE id = ?", (clean_title, session_id))
+            conn.commit()
+        finally:
+            conn.close()
+
+        return {"status": "success", "session_id": session_id, "title": clean_title}
+
     def delete_session(self, session_id: str) -> Dict[str, Any]:
         """删除指定会话及其消息，并同步作废关联记忆与清理向量切片（永久保护三人会话）。"""
         if session_id == PROTECTED_TRIO_SESSION_ID:

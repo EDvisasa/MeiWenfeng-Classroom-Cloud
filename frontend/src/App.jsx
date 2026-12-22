@@ -4,6 +4,7 @@ import { dispatchSystemCommand } from './services/commandDispatcher';
 import { executeRecursiveRollback } from './services/rollbackService';
 import ChatPanel from './components/ChatPanel';
 import StatusPanel from './components/StatusPanel';
+import LeftSidebar from './components/layout/LeftSidebar';
 import CropModal from './components/CropModal';
 import PreviewEditModal from './components/PreviewEditModal';
 
@@ -12,6 +13,7 @@ const KnowledgeLibraryModal = React.lazy(() => import('./components/KnowledgeLib
 
 import { COMMANDS, isTeachingStudyCommand } from './constants/commands';
 import { useComposerController } from './hooks/useComposerController';
+import { useColumnResize } from './hooks/useColumnResize';
 
 const _getNowStr = () => {
   const now = new Date();
@@ -50,6 +52,17 @@ export default function App() {
   const abortControllerRef = useRef(null);
   const [showDbViewer, setShowDbViewer] = useState(false);
   const [showKnowledgeLibrary, setShowKnowledgeLibrary] = useState(false);
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
+  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const {
+    leftWidth,
+    rightWidth,
+    draggingSide,
+    startLeftResize,
+    startRightResize,
+    resetLeftWidth,
+    resetRightWidth,
+  } = useColumnResize({ leftCollapsed: leftSidebarCollapsed, rightCollapsed: rightPanelCollapsed });
   const [initialDbTable, setInitialDbTable] = useState(null);
   const [autoSummarize, setAutoSummarize] = useState(() => localStorage.getItem('classroom_auto_summarize') !== 'false');
   const [permissionMode, setPermissionMode] = useState(() => {
@@ -167,6 +180,21 @@ export default function App() {
     setMessages(newSession.messages);
     triggerScrollToBottom();
     await syncSessionToBackend(newSession);
+  };
+
+  const handleRenameSession = async (sessionId, nextTitle) => {
+    const cleanTitle = String(nextTitle || '').trim().slice(0, 80);
+    if (!cleanTitle || sessionId === 'openclaw_trio_chat') return;
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, title: cleanTitle } : s)));
+    try {
+      await fetch(`${API_BASE}/api/chat/sessions/${encodeURIComponent(sessionId)}/title`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: cleanTitle }),
+      });
+    } catch (err) {
+      console.error('Failed to rename session on backend:', err);
+    }
   };
 
   const handleDeleteSession = async (sessionId, e) => {
@@ -1705,111 +1733,60 @@ export default function App() {
           backgroundImage: bgImage ? `url(${bgImage})` : undefined
         }}
       >
-        {/* 顶部工具栏 */}
-        <header className="header-bar">
-          {/* 左上角：数据库与档案库图标 */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <button
-              className="cc-icon-btn"
-              onClick={() => setShowDbViewer(true)}
-              title="查看数据库"
-              aria-label="查看数据库"
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M14 3c0 1.1-2.7 2-6 2S2 4.1 2 3s2.7-2 6-2 6 .9 6 2zm0 4c0 1.1-2.7 2-6 2S2 8.1 2 7V5c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm0 4c0 1.1-2.7 2-6 2S2 12.1 2 11V9c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm-6 4c-3.3 0-6-.9-6-2v-2c.8.6 2.3 1 4 1s3.2-.4 4-1v2c0 1.1-2.7 2-6 2z" />
-              </svg>
-            </button>
+        {/* UI 2.0 Phase 1 (ISSUE-78): 无全局顶栏三栏现代工作台（支持左右拖拽调宽与上限约束） */}
+        <main className={`main-layout three-col-shell ${draggingSide ? 'is-resizing' : ''}`}>
+          {/* 左侧面板：常驻可折叠历史与导航边栏 */}
+          <LeftSidebar
+            collapsed={leftSidebarCollapsed}
+            width={leftWidth}
+            onToggleCollapse={() => setLeftSidebarCollapsed((v) => !v)}
+            sessions={sessions}
+            courses={courses}
+            activeSessionId={activeSessionId}
+            onNewSession={handleNewSession}
+            onSwitchSession={handleSwitchSession}
+            onRenameSession={handleRenameSession}
+            onDeleteSession={handleDeleteSession}
+            isStreaming={isStreaming}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            mission={mission}
+            activeRightTab={activeRightTab}
+            onOpenKnowledgeLibrary={() => setShowKnowledgeLibrary(true)}
+            onOpenDatabaseViewer={() => setShowDbViewer(true)}
+            onSelectRightTab={(tab) => {
+              setActiveRightTab(tab);
+              setRightPanelCollapsed(false);
+              setShowMobileStatus(true);
+            }}
+          />
 
-            <button
-              className="cc-icon-btn"
-              onClick={() => setShowKnowledgeLibrary(true)}
-              title={mission?.is_drafting ? "知识与微课档案库 (当前处于目标拟定期·只读锁定)" : "知识与微课档案库"}
-              aria-label="知识与微课档案库"
-              style={{ position: 'relative' }}
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M1 2.828c.885-.37 2.154-.769 3.388-.893 1.33-.134 2.458.063 3.112.752v9.746c-.935-.53-2.12-.603-3.213-.493-1.18.12-2.37.492-3.287.813V2.828zm7.5 9.605c.654-.689 1.782-.886 3.112-.752 1.234.124 2.503.523 3.388.893V3.682c-.917-.321-2.107-.693-3.287-.813-1.094-.11-2.278-.037-3.213.493v9.071zM8 1.783C7.015.936 5.587.81 4.287.94c-1.514.153-3.042.672-3.994 1.105A.5.5 0 0 0 0 2.5v11a.5.5 0 0 0 .707.455c.882-.4 2.303-.881 3.68-1.02 1.409-.142 2.59.087 3.223.877a.5.5 0 0 0 .78 0c.633-.79 1.814-1.019 3.222-.877 1.378.139 2.8.62 3.681 1.02A.5.5 0 0 0 16 13.5v-11a.5.5 0 0 0-.293-.455c-.952-.433-2.48-.952-3.994-1.105C10.413.809 8.985.936 8 1.783z"/>
-              </svg>
-              {mission?.is_drafting && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: '3px',
-                    right: '3px',
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    backgroundColor: '#eab308'
-                  }}
-                  title="目标拟定期锁定"
-                />
-              )}
-            </button>
-          </div>
+          {/* 左侧栏与中间栏之间的拖拽分隔条 */}
+          {!leftSidebarCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="拖动调整左侧边栏宽度（双击恢复默认）"
+              title="拖动调整左侧宽度（双击复位）"
+              className={`col-resizer ${draggingSide === 'left' ? 'active' : ''}`}
+              onMouseDown={startLeftResize}
+              onDoubleClick={resetLeftWidth}
+            />
+          )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', position: 'relative' }}>
-
-            {/* 主题切换按钮 */}
-            <button
-              className="header-btn"
-              onClick={toggleTheme}
-              title="切换明暗主题"
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            >
-              {theme === 'light' ? (
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8.5 2.5a6 6 0 1 0 5 9.8c-.5-.4-1.2-.2-1.4.4a4.5 4.5 0 1 1-5.1-6c.6-.2.8-.9.4-1.4a5.9 5.9 0 0 0 1.1-2.8z" /></svg>
-              ) : (
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0-2a.75.75 0 0 1 .75.75v1a.75.75 0 0 1-1.5 0v-1c0-.4.3-.75.75-.75zm0 11a.75.75 0 0 1 .75.75v1a.75.75 0 0 1-1.5 0v-1c0-.4.3-.75.75-.75zm5.66-8.24a.75.75 0 0 1 0 1.06l-.7.7a.75.75 0 1 1-1.06-1.06l.7-.7a.75.75 0 0 1 1.06 0zm-8.48 8.48a.75.75 0 0 1 0 1.06l-.7.7a.75.75 0 1 1-1.06-1.06l.7-.7a.75.75 0 0 1 1.06 0zM14.5 8a.75.75 0 0 1-.75.75h-1a.75.75 0 0 1 0-1.5h1c.4 0 .75.3.75.75zM3.5 8a.75.75 0 0 1-.75.75h-1a.75.75 0 0 1 0-1.5h1c.4 0 .75.3.75.75zm10.16 4.34a.75.75 0 0 1-1.06 0l-.7-.7a.75.75 0 1 1 1.06-1.06l.7.7a.75.75 0 0 1 0 1.06zm-8.48-8.48a.75.75 0 0 1-1.06 0l-.7-.7a.75.75 0 1 1 1.06-1.06l.7.7a.75.75 0 0 1 0 1.06z" /></svg>
-              )}
-            </button>
-
-            {/* 切换右侧边栏选项卡的按钮组 */}
-            <button
-              className="header-btn"
-              onClick={() => { setActiveRightTab('status'); setShowMobileStatus(true); }}
-              title="大纲与状态"
-              style={{ background: activeRightTab === 'status' ? 'var(--accent-pink)' : '', color: activeRightTab === 'status' ? 'white' : '', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v1H2V3zm0 4h12v1H2V7zm0 4h12v1H2v-1z" /></svg>
-            </button>
-
-            <button
-              className="header-btn"
-              onClick={() => { setActiveRightTab('ui'); setShowMobileStatus(true); }}
-              title="UI 设置"
-              style={{ background: activeRightTab === 'ui' ? 'var(--accent-pink)' : '', color: activeRightTab === 'ui' ? 'white' : '', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.93 2.93 0 1 1 0-5.86 2.93 2.93 0 0 1 0 5.86z" /></svg>
-            </button>
-
-            <button
-              className="header-btn"
-              onClick={() => { setActiveRightTab('api'); setShowMobileStatus(true); }}
-              title="API 配置"
-              style={{ background: activeRightTab === 'api' ? 'var(--accent-pink)' : '', color: activeRightTab === 'api' ? 'white' : '', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2v4M10 2v4M3 6h10M4 6a4 4 0 0 0 8 0M8 10v4" /></svg>
-            </button>
-
-
-
-            <div className="connection-status">
-              <div className={`status-indicator ${isStreaming ? 'pulse' : ''}`} />
-              <span>{isStreaming ? '导师思考中...' : '课堂连通正常'}</span>
-            </div>
-          </div>
-        </header>
-
-        {/* 主工作区 */}
-        <main className="main-layout">
-          {/* 左侧面板：原本是文件树，现已被抛弃，将直接潜入 VS Code 原生生态 */}
-          {/* 中间面板：核心对话区（通过 4 组语义控制器收束 App ↔ ChatPanel 接口） */}
+          {/* 中间面板：核心对话区（通过语义控制器收束 App ↔ ChatPanel 接口） */}
           <ChatPanel
             theme={theme}
             userAvatar={userAvatar}
             assistantAvatar={assistantAvatar}
             setCropTarget={setCropTarget}
             fileInputRef={fileInputRef}
+            layoutCtrl={{
+              leftSidebarCollapsed,
+              onToggleLeftSidebar: () => setLeftSidebarCollapsed((v) => !v),
+              rightPanelCollapsed,
+              onToggleRightPanel: () => setRightPanelCollapsed((v) => !v),
+            }}
             composer={{
               ...composerCtrl,
               sendMessage,
@@ -1864,8 +1841,25 @@ export default function App() {
             }}
           />
 
+          {/* 中间栏与右侧栏之间的拖拽分隔条 */}
+          {!rightPanelCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="拖动调整右侧工作台宽度（双击恢复默认）"
+              title="拖动调整右侧宽度（双击复位）"
+              className={`col-resizer ${draggingSide === 'right' ? 'active' : ''}`}
+              onMouseDown={startRightResize}
+              onDoubleClick={resetRightWidth}
+            />
+          )}
+
           {/* 右侧面板：导师人设与课程大纲 */}
-          <div className={`right-panel-container ${showMobileStatus ? 'show-mobile' : ''}`}>
+          {!rightPanelCollapsed && (
+          <div
+            className={`right-panel-container ${showMobileStatus ? 'show-mobile' : ''}`}
+            style={{ width: `${rightWidth}px` }}
+          >
             {activeRightTab === 'status' && (
               <StatusPanel
                 currentThought={currentThought}
@@ -2275,6 +2269,7 @@ export default function App() {
               </button>
             )}
           </div>
+          )}
         </main>
 
         {/* 隐藏的文件输入框 */}

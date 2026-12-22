@@ -245,6 +245,19 @@ def update_session_course(session_id: str, payload: dict):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.patch("/sessions/{session_id}/title")
+def rename_session_title(session_id: str, payload: dict):
+    """重命名指定历史会话标题（不改动 updated_at 排序）"""
+    title = payload.get("title", "")
+    try:
+        return _store().rename_session(session_id=session_id, title=title)
+    except SessionStoreError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    except Exception as e:
+        logger.error(f"Failed to rename session {session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.delete("/sessions/{session_id}")
 def delete_session(session_id: str):
     """删除指定的聊天会话及其消息，并同步作废关联记忆与清理向量切片"""
