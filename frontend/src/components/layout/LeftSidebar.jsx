@@ -519,11 +519,16 @@ export default function LeftSidebar({
           className="left-footer-btn"
           onClick={onToggleTheme}
           aria-label="切换明暗主题"
-          title="切换明暗主题"
+          title={`切换主题（当前：${theme === 'paper' ? '暖米纸书卷' : (theme === 'dark' ? '深石板暗色' : '冷白极简')}）`}
         >
           {theme === 'light' ? (
             <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <path d="M8.5 2.5a6 6 0 1 0 5 9.8c-.5-.4-1.2-.2-1.4.4a4.5 4.5 0 1 1-5.1-6c.6-.2.8-.9.4-1.4a5.9 5.9 0 0 0 1.1-2.8z" />
+            </svg>
+          ) : theme === 'paper' ? (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
             </svg>
           ) : (
             <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

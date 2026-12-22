@@ -15,7 +15,7 @@ const EMPTY_CAPS = {
   has_keyword: false,
 };
 
-export default function DatabaseViewer({ onClose, initialTable }) {
+export default function DatabaseViewer({ onClose, initialTable, embedded = false }) {
   const [tables, setTables] = useState([]);
   const [selectedTable, setSelectedTable] = useState('');
   const [tableData, setTableData] = useState({ columns: [], data: [] });
@@ -25,7 +25,36 @@ export default function DatabaseViewer({ onClose, initialTable }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
   const [totalCount, setTotalCount] = useState(0);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(Boolean(embedded));
+  const [sidebarWidth, setSidebarWidth] = useState(192);
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+
+  const handleStartSidebarResize = (event) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const initW = sidebarWidth;
+    const bodyEl = event.currentTarget.closest('.db-viewer-body');
+    const maxAllowed = bodyEl ? Math.max(140, Math.min(300, bodyEl.clientWidth - 180)) : 300;
+    setIsResizingSidebar(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (moveEv) => {
+      const next = Math.round(Math.min(maxAllowed, Math.max(140, initW + (moveEv.clientX - startX))));
+      setSidebarWidth(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      setIsResizingSidebar(false);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
   const [filterCaps, setFilterCaps] = useState(EMPTY_CAPS);
@@ -57,14 +86,14 @@ export default function DatabaseViewer({ onClose, initialTable }) {
       if (e.key === 'Escape') {
         if (expandedCell) {
           setExpandedCell(null);
-        } else if (onClose) {
+        } else if (!embedded && onClose) {
           onClose();
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [expandedCell, onClose]);
+  }, [expandedCell, onClose, embedded]);
 
   const fetchTables = async () => {
     try {
@@ -186,10 +215,10 @@ export default function DatabaseViewer({ onClose, initialTable }) {
     fetchTableData(selectedTable, 1, newSize);
   };
 
-  return (
-    <div className="crop-modal-overlay" style={{ zIndex: 9999 }}>
-      <div className="crop-modal-content db-viewer-modal">
-        {/* Header */}
+  const innerViewer = (
+      <div className={embedded ? 'db-viewer-embedded' : 'crop-modal-content db-viewer-modal'}>
+        {/* Header (embedded tab omits duplicate modal title/close bar) */}
+        {!embedded && (
         <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-secondary)', flexShrink: 0 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px' }}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" style={{ verticalAlign: 'middle' }}><path d="M14 3c0 1.1-2.7 2-6 2S2 4.1 2 3s2.7-2 6-2 6 .9 6 2zm0 4c0 1.1-2.7 2-6 2S2 8.1 2 7V5c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm0 4c0 1.1-2.7 2-6 2S2 12.1 2 11V9c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm-6 4c-3.3 0-6-.9-6-2v-2c.8.6 2.3 1 4 1s3.2-.4 4-1v2c0 1.1-2.7 2-6 2z"/></svg>
@@ -204,12 +233,16 @@ export default function DatabaseViewer({ onClose, initialTable }) {
             ×
           </button>
         </div>
+        )}
 
         {/* Body */}
         <div className="db-viewer-body">
           
           {/* Sidebar */}
-          <div className={`db-viewer-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+          <div
+            className={`db-viewer-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}
+            style={!isSidebarCollapsed ? { width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` } : undefined}
+          >
             <div className="db-sidebar-header">
               <span>数据表列表</span>
               <span className="db-table-count-tag">{tables.length}</span>
@@ -239,10 +272,24 @@ export default function DatabaseViewer({ onClose, initialTable }) {
             </div>
           </div>
 
+          {/* 数据表列表与表格区之间的可拖拽分隔线（双击恢复默认宽度） */}
+          {!isSidebarCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="拖动调整数据表列表宽度（双击恢复默认）"
+              title="拖动调整列表宽度（双击复位）"
+              className={`col-resizer inner-sidebar-resizer${isResizingSidebar ? ' active' : ''}`}
+              onMouseDown={handleStartSidebarResize}
+              onDoubleClick={() => setSidebarWidth(192)}
+            />
+          )}
+
           {/* 桌面端居中半圆折叠手柄 */}
           <button
             type="button"
             className={`db-sidebar-border-handle ${isSidebarCollapsed ? 'collapsed' : ''}`}
+            style={!isSidebarCollapsed ? { left: `${sidebarWidth}px` } : undefined}
             onClick={() => setIsSidebarCollapsed(prev => !prev)}
             title={isSidebarCollapsed ? "展开数据表列表" : "收起数据表列表"}
             aria-label={isSidebarCollapsed ? "展开数据表列表" : "收起数据表列表"}
@@ -282,33 +329,35 @@ export default function DatabaseViewer({ onClose, initialTable }) {
                   ))}
                 </select>
 
-                {/* 主次视觉分割线 */}
-                <span className="db-toolbar-divider" />
-
-                {/* 展开提示（次级操作提示：柔和居中对齐） */}
-                <div className="db-toolbar-tip">
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0, opacity: 0.65 }}>
-                    <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                    <path d="m8.93 6.588-2.29.287-.082.38.45.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.176-.492.246-.686.246-.275 0-.375-.193-.304-.533L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/>
-                  </svg>
-                  <span>点击单元格原地展开 / 拖拽右下角拉伸</span>
-                </div>
+                {/* 主次视觉分割线与操作提示（嵌入窄栏模式下隐藏防截断） */}
+                {!embedded && (
+                  <>
+                    <span className="db-toolbar-divider" />
+                    <div className="db-toolbar-tip">
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0, opacity: 0.65 }}>
+                        <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
+                        <path d="m8.93 6.588-2.29.287-.082.38.45.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.176-.492.246-.686.246-.275 0-.375-.193-.304-.533L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/>
+                      </svg>
+                      <span>点击单元格原地展开 / 拖拽右下角拉伸</span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="db-toolbar-right">
                 <button 
                   type="button"
-                  className="db-refresh-btn"
+                  className={embedded ? 'kl-icon-action-btn' : 'db-refresh-btn'}
                   onClick={() => selectedTable && fetchTableData(selectedTable, currentPage, pageSize)}
                   disabled={!selectedTable || loading}
-                  title="刷新当前表"
+                  title={loading ? '刷新中...' : '刷新当前表（点击单元格可原地展开）'}
                   aria-label="刷新当前表"
                 >
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0 }}>
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0, animation: loading ? 'spin 1s linear infinite' : undefined }}>
                     <path fillRule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
                     <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
                   </svg>
-                  <span>{loading ? '刷新中...' : '刷新'}</span>
+                  {!embedded && <span>{loading ? '刷新中...' : '刷新'}</span>}
                 </button>
               </div>
             </div>
@@ -317,11 +366,13 @@ export default function DatabaseViewer({ onClose, initialTable }) {
             {selectedTable && hasAnyFilterCap && (
               <form className="db-filter-bar" onSubmit={handleApplyFilters}>
                 {filterCaps.has_keyword && (
-                  <div className="db-filter-field db-filter-keyword">
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="7" cy="7" r="4.8" />
-                      <path d="M10.7 10.7L14 14" />
-                    </svg>
+                  <div className={`db-filter-field db-filter-keyword${embedded ? ' embedded' : ''}`}>
+                    {!embedded && (
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="7" cy="7" r="4.8" />
+                        <path d="M10.7 10.7L14 14" />
+                      </svg>
+                    )}
                     <input
                       type="text"
                       className="db-filter-input"
@@ -330,6 +381,35 @@ export default function DatabaseViewer({ onClose, initialTable }) {
                       value={filters.keyword}
                       onChange={(e) => setFilters((prev) => ({ ...prev, keyword: e.target.value }))}
                     />
+                    {embedded && (
+                      <div className="db-inline-search-actions">
+                        <button
+                          type="submit"
+                          className="db-inline-svg-btn"
+                          disabled={loading}
+                          title="查询"
+                          aria-label="查询"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          className="db-inline-svg-btn"
+                          onClick={handleResetFilters}
+                          disabled={loading}
+                          title="重置筛选"
+                          aria-label="重置"
+                        >
+                          <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="1 4 1 10 7 10" />
+                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                          </svg>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -387,14 +467,39 @@ export default function DatabaseViewer({ onClose, initialTable }) {
                   </select>
                 )}
 
+                {(!embedded || !filterCaps.has_keyword) && (
                 <div className="db-filter-actions">
-                  <button type="submit" className="db-filter-btn primary" disabled={loading}>
-                    查询
+                  <button
+                    type="submit"
+                    className={embedded ? 'db-inline-svg-btn' : 'db-filter-btn primary'}
+                    disabled={loading}
+                    title="查询"
+                    aria-label="查询"
+                  >
+                    {embedded ? (
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                      </svg>
+                    ) : '查询'}
                   </button>
-                  <button type="button" className="db-filter-btn" onClick={handleResetFilters} disabled={loading}>
-                    重置
+                  <button
+                    type="button"
+                    className={embedded ? 'db-inline-svg-btn' : 'db-filter-btn'}
+                    onClick={handleResetFilters}
+                    disabled={loading}
+                    title="重置筛选"
+                    aria-label="重置"
+                  >
+                    {embedded ? (
+                      <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="1 4 1 10 7 10" />
+                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                      </svg>
+                    ) : '重置'}
                   </button>
                 </div>
+                )}
               </form>
             )}
 
@@ -580,6 +685,15 @@ export default function DatabaseViewer({ onClose, initialTable }) {
           </div>
         </div>
       </div>
+  );
+
+  if (embedded) {
+    return innerViewer;
+  }
+
+  return (
+    <div className="crop-modal-overlay" style={{ zIndex: 9999 }}>
+      {innerViewer}
     </div>
   );
 }

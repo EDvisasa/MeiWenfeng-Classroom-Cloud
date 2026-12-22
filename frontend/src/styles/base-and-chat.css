@@ -69,33 +69,106 @@
   --modal-accent: #3b82f6;
 }
 
-/* 暗色主题 */
+/* 暗色主题（UI 2.0 深石板护眼暗色：彻底摒弃旧版刺眼粉黑/红黑撞色） */
 .theme-dark {
-  --bg-primary: rgba(20, 20, 24, 0.92);
-  --bg-secondary: rgba(35, 35, 45, 0.85);
-  --bg-tertiary: rgba(50, 50, 65, 0.75);
-  --bg-panel: rgba(18, 18, 22, 0.92);
-  --border-color: rgba(65, 65, 80, 0.9);
-  --text-primary: rgba(245, 245, 250, 1);
-  --text-secondary: rgba(160, 160, 175, 1);
-  --text-dialog: rgba(160, 190, 240, 1);
+  --bg-primary: rgba(20, 22, 26, 0.94);
+  --bg-secondary: rgba(27, 31, 38, 0.9);
+  --bg-tertiary: rgba(36, 41, 51, 0.85);
+  --bg-panel: rgba(20, 22, 26, 0.94);
+  --border-color: rgba(255, 255, 255, 0.09);
+  --border-focus: #7ca7e8;
+  --text-primary: #e6eaf0;
+  --text-secondary: #94a0b4;
+  --text-dialog: #9ec0f2;
 
-  /* 专为暗色模式调优的文字和强调色 */
-  --text-action: #a78bfa;
-  /* 优雅的淡紫色，适合动作旁白 */
-  --accent-pink: #f472b6;
-  /* 明亮的粉色，适合对话和强调文字 */
-  --accent-pink-hover: #db2777;
-  --accent-glow: rgba(244, 114, 182, 0.35);
+  /* 克制雾蓝与月灰强调色 */
+  --text-action: #a5b4cf;
+  --accent-pink: #7ca7e8;
+  --accent-pink-hover: #5e8ed9;
+  --accent-glow: rgba(124, 167, 232, 0.25);
 
-  --modal-bg: #14151a;
-  --modal-header-bg: #181920;
-  --modal-border: rgba(255, 255, 255, 0.12);
-  --modal-text: #f1f5f9;
-  --modal-text-muted: #94a3b8;
-  --modal-code-bg: #1e2028;
-  --modal-code-text: #e2e8f0;
-  --modal-accent: #60a5fa;
+  --modal-bg: #14161a;
+  --modal-header-bg: #1b1f26;
+  --modal-border: rgba(255, 255, 255, 0.10);
+  --modal-text: #e6eaf0;
+  --modal-text-muted: #94a0b4;
+  --modal-code-bg: #1e232c;
+  --modal-code-text: #dbe4f0;
+  --modal-accent: #7ca7e8;
+}
+
+/* 暖米纸书卷主题（UI 2.0 Phase 4 新增可选） */
+.theme-paper {
+  --bg-primary: rgba(250, 247, 242, 0.94);
+  --bg-secondary: rgba(243, 237, 226, 0.88);
+  --bg-tertiary: rgba(234, 225, 211, 0.72);
+  --bg-panel: rgba(250, 247, 242, 0.94);
+  --border-color: rgba(120, 96, 74, 0.14);
+  --border-focus: #a84a3a;
+  --text-primary: #2c2621;
+  --text-secondary: #6e6257;
+  --text-action: #4f6f6d;
+  --text-dialog: #4a6b82;
+
+  /* 低饱和赭石/朱砂印泥点缀 */
+  --accent-pink: #a84a3a;
+  --accent-pink-hover: #8b3a2c;
+  --accent-glow: rgba(168, 74, 58, 0.2);
+
+  --modal-bg: #faf7f2;
+  --modal-header-bg: #f3ede2;
+  --modal-border: rgba(120, 96, 74, 0.16);
+  --modal-text: #2c2621;
+  --modal-text-muted: #6e6257;
+  --modal-code-bg: #f1eae0;
+  --modal-code-text: #2c2621;
+  --modal-accent: #a84a3a;
+}
+
+.theme-paper .main-layout.three-col-shell .center-panel {
+  background: rgba(252, 249, 244, 0.91);
+}
+
+.theme-paper .left-sidebar {
+  background: rgba(246, 241, 232, 0.95);
+}
+
+.theme-paper .main-layout.three-col-shell .right-panel-container {
+  background: rgba(248, 243, 235, 0.95);
+}
+
+.theme-paper .main-layout.three-col-shell .user-msg .message-bubble {
+  background: rgba(138, 108, 82, 0.085);
+  border-color: rgba(138, 108, 82, 0.14);
+}
+
+.theme-paper .main-layout.three-col-shell .input-wrapper {
+  background: rgba(255, 253, 249, 0.9);
+  border-color: rgba(120, 96, 74, 0.18);
+}
+
+.theme-paper .left-new-chat-btn,
+.theme-paper .left-session-item.active,
+.theme-paper .workbench-tab.active,
+.theme-paper .launcher-tile {
+  background: rgba(255, 253, 249, 0.95);
+  border-color: rgba(120, 96, 74, 0.14);
+}
+
+.theme-paper .launcher-tile:hover {
+  border-color: rgba(168, 74, 58, 0.35);
+}
+
+.theme-paper .launcher-tile-icon,
+.theme-paper .shortcuts-popover-cmd,
+.theme-paper .left-trio-tag,
+.theme-paper .left-footer-btn.active {
+  color: #a84a3a;
+}
+
+.theme-paper .left-trio-tag,
+.theme-paper .left-footer-btn.active {
+  background: rgba(168, 74, 58, 0.11);
 }
 
 .header-btn {
@@ -1791,49 +1864,97 @@ body {
   }
 }
 
-/* 三栏与标签栏原生滚动条全部 0px 隐形（绝不占位、绝不导致内容偏左或展开/收起抖动） */
-.main-layout.three-col-shell .left-sidebar-sessions,
-.main-layout.three-col-shell .chat-history,
-.main-layout.three-col-shell .right-content,
-.main-layout.three-col-shell .right-panel,
-.main-layout.three-col-shell .workbench-body,
-.main-layout.three-col-shell .workbench-tabs-scroll {
+/* 三栏壳内全量容器原生滚动条统一 0px 隐形（绝不占位、绝不漏出粗滚动条或上下箭头） */
+.main-layout.three-col-shell,
+.main-layout.three-col-shell * {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-.main-layout.three-col-shell .left-sidebar-sessions::-webkit-scrollbar,
-.main-layout.three-col-shell .chat-history::-webkit-scrollbar,
-.main-layout.three-col-shell .right-content::-webkit-scrollbar,
-.main-layout.three-col-shell .right-panel::-webkit-scrollbar,
-.main-layout.three-col-shell .workbench-body::-webkit-scrollbar,
-.main-layout.three-col-shell .workbench-tabs-scroll::-webkit-scrollbar {
+.main-layout.three-col-shell::-webkit-scrollbar,
+.main-layout.three-col-shell *::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;
 }
 
-/* 零占位悬浮滚动指示条（由 useAutoHideScrollbars 在滚动时动态浮现，停滚后柔和淡出） */
-.floating-scroll-thumb {
+/* 零占位交互式悬浮滚动条（由 useAutoHideScrollbars 在悬停/滚动时动态浮现，支持拖拽与轨道点击） */
+.floating-scroll-track {
   position: fixed;
-  width: 5px;
-  border-radius: 999px;
-  background: rgba(100, 116, 139, 0.36);
-  pointer-events: none;
-  z-index: 950;
+  z-index: 22;
   opacity: 0;
-  transition: opacity 0.32s ease;
-  will-change: top, height, opacity;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+  user-select: none;
 }
 
-.floating-scroll-thumb.visible {
+.floating-scroll-track.visible {
   opacity: 1;
+  pointer-events: auto;
   transition: opacity 0.12s ease-out;
 }
 
-.theme-dark ~ .floating-scroll-thumb,
-body:has(.theme-dark) .floating-scroll-thumb {
-  background: rgba(148, 163, 184, 0.38);
+.floating-scroll-track.dragging {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 950;
+}
+
+.floating-scroll-track.vertical {
+  width: 10px;
+  cursor: pointer;
+}
+
+.floating-scroll-track.horizontal {
+  height: 10px;
+  cursor: pointer;
+}
+
+.floating-scroll-thumb {
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.34);
+  transition: background-color 0.15s ease, width 0.14s ease, height 0.14s ease;
+  will-change: top, left, width, height;
+}
+
+.floating-scroll-track.vertical .floating-scroll-thumb {
+  right: 2px;
+  width: 5px;
+}
+
+.floating-scroll-track.vertical:hover .floating-scroll-thumb,
+.floating-scroll-track.vertical.dragging .floating-scroll-thumb {
+  width: 7px;
+  background: rgba(100, 116, 139, 0.58);
+}
+
+.floating-scroll-track.horizontal .floating-scroll-thumb {
+  bottom: 2px;
+  height: 5px;
+}
+
+.floating-scroll-track.horizontal:hover .floating-scroll-thumb,
+.floating-scroll-track.horizontal.dragging .floating-scroll-thumb {
+  height: 7px;
+  background: rgba(100, 116, 139, 0.58);
+}
+
+.theme-dark ~ .floating-scroll-track .floating-scroll-thumb,
+body:has(.theme-dark) .floating-scroll-track .floating-scroll-thumb {
+  background: rgba(148, 163, 184, 0.36);
+}
+
+.theme-dark ~ .floating-scroll-track:hover .floating-scroll-thumb,
+.theme-dark ~ .floating-scroll-track.dragging .floating-scroll-thumb,
+body:has(.theme-dark) .floating-scroll-track:hover .floating-scroll-thumb,
+body:has(.theme-dark) .floating-scroll-track.dragging .floating-scroll-thumb {
+  background: rgba(148, 163, 184, 0.62);
+}
+
+body.floating-scroll-dragging {
+  user-select: none;
+  cursor: grabbing !important;
 }
 
 /* 右侧工作台一键全屏展开态 */
@@ -2611,5 +2732,163 @@ body:has(.theme-dark) .floating-scroll-thumb {
 
   .main-layout.three-col-shell .right-panel-container {
     width: 100% !important;
+  }
+}
+
+
+/* =====================================================================
+ * UI 2.0 Phase 3 (ISSUE-80): 杂志级无框对话阅读流 & 底部实时遥测条
+ * ===================================================================== */
+.main-layout.three-col-shell {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+/* 对话正文保留舒适阅读字体，界面控件统一利落现代无衬线 */
+.main-layout.three-col-shell .message-bubble {
+  font-family: var(--font-sans);
+}
+
+.main-layout.three-col-shell .chat-history {
+  padding: 20px 24px 28px;
+}
+
+.main-layout.three-col-shell .message-wrapper,
+.main-layout.three-col-shell .system-info-msg {
+  width: 100%;
+  max-width: 780px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* AI 回答：彻底去外层白框，呈现杂志级纯粹阅读流 */
+.main-layout.three-col-shell .assistant-msg .message-bubble {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 4px 2px 6px;
+  line-height: 1.88;
+  letter-spacing: 0.35px;
+}
+
+.main-layout.three-col-shell .assistant-msg .message-bubble.editing {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(75, 108, 183, 0.28);
+  border-radius: 12px;
+  padding: 12px 16px 8px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.theme-dark .main-layout.three-col-shell .assistant-msg .message-bubble.editing {
+  background: rgba(27, 31, 38, 0.95);
+  border-color: rgba(124, 167, 232, 0.35);
+}
+
+/* 用户发言：轻柔浅底右对齐胶囊 */
+.main-layout.three-col-shell .user-msg {
+  align-items: flex-end;
+}
+
+.main-layout.three-col-shell .user-msg .message-bubble-row {
+  justify-content: flex-end;
+}
+
+.main-layout.three-col-shell .user-msg .message-bubble {
+  width: fit-content;
+  max-width: min(78%, 560px);
+  padding: 10px 15px 7px;
+  border-radius: 16px 4px 16px 16px;
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(15, 23, 42, 0.065);
+  box-shadow: none;
+  line-height: 1.72;
+}
+
+.main-layout.three-col-shell .user-msg .message-bubble.editing {
+  width: 100%;
+  max-width: 100%;
+  border-radius: 12px;
+}
+
+.theme-dark .main-layout.three-col-shell .user-msg .message-bubble {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+/* 居中对齐输入栏与杂志阅读栏 */
+.main-layout.three-col-shell .input-area {
+  background: transparent;
+  border-top: 1px solid var(--border-color);
+  padding: 10px 20px 8px;
+}
+
+.main-layout.three-col-shell .input-area > div {
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.main-layout.three-col-shell .input-wrapper {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+}
+
+.theme-dark .main-layout.three-col-shell .input-wrapper {
+  background: rgba(27, 31, 38, 0.92);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: none;
+}
+
+/* 底部一行极简实时遥测条 */
+.composer-telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 4px 2px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.telemetry-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.telemetry-item.streaming {
+  color: var(--accent-pink);
+  opacity: 1;
+}
+
+.telemetry-sep {
+  opacity: 0.45;
+}
+
+.telemetry-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1.2s infinite ease-in-out;
+}
+
+@media (max-width: 640px) {
+  .main-layout.three-col-shell .chat-history {
+    padding: 14px 14px 20px;
+  }
+
+  .main-layout.three-col-shell .input-area {
+    padding: 8px 12px 6px;
+  }
+
+  .main-layout.three-col-shell .user-msg .message-bubble {
+    max-width: 88%;
   }
 }

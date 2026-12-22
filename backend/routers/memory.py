@@ -258,6 +258,24 @@ def rename_session_title(session_id: str, payload: dict):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/sessions/{session_id}/auto_title")
+def auto_title_session(session_id: str, payload: dict):
+    """根据首轮对话自动生成并持久化简洁会话标题"""
+    user_message = payload.get("user_message", "")
+    assistant_reply = payload.get("assistant_reply", "")
+    try:
+        return _store().auto_title_session(
+            session_id=session_id,
+            user_message=user_message,
+            assistant_reply=assistant_reply,
+        )
+    except SessionStoreError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    except Exception as e:
+        logger.error(f"Failed to auto-title session {session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.delete("/sessions/{session_id}")
 def delete_session(session_id: str):
     """删除指定的聊天会话及其消息，并同步作废关联记忆与清理向量切片"""

@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    Markdown GFM Table Styling (ISSUE-38)
    ========================================================================== */
 
@@ -230,6 +230,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
   border-bottom: 1px solid var(--border-color);
   user-select: none;
 }
@@ -241,6 +244,7 @@
   background: var(--bg-tertiary);
   padding: 1px 7px;
   border-radius: 10px;
+  flex-shrink: 0;
 }
 
 /* 桌面端居中半圆折叠手柄 */
@@ -1188,6 +1192,8 @@
 
 .kl-search-input {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 6px 26px 6px 28px;
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
@@ -1195,6 +1201,7 @@
   font-size: 12px;
   color: var(--text-primary);
   outline: none;
+  text-overflow: ellipsis;
   transition: border-color 0.15s;
 }
 
@@ -1234,6 +1241,7 @@
 .kl-category-header {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 6px;
   padding: 6px 8px;
   border-radius: 6px;
@@ -1241,6 +1249,9 @@
   user-select: none;
   font-size: 12.5px;
   color: var(--text-secondary);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
   transition: background 0.15s;
 }
 
@@ -1254,30 +1265,41 @@
   align-items: center;
   color: var(--text-muted);
   width: 12px;
+  flex-shrink: 0;
 }
 
 .kl-cat-icon {
   display: flex;
   align-items: center;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .kl-cat-name {
   font-weight: 500;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .kl-cat-label {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 11px;
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kl-count-pill {
   margin-left: auto;
+  flex-shrink: 0;
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: 10px;
   background: var(--border-color);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .kl-files-list {

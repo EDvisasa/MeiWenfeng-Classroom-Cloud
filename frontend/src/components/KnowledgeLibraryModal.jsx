@@ -122,6 +122,9 @@ const categoryLabels = {
 const KnowledgeLibraryModal = ({
   isOpen,
   onClose,
+  embedded = false,
+  standaloneSection = null, // null | 'file' | 'curator' | 'ldr'
+  initialWorkbenchView = 'file',
   isDrafting = false,
   initialCourseId = 'default',
   initialFilePath = null,
@@ -142,6 +145,35 @@ const KnowledgeLibraryModal = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileView, setMobileView] = useState('tree'); // 'tree' | 'workbench' (responsive drill-down)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false); // Desktop floating toggle handle
+  const [sidebarWidth, setSidebarWidth] = useState(236);
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+
+  const handleStartSidebarResize = (event) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const initW = sidebarWidth;
+    const bodyEl = event.currentTarget.closest('.kl-modal-body');
+    const maxAllowed = bodyEl ? Math.max(160, Math.min(360, bodyEl.clientWidth - 180)) : 360;
+    setIsResizingSidebar(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (moveEv) => {
+      const next = Math.round(Math.min(maxAllowed, Math.max(160, initW + (moveEv.clientX - startX))));
+      setSidebarWidth(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      setIsResizingSidebar(false);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   // Course creation state
   const [showCreateCourseModal, setShowCreateCourseModal] = useState(false);
@@ -153,12 +185,30 @@ const KnowledgeLibraryModal = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmittingHw, setIsSubmittingHw] = useState(false);
   const [saveStatus, setSaveStatus] = useState(null);
+  const [saveStatusFading, setSaveStatusFading] = useState(false);
+
+  useEffect(() => {
+    if (!saveStatus || saveStatus.type !== 'success') {
+      setSaveStatusFading(false);
+      return undefined;
+    }
+    setSaveStatusFading(false);
+    const fadeTimer = setTimeout(() => setSaveStatusFading(true), 2100);
+    const clearTimer = setTimeout(() => {
+      setSaveStatus(null);
+      setSaveStatusFading(false);
+    }, 2500);
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [saveStatus]);
   const [confirmDeletePath, setConfirmDeletePath] = useState(null);
   const [deletingPath, setDeletingPath] = useState(null);
   const prevIsOpenRef = React.useRef(false);
 
   // LDR Spaced-Repetition Panel state (ISSUE-72)
-  const [activeWorkbenchView, setActiveWorkbenchView] = useState('file'); // 'file' | 'ldr' | 'curator'
+  const [activeWorkbenchView, setActiveWorkbenchView] = useState(initialWorkbenchView || 'file'); // 'file' | 'ldr' | 'curator'
   const [ldrList, setLdrList] = useState([]);
   const [ldrLoading, setLdrLoading] = useState(false);
   const [ldrFilter, setLdrFilter] = useState('all'); // 'all' | 'active' | 'graduated' | 'dismissed'
@@ -244,6 +294,21 @@ const KnowledgeLibraryModal = ({
       setCuratorLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialWorkbenchView === 'curator') {
+      setActiveWorkbenchView('curator');
+      setSelectedFilePath(null);
+      setMobileView('workbench');
+      fetchCuratorRuns(currentCourseId);
+    } else if (initialWorkbenchView === 'ldr') {
+      setActiveWorkbenchView('ldr');
+      setSelectedFilePath(null);
+      setMobileView('workbench');
+      fetchCourseLdrs(currentCourseId);
+    }
+  }, [isOpen, initialWorkbenchView, currentCourseId, fetchCuratorRuns, fetchCourseLdrs]);
 
   const handleOpenCuratorPanel = () => {
     setActiveWorkbenchView('curator');
@@ -784,6 +849,9 @@ const KnowledgeLibraryModal = ({
       });
       if (res.ok) {
         setFileContent(editedContent);
+        if (embedded) {
+          setMode('preview');
+        }
         setSaveStatus({
           type: 'success',
           message: '保存成功，RAG 向量索引后台同步已触发'
@@ -927,19 +995,25 @@ const KnowledgeLibraryModal = ({
     activeAssignment && selectedFilePath && activeAssignment.entry_file === selectedFilePath
   );
 
-  return (
-    <div className="kl-modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="kl-modal-dialog" onClick={(e) => e.stopPropagation()} onKeyDown={handleKeyDown}>
+  const effectiveSection = standaloneSection || (embedded ? initialWorkbenchView : null);
+  const showEmbeddedHeaderOnly = Boolean(embedded && effectiveSection);
+  const hideFileTreeSidebar = Boolean(embedded && (effectiveSection === 'curator' || effectiveSection === 'ldr'));
+
+  const dialogContent = (
+    <>
+      <div className={embedded ? `kl-embedded-dialog kl-section-${effectiveSection || 'file'}` : 'kl-modal-dialog'} onClick={(e) => e.stopPropagation()} onKeyDown={handleKeyDown}>
         {/* Top Header */}
-        <header className="kl-modal-header">
-          <div className="kl-header-title">
-            <span className="kl-header-icon"><Icons.Library /></span>
-            <span className="kl-title-text">知识与微课档案库</span>
-          </div>
+        <header className={`kl-modal-header${showEmbeddedHeaderOnly ? ' kl-embedded-header' : ''}`}>
+          {!showEmbeddedHeaderOnly && (
+            <div className="kl-header-title">
+              <span className="kl-header-icon"><Icons.Library /></span>
+              <span className="kl-title-text">知识与微课档案库</span>
+            </div>
+          )}
 
           {/* Course Project Selector */}
           <div className="kl-course-selector-wrapper">
-            <span className="kl-selector-label">课程课题:</span>
+            <span className="kl-selector-label">课题</span>
             <select
               className="kl-course-select"
               value={currentCourseId}
@@ -952,39 +1026,48 @@ const KnowledgeLibraryModal = ({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="kl-btn-subtle"
-              onClick={() => setShowCreateCourseModal(true)}
-              title="新建独立课程课题"
-            >
-              <Icons.Plus /> 新建课题
-            </button>
+            {(!hideFileTreeSidebar) && (
+              <button
+                type="button"
+                className="kl-btn-subtle"
+                onClick={() => setShowCreateCourseModal(true)}
+                title="新建独立课程课题"
+              >
+                <Icons.Plus /> 新建课题
+              </button>
+            )}
           </div>
 
           <div className="kl-header-right">
             {isDrafting && (
               <div className="kl-draft-lock-badge" title="当前课程处于目标拟定期，档案库处于只读锁定保护">
                 <Icons.Lock />
-                <span>目标拟定期 · 只读锁定</span>
+                <span>{showEmbeddedHeaderOnly ? '只读锁定' : '目标拟定期 · 只读锁定'}</span>
               </div>
             )}
-            <button
-              type="button"
-              className="kl-close-btn"
-              onClick={onClose}
-              title="关闭档案库"
-              aria-label="关闭"
-            >
-              <Icons.Close />
-            </button>
+            {!showEmbeddedHeaderOnly && (
+              <button
+                type="button"
+                className="kl-close-btn"
+                onClick={onClose}
+                title="关闭档案库"
+                aria-label="关闭"
+              >
+                <Icons.Close />
+              </button>
+            )}
           </div>
         </header>
 
         {/* Modal Body: Split Pane Studio */}
-        <div className={`kl-modal-body mobile-view-${mobileView}`}>
-          {/* Left Pane: Hierarchy Tree Sidebar */}
-          <aside className={`kl-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+        <div className={`kl-modal-body mobile-view-${mobileView}${hideFileTreeSidebar ? ' kl-single-pane' : ''}`}>
+          {/* Left Pane: Hierarchy Tree Sidebar (hidden in dedicated Curator / LDR tabs) */}
+          {!hideFileTreeSidebar && (
+          <>
+          <aside
+            className={`kl-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}
+            style={!isSidebarCollapsed ? { width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` } : undefined}
+          >
             <div className="kl-search-bar">
               <span className="kl-search-icon"><Icons.Search /></span>
               <input
@@ -1006,6 +1089,7 @@ const KnowledgeLibraryModal = ({
               )}
             </div>
 
+            {!showEmbeddedHeaderOnly && (
             <div className="kl-ldr-nav-wrap">
               <button
                 type="button"
@@ -1024,6 +1108,7 @@ const KnowledgeLibraryModal = ({
                 <span>教务整理（白提子）</span>
               </button>
             </div>
+            )}
 
             <div className="kl-tree-content">
               {filteredTree.length === 0 ? (
@@ -1139,10 +1224,24 @@ const KnowledgeLibraryModal = ({
             </div>
           </aside>
 
+          {/* 内部目录树与预览区之间的可拖拽分隔线（双击恢复默认宽度） */}
+          {!isSidebarCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="拖动调整目录树宽度（双击恢复默认）"
+              title="拖动调整目录树宽度（双击复位）"
+              className={`col-resizer inner-sidebar-resizer${isResizingSidebar ? ' active' : ''}`}
+              onMouseDown={handleStartSidebarResize}
+              onDoubleClick={() => setSidebarWidth(236)}
+            />
+          )}
+
           {/* 桌面端边框居中半圆折叠手柄 */}
           <button
             type="button"
             className={`kl-sidebar-border-handle ${isSidebarCollapsed ? 'collapsed' : ''}`}
+            style={!isSidebarCollapsed ? { left: `${sidebarWidth}px` } : undefined}
             onClick={() => setIsSidebarCollapsed(prev => !prev)}
             title={isSidebarCollapsed ? "展开课程目录" : "收起课程目录"}
             aria-label={isSidebarCollapsed ? "展开课程目录" : "收起课程目录"}
@@ -1155,6 +1254,8 @@ const KnowledgeLibraryModal = ({
               )}
             </svg>
           </button>
+          </>
+          )}
 
           {/* Right Pane: Workbench */}
           <main className="kl-workbench">
@@ -1599,48 +1700,99 @@ const KnowledgeLibraryModal = ({
                   </div>
 
                   <div className="kl-toolbar-actions">
-                    {/* Mode Toggle Segment */}
-                    <div className="kl-mode-segment">
-                      <button
-                        type="button"
-                        className={`kl-seg-btn ${mode === 'preview' ? 'active' : ''}`}
-                        onClick={() => setMode('preview')}
-                      >
-                        <Icons.Eye /> 预览
-                      </button>
-                      <button
-                        type="button"
-                        className={`kl-seg-btn ${mode === 'edit' ? 'active' : ''}`}
-                        onClick={() => {
-                          if (!isDrafting && !isReadOnlyFile) setMode('edit');
-                        }}
-                        disabled={isDrafting || isReadOnlyFile}
-                        title={isDrafting ? '目标拟定期禁止编辑' : (isReadOnlyFile ? '交互 HTML 微课仅支持只读预览' : '切换到编辑模式')}
-                      >
-                        <Icons.Edit /> 编辑
-                      </button>
-                    </div>
+                    {embedded ? (
+                      <>
+                        {mode === 'preview' && !isDrafting && !isReadOnlyFile && (
+                          <button
+                            type="button"
+                            className="kl-icon-action-btn"
+                            onClick={() => setMode('edit')}
+                            title="编辑当前文档"
+                            aria-label="编辑当前文档"
+                          >
+                            <Icons.Edit />
+                          </button>
+                        )}
+                        {mode === 'edit' && !isReadOnlyFile && (
+                          <>
+                            <button
+                              type="button"
+                              className="kl-icon-action-btn"
+                              onClick={() => setMode('preview')}
+                              title="退出编辑返回预览"
+                              aria-label="退出编辑"
+                            >
+                              <Icons.Close />
+                            </button>
+                            <button
+                              type="button"
+                              className="kl-icon-action-btn primary"
+                              onClick={handleSave}
+                              disabled={isSaving || isSubmittingHw || isDrafting}
+                              title={isSaving ? '正在保存与同步...' : (isSettingsFile ? '保存并同步配置 (Ctrl+S)' : '保存并同步 RAG (Ctrl+S)')}
+                              aria-label="保存"
+                            >
+                              <Icons.Save />
+                            </button>
+                          </>
+                        )}
+                        {isMatchingAssignment && !isDrafting && (
+                          <button
+                            type="button"
+                            className="kl-btn-submit-hw"
+                            onClick={handleSaveAndSubmitHomework}
+                            disabled={isSaving || isSubmittingHw}
+                          >
+                            <Icons.Check /> {isSubmittingHw ? '提交中...' : '提交批改'}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {/* Mode Toggle Segment (standalone modal mode) */}
+                        <div className="kl-mode-segment">
+                          <button
+                            type="button"
+                            className={`kl-seg-btn ${mode === 'preview' ? 'active' : ''}`}
+                            onClick={() => setMode('preview')}
+                          >
+                            <Icons.Eye /> 预览
+                          </button>
+                          <button
+                            type="button"
+                            className={`kl-seg-btn ${mode === 'edit' ? 'active' : ''}`}
+                            onClick={() => {
+                              if (!isDrafting && !isReadOnlyFile) setMode('edit');
+                            }}
+                            disabled={isDrafting || isReadOnlyFile}
+                            title={isDrafting ? '目标拟定期禁止编辑' : (isReadOnlyFile ? '交互 HTML 微课仅支持只读预览' : '切换到编辑模式')}
+                          >
+                            <Icons.Edit /> 编辑
+                          </button>
+                        </div>
 
-                    {/* Action Buttons */}
-                    {mode === 'edit' && !isReadOnlyFile && (
-                      <button
-                        type="button"
-                        className="kl-btn-primary"
-                        onClick={handleSave}
-                        disabled={isSaving || isSubmittingHw || isDrafting}
-                      >
-                        <Icons.Save /> {isSaving ? '正在保存与同步...' : (isSettingsFile ? '保存并同步配置' : '保存并同步 RAG')}
-                      </button>
-                    )}
-                    {isMatchingAssignment && !isDrafting && (
-                      <button
-                        type="button"
-                        className="kl-btn-submit-hw"
-                        onClick={handleSaveAndSubmitHomework}
-                        disabled={isSaving || isSubmittingHw}
-                      >
-                        <Icons.Check /> {isSubmittingHw ? '正在提交批改...' : '保存并提交批改'}
-                      </button>
+                        {/* Action Buttons */}
+                        {mode === 'edit' && !isReadOnlyFile && (
+                          <button
+                            type="button"
+                            className="kl-btn-primary"
+                            onClick={handleSave}
+                            disabled={isSaving || isSubmittingHw || isDrafting}
+                          >
+                            <Icons.Save /> {isSaving ? '正在保存与同步...' : (isSettingsFile ? '保存并同步配置' : '保存并同步 RAG')}
+                          </button>
+                        )}
+                        {isMatchingAssignment && !isDrafting && (
+                          <button
+                            type="button"
+                            className="kl-btn-submit-hw"
+                            onClick={handleSaveAndSubmitHomework}
+                            disabled={isSaving || isSubmittingHw}
+                          >
+                            <Icons.Check /> {isSubmittingHw ? '正在提交批改...' : '保存并提交批改'}
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1665,7 +1817,7 @@ const KnowledgeLibraryModal = ({
                 )}
 
                 {saveStatus && (
-                  <div className={`kl-alert-banner ${saveStatus.type}`}>
+                  <div className={`kl-alert-banner ${saveStatus.type}${saveStatusFading ? ' fading-out' : ''}`}>
                     {saveStatus.type === 'success' ? <Icons.Check /> : <Icons.Lock />}
                     <span>{saveStatus.message}</span>
                   </div>
@@ -1823,6 +1975,20 @@ const KnowledgeLibraryModal = ({
           </div>
         </div>
       )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="kl-embedded-shell" role="region" aria-label="知识与微课档案库">
+        {dialogContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="kl-modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+      {dialogContent}
     </div>
   );
 };

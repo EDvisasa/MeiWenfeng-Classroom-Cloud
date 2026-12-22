@@ -272,6 +272,63 @@ class SessionStore:
 
         return {"status": "success", "session_id": session_id, "title": clean_title}
 
+    def auto_title_session(
+        self,
+        session_id: str,
+        user_message: str,
+        assistant_reply: str = "",
+        llm_fn: Optional[Callable[[str, str], str]] = None,
+    ) -> Dict[str, Any]:
+        """根据首轮消息自动提炼简洁会话标题并持久化（失败时优雅降级为首句截断）。"""
+        import re
+
+        if session_id == PROTECTED_TRIO_SESSION_ID:
+            raise SessionStoreError("【小白有话说...】为永久专属三人会话，标题不可修改。", status_code=403)
+
+        raw_user = re.sub(r"\s+", " ", (user_message or "")).strip()
+        if not raw_user:
+            raise SessionStoreError("首条用户消息不能为空。", status_code=400)
+
+        fallback_title = raw_user[:16] + ("..." if len(raw_user) > 16 else "")
+        prompt = (
+            "请根据以下首轮对话提炼一个简短中文会话标题（4至12个字）。"
+            "只输出标题本身，不要包含引号、冒号、序号、前缀或任何解释。"
+        )
+        snippet = f"用户：{raw_user[:300]}"
+        if assistant_reply:
+            clean_reply = re.sub(r"<think>[\s\S]*?</think>", "", assistant_reply, flags=re.IGNORECASE)
+            clean_reply = re.sub(r"<[^>]+>", " ", clean_reply)
+            clean_reply = re.sub(r"\s+", " ", clean_reply).strip()
+            if clean_reply:
+                snippet += f"\n助手：{clean_reply[:240]}"
+
+        generated = ""
+        source = "fallback"
+        try:
+            caller = llm_fn
+            if caller is None:
+                from backend.services.memory_decay import generate_summary
+                caller = generate_summary
+            raw_out = caller(snippet, prompt) or ""
+            cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw_out, flags=re.IGNORECASE)
+            cleaned = cleaned.strip().splitlines()[0] if cleaned.strip() else ""
+            cleaned = re.sub(r"^(标题|会话标题|Title)\s*[:：]\s*", "", cleaned, flags=re.IGNORECASE)
+            cleaned = cleaned.strip(" \"'“”‘’《》【】[]。，,.;；!！?？")
+            if cleaned:
+                generated = cleaned[:20]
+                source = "llm"
+        except Exception as exc:
+            logger.warning(f"auto_title_session fallback for {session_id}: {exc}")
+
+        final_title = generated or fallback_title
+        self.rename_session(session_id, final_title)
+        return {
+            "status": "success",
+            "session_id": session_id,
+            "title": final_title,
+            "source": source,
+        }
+
     def delete_session(self, session_id: str) -> Dict[str, Any]:
         """删除指定会话及其消息，并同步作废关联记忆与清理向量切片（永久保护三人会话）。"""
         if session_id == PROTECTED_TRIO_SESSION_ID:

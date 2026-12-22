@@ -142,3 +142,32 @@ def test_rename_session_and_trio_protection(tmp_path, monkeypatch):
     with pytest.raises(SessionStoreError) as trio_exc:
         store.rename_session(PROTECTED_TRIO_SESSION_ID, "试图改名")
     assert trio_exc.value.status_code == 403
+
+
+def test_auto_title_session_llm_and_fallback(tmp_path, monkeypatch):
+    store, _ = _make_isolated_store(tmp_path, monkeypatch)
+    store.save_session("sess_auto_1", "新对话", [{"role": "user", "content": "帮我讲解一下八字排盘里的月柱起法"}])
+
+    res = store.auto_title_session(
+        "sess_auto_1",
+        "帮我讲解一下八字排盘里的月柱起法",
+        "月柱由节气与年干推算而来...",
+        llm_fn=lambda text, prompt: "<think>思考中</think>\n《八字月柱排盘入门》",
+    )
+    assert res["status"] == "success"
+    assert res["source"] == "llm"
+    assert res["title"] == "八字月柱排盘入门"
+
+    # Fallback when LLM raises
+    store.save_session("sess_auto_2", "新对话", [{"role": "user", "content": "今天晚上想复习一下线性代数特征值"}])
+
+    def _boom(text, prompt):
+        raise RuntimeError("offline")
+
+    fb = store.auto_title_session("sess_auto_2", "今天晚上想复习一下线性代数特征值", llm_fn=_boom)
+    assert fb["source"] == "fallback"
+    assert fb["title"] == "今天晚上想复习一下线性代数特征值"
+
+    with pytest.raises(SessionStoreError) as trio_exc:
+        store.auto_title_session(PROTECTED_TRIO_SESSION_ID, "hello")
+    assert trio_exc.value.status_code == 403

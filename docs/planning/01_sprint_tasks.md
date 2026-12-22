@@ -1812,36 +1812,43 @@ domain: project-planning
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
 ### <a id="issue-80"></a>[ISSUE-80] UI 2.0 Phase 3：杂志级无框对话阅读流与底部实时遥测条
-- **Status**: `TODO` (Blocked by `ISSUE-78`)
+- **Status**: `DONE` (已完成 - 2026-12-23，附带新建会话首轮 LLM 自动提炼标题 `POST /api/chat/sessions/{id}/auto_title`)
 - **Parent**: [`PLAN-06`](file:///d:/MeiWenfeng-Classroom/docs/planning/06_ui_2_0_workbench_arch.md)
 - **User Story**: 作为伴读用户，我希望中间对话流去除 AI 回答外层生硬的卡片白框，采用居中适宽的杂志级阅读排版（用户发言保持轻柔浅底胶囊右对齐），并在输入框底部展示一行极简实时遥测条（当前轮次 · Token 占用比 · 生成速率 `tok/s`）。
 - **Affected Files**:
   - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
   - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
   - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
-  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)
+  - [`backend/services/session_store.py`](file:///d:/MeiWenfeng-Classroom/backend/services/session_store.py)
+  - [`backend/routers/memory.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py)
+  - [`backend/tests/test_session_store.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_session_store.py)
 - **Acceptance Criteria**:
-  - [ ] AI 回复去外框、居中最大阅读宽度与舒展行距，动作条仍自然右对齐于正文底部；用户发言为轻柔浅底胶囊右对齐；
-  - [ ] 输入框下方展示实时遥测条（轮次、Token 占用比、流式生成 `tok/s`）；
-  - [ ] 前端全量单测与构建绿灯通过。
+  - [x] AI 回复去外框、居中最大阅读宽度与舒展行距，动作条仍自然右对齐于正文底部；用户发言为轻柔浅底胶囊右对齐；
+  - [x] 输入框下方展示实时遥测条（轮次、Token 占用比、流式生成 `tok/s`）；
+  - [x] 新建会话首轮回复完成后自动调用 LLM 提炼简洁标题（离线/异常自动降级首句截断）；
+  - [x] 前端全量单测与构建绿灯通过。
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
 ### <a id="issue-81"></a>[ISSUE-81] UI 2.0 Phase 4：导师角色卡、克制三主题重制与全弹窗收编
-- **Status**: `TODO` (Blocked by `ISSUE-79`)
+- **Status**: `DONE` (已完成 - 2026-12-23，前后端全量测试与 Vite 构建全绿)
 - **Parent**: [`PLAN-06`](file:///d:/MeiWenfeng-Classroom/docs/planning/06_ui_2_0_workbench_arch.md)
 - **User Story**: 作为用户，我希望「导师状态」升级为精致角色卡片（立绘/头图 + 态度徽章 + 此刻心绪引言 + 氛围/人设切换），拥有「冷白极简（默认）/ 暖米纸书卷 / 深石板护眼暗色」三套克制配色（彻底摒弃旧版红黑撞色），且知识档案库、白提子教务、数据库查看器、报文视窗、模型与 API、外观设置全部作为右侧 Tab 无缝运行并支持全屏。
 - **Affected Files**:
   - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx)
   - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx)
+  - [`frontend/src/components/workbench/LauncherGrid.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/LauncherGrid.jsx)
+  - [`frontend/src/components/workbench/PayloadTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/PayloadTabPanel.jsx) *(新建)*
   - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
   - [`frontend/src/components/DatabaseViewer.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/DatabaseViewer.jsx)
-  - [`frontend/src/styles/themes-and-vscode.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/themes-and-vscode.css)
+  - [`frontend/src/components/layout/LeftSidebar.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/layout/LeftSidebar.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
   - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
 - **Acceptance Criteria**:
-  - [ ] 彻底去除旧版高饱和红黑配色，三套主题（冷白默认 / 暖纸 / 深石板暗色）视觉统一克制，保留自定义背景图、毛玻璃、字号与头像裁剪；
-  - [ ] 知识档案库、白提子、数据库查看器、报文视窗、模型与 API、外观设置全部可在右侧 Tab 中平滑运行并支持一键全屏展开；
-  - [ ] 导师状态角色卡支持立绘/头图展示与无立绘时的优雅回退；
-  - [ ] 全量前后端测试与构建绿灯通过。
+  - [x] 彻底去除旧版高饱和红黑/粉黑配色，三套主题（冷白默认 / 暖纸 / 深石板暗色）视觉统一克制，保留自定义背景图、毛玻璃、字号与头像裁剪；
+  - [x] 知识档案库、白提子、数据库查看器、报文视窗、模型与 API、外观设置全部可在右侧 Tab 中平滑运行并支持一键全屏展开；
+  - [x] 导师状态角色卡支持立绘/头图展示与无立绘时的优雅回退；
+  - [x] 全量前后端测试与构建绿灯通过。
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
 

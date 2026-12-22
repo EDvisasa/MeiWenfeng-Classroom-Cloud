@@ -6,6 +6,7 @@ import ChatPanel from './components/ChatPanel';
 import StatusPanel from './components/StatusPanel';
 import LeftSidebar from './components/layout/LeftSidebar';
 import RightWorkbench, { DEFAULT_WORKBENCH_TABS } from './components/workbench/RightWorkbench';
+import PayloadTabPanel from './components/workbench/PayloadTabPanel';
 import CropModal from './components/CropModal';
 import PreviewEditModal from './components/PreviewEditModal';
 
@@ -53,6 +54,8 @@ export default function App() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [isRollingBack, setIsRollingBack] = useState(false);
   const abortControllerRef = useRef(null);
+  const pendingAutoTitleSessionIdRef = useRef(null);
+  const autoTitledSessionsRef = useRef(new Set());
   const [showDbViewer, setShowDbViewer] = useState(false);
   const [showKnowledgeLibrary, setShowKnowledgeLibrary] = useState(false);
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
@@ -80,20 +83,12 @@ export default function App() {
   };
 
   const handleLaunchWorkbenchModule = (moduleId) => {
-    if (['status', 'outline', 'memory', 'ui', 'api', 'start'].includes(moduleId)) {
+    if (['status', 'outline', 'memory', 'ui', 'api', 'start', 'knowledge', 'curator', 'ldr', 'database', 'payload'].includes(moduleId)) {
       openOrFocusRightTab(moduleId);
       return;
     }
     if (moduleId === 'assignments') {
       openOrFocusRightTab('outline');
-      return;
-    }
-    if (moduleId === 'knowledge' || moduleId === 'curator' || moduleId === 'ldr') {
-      setShowKnowledgeLibrary(true);
-      return;
-    }
-    if (moduleId === 'database') {
-      setShowDbViewer(true);
     }
   };
   const {
@@ -172,6 +167,44 @@ export default function App() {
     syncSessionToBackend(updatedSession);
   }, [messages, activeSessionId]);
 
+  // 新建会话首轮回复完成后，后台静默调用 LLM 自动提炼简洁标题
+  useEffect(() => {
+    if (isStreaming || !activeSessionId || activeSessionId === 'openclaw_trio_chat') return;
+    if (pendingAutoTitleSessionIdRef.current !== activeSessionId) return;
+    if (autoTitledSessionsRef.current.has(activeSessionId)) return;
+
+    const userMsgs = messages.filter(m => m && m.role === 'user' && String(m.content || '').trim());
+    if (userMsgs.length === 0) return;
+
+    const firstUserText = String(userMsgs[0].content || '').trim();
+    const firstAssistant = messages.find((m, idx) => idx > messages.indexOf(userMsgs[0]) && m && m.role === 'assistant');
+    const firstAssistantText = typeof firstAssistant?.content === 'string' ? firstAssistant.content : '';
+
+    pendingAutoTitleSessionIdRef.current = null;
+    autoTitledSessionsRef.current.add(activeSessionId);
+    const targetSessionId = activeSessionId;
+
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/chat/sessions/${encodeURIComponent(targetSessionId)}/auto_title`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_message: firstUserText,
+            assistant_reply: firstAssistantText,
+          }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.title) {
+          setSessions(prev => prev.map(s => (s.id === targetSessionId ? { ...s, title: data.title } : s)));
+        }
+      } catch (err) {
+        console.error('Auto-title request failed:', err);
+      }
+    })();
+  }, [isStreaming, activeSessionId, messages]);
+
   const handleSwitchSession = (sessionId) => {
     if (isStreaming) return;
     const session = sessions.find(s => s.id === sessionId);
@@ -218,6 +251,7 @@ export default function App() {
 
     setSessions(prev => [newSession, ...prev]);
     setActiveSessionId(newId);
+    pendingAutoTitleSessionIdRef.current = newId;
     localStorage.setItem('mei_wenfeng_classroom_active_session_id', newId);
     setMessages(newSession.messages);
     triggerScrollToBottom();
@@ -1676,10 +1710,17 @@ export default function App() {
 
   };
 
+  const selectTheme = (nextTheme) => {
+    const safeTheme = ['light', 'paper', 'dark'].includes(nextTheme) ? nextTheme : 'light';
+    setTheme(safeTheme);
+    localStorage.setItem('mei_theme', safeTheme);
+  };
+
   const toggleTheme = () => {
-    const nextTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(nextTheme);
-    localStorage.setItem('mei_theme', nextTheme);
+    const order = ['light', 'paper', 'dark'];
+    const idx = order.indexOf(theme);
+    const nextTheme = order[(idx + 1) % order.length];
+    selectTheme(nextTheme);
   };
 
   const selectedConfig = models.find(m => m.id === selectedConfigId);
@@ -1794,8 +1835,8 @@ export default function App() {
             onToggleTheme={toggleTheme}
             mission={mission}
             activeRightTab={activeRightTab}
-            onOpenKnowledgeLibrary={() => setShowKnowledgeLibrary(true)}
-            onOpenDatabaseViewer={() => setShowDbViewer(true)}
+            onOpenKnowledgeLibrary={() => openOrFocusRightTab('knowledge')}
+            onOpenDatabaseViewer={() => openOrFocusRightTab('database')}
             onSelectRightTab={(tab) => openOrFocusRightTab(tab)}
           />
 
@@ -1824,6 +1865,7 @@ export default function App() {
               onToggleLeftSidebar: () => setLeftSidebarCollapsed((v) => !v),
               rightPanelCollapsed,
               onToggleRightPanel: () => setRightPanelCollapsed((v) => !v),
+              onOpenPayloadTab: () => openOrFocusRightTab('payload'),
             }}
             composer={{
               ...composerCtrl,
@@ -1917,6 +1959,7 @@ export default function App() {
             {(currentTab === 'status' || currentTab === 'outline' || currentTab === 'memory') && (
               <StatusPanel
                 viewMode={currentTab === 'outline' ? 'outline' : (currentTab === 'memory' ? 'memory' : 'status')}
+                assistantAvatar={assistantAvatar}
                 currentThought={currentThought}
                 affection={affection}
                 personaType={personaType}
@@ -1942,7 +1985,7 @@ export default function App() {
                     mode: 'edit',
                     assignment: hw,
                   });
-                  setShowKnowledgeLibrary(true);
+                  openOrFocusRightTab('knowledge');
                 }}
                 onCancelAssignment={async (hw) => {
                   try {
@@ -1965,8 +2008,56 @@ export default function App() {
                 isSummarizingMemory={isSummarizingMemory}
                 onOpenDatabaseViewer={(table) => {
                   setInitialDbTable(table || 'memory_logs');
-                  setShowDbViewer(true);
+                  openOrFocusRightTab('database');
                 }}
+              />
+            )}
+
+            {(currentTab === 'knowledge' || currentTab === 'curator' || currentTab === 'ldr') && (
+              <React.Suspense fallback={<div style={{ padding: '20px', fontSize: '12.5px', color: 'var(--text-secondary)' }}>加载工作台中...</div>}>
+                <KnowledgeLibraryModal
+                  key={currentTab}
+                  isOpen={true}
+                  embedded={true}
+                  standaloneSection={currentTab === 'curator' ? 'curator' : (currentTab === 'ldr' ? 'ldr' : 'file')}
+                  initialWorkbenchView={currentTab === 'curator' ? 'curator' : (currentTab === 'ldr' ? 'ldr' : 'file')}
+                  onClose={() => closeRightTab(currentTab)}
+                  isDrafting={Boolean(mission?.is_drafting)}
+                  initialCourseId={isInLesson ? (activeCourseId || 'default') : 'default'}
+                  initialFilePath={libraryInitialTarget?.filePath || null}
+                  initialMode={libraryInitialTarget?.mode || 'preview'}
+                  activeAssignment={libraryInitialTarget?.assignment || null}
+                  onFileSaved={() => fetchStatus()}
+                  onCourseCreated={() => fetchStatus()}
+                  onSubmitAssignment={async (hw, answerText) => {
+                    closeRightTab(currentTab);
+                    setLibraryInitialTarget(null);
+                    await sendMessage(`/submit ${hw.title}\n\n${answerText || ''}`);
+                  }}
+                />
+              </React.Suspense>
+            )}
+
+            {currentTab === 'database' && (
+              <React.Suspense fallback={<div style={{ padding: '20px', fontSize: '12.5px', color: 'var(--text-secondary)' }}>加载数据库查看器中...</div>}>
+                <DatabaseViewer
+                  embedded={true}
+                  onClose={() => {
+                    closeRightTab('database');
+                    setInitialDbTable(null);
+                  }}
+                  initialTable={initialDbTable}
+                />
+              </React.Suspense>
+            )}
+
+            {currentTab === 'payload' && (
+              <PayloadTabPanel
+                activeModel={activeModel}
+                activeSessionId={activeSessionId}
+                messages={messages}
+                personaType={personaType}
+                atmosphereMode={atmosphereMode}
               />
             )}
 
@@ -1977,10 +2068,35 @@ export default function App() {
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ marginRight: '6px' }}>
                       <path d="M9.1 1.1L8.8 2.5C8.3 2.7 7.8 3 7.3 3.3L6.0 2.5L4.4 4.1L5.3 5.4C5.0 5.9 4.7 6.4 4.5 6.9L3.1 7.2V9.4L4.5 9.7C4.7 10.2 5.0 10.7 5.3 11.2L4.4 12.5L6.0 14.1L7.3 13.3C7.8 13.6 8.3 13.9 8.8 14.1L9.1 15.5H11.3L11.6 14.1C12.1 13.9 12.6 13.6 13.1 13.3L14.4 14.1L16.0 12.5L15.1 11.2C15.4 10.7 15.7 10.2 15.9 9.7L17.3 9.4V7.2L15.9 6.9C15.7 6.4 15.4 5.9 15.1 5.4L16.0 4.1L14.4 2.5L13.1 3.3C12.6 3.0 12.1 2.7 11.6 2.5L11.3 1.1H9.1zm1.1 4.5C11.9 5.6 13.0 6.7 13.0 8.0s-1.1 2.4-2.4 2.4S8.2 9.3 8.2 8.0s1.1-2.4 2.4-2.4z" transform="scale(0.85) translate(1, 1)" />
                     </svg>
-                    <span>UI 设置</span>
+                    <span>外观与主题</span>
                   </div>
                 </div>
                 <div className="right-content">
+                  {/* UI 2.0 Phase 4: 三套克制主题选择器 */}
+                  <div className="theme-picker-section">
+                    <label style={{ fontSize: '12px', fontWeight: 'bold' }}>界面主题风格</label>
+                    <div className="theme-picker-grid" role="radiogroup" aria-label="界面主题风格">
+                      {[
+                        { id: 'light', label: '冷白极简', swatchBg: '#f8fafc', swatchAccent: '#4b6cb7' },
+                        { id: 'paper', label: '暖米纸书卷', swatchBg: '#faf7f2', swatchAccent: '#a84a3a' },
+                        { id: 'dark', label: '深石板暗色', swatchBg: '#181b21', swatchAccent: '#7ca7e8' },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={theme === t.id}
+                          className={`theme-picker-card${theme === t.id ? ' active' : ''}`}
+                          onClick={() => selectTheme(t.id)}
+                        >
+                          <span className="theme-swatch" style={{ background: t.swatchBg }}>
+                            <span className="theme-swatch-dot" style={{ background: t.swatchAccent }} />
+                          </span>
+                          <span className="theme-picker-label">{t.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
 
                   {/* 头像大小设置 */}

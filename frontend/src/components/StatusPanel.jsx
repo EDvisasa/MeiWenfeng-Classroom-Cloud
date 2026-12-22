@@ -99,7 +99,8 @@ export default function StatusPanel({
   onSummarizeMemory,
   isSummarizingMemory = false,
   onOpenDatabaseViewer,
-  viewMode = 'all', // 'all' | 'outline' | 'memory'
+  assistantAvatar = null,
+  viewMode = 'all', // 'all' | 'status' | 'outline' | 'memory'
 }) {
   const [expandedDiaries, setExpandedDiaries] = useState({});
   const [showMissionDetails, setShowMissionDetails] = useState(false);
@@ -168,7 +169,52 @@ export default function StatusPanel({
   return (
     <section className="ide-panel right-panel custom-scrollbar" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
       
-      {/* 区块 1: 导师与授课状态 */}
+      {/* 区块 1: 导师与授课状态（status 独立视角采用 UI 2.0 精致角色卡） */}
+      {viewMode === 'status' ? (
+        <div className="tutor-profile-card" aria-label="导师状态角色卡">
+          <div className="tutor-profile-banner">
+            <div className="tutor-profile-avatar-wrap">
+              {assistantAvatar ? (
+                <img src={assistantAvatar} alt="导师头像" className="tutor-profile-avatar" />
+              ) : (
+                <div className="tutor-profile-avatar-fallback" aria-hidden="true">媚</div>
+              )}
+            </div>
+            <div className="tutor-profile-identity">
+              <div className="tutor-profile-name-row">
+                <span className="tutor-profile-name">媚吻锋</span>
+                <span className="tutor-profile-attitude">{getAffectionText(affection)}</span>
+              </div>
+              <div className="tutor-profile-pills">
+                <button
+                  type="button"
+                  onClick={() => handlePersonaTypeChange && handlePersonaTypeChange(personaType === 'original' ? 'simplified' : 'original')}
+                  style={pillStyle({ active: personaType === 'simplified' })}
+                  title="点击切换导师人设类型（粉色为精简版，透明为原版）"
+                >
+                  {personaType === 'simplified' ? '精简' : '原版'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAtmosphereModeChange && handleAtmosphereModeChange(atmosphereMode === 'daily' ? 'study' : 'daily')}
+                  style={pillStyle({ active: atmosphereMode === 'study' })}
+                  title="点击切换氛围模式（粉色为研学，透明为生活）"
+                >
+                  {atmosphereMode === 'study' ? '研学' : '生活'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="tutor-monologue-card">
+            <div className="tutor-monologue-label">此刻心绪</div>
+            <blockquote className="tutor-monologue-quote">
+              {currentThought || '静候君临，今日想从何处读起？'}
+            </blockquote>
+          </div>
+        </div>
+      ) : (
+      <>
       {showPersonaHeaderAndThought && (
       <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, flexShrink: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
@@ -226,7 +272,6 @@ export default function StatusPanel({
           </div>
         </div>
         )}
-
         {/* 当前学习课题卡片 */}
         {showOutlineSection && (
         <>
@@ -612,6 +657,8 @@ export default function StatusPanel({
         </>
         )}
       </div>
+      )}
+      </>
       )}
 
       {/* 区块 2: 记忆与学情沉淀 */}

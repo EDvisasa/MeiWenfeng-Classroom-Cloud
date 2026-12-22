@@ -103,6 +103,32 @@ export default function ChatPanel(rawProps) {
   const [hoveredModelTop, setHoveredModelTop] = React.useState(0);
   const [subDrawerOverlap, setSubDrawerOverlap] = React.useState(0);
   const toolbarSelectorRef = React.useRef(null);
+  const [liveTokPerSec, setLiveTokPerSec] = React.useState(0);
+  const streamMetricsRef = React.useRef({ active: false, startMs: 0, startChars: 0 });
+
+  React.useEffect(() => {
+    const lastAssistant = [...(messages || [])].reverse().find((m) => m && m.role === 'assistant');
+    const currentChars = typeof lastAssistant?.content === 'string' ? lastAssistant.content.length : 0;
+
+    if (isStreaming) {
+      if (!streamMetricsRef.current.active) {
+        streamMetricsRef.current = {
+          active: true,
+          startMs: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+          startChars: currentChars,
+        };
+      } else {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const elapsedSec = Math.max(0.25, (now - streamMetricsRef.current.startMs) / 1000);
+        const deltaChars = Math.max(0, currentChars - streamMetricsRef.current.startChars);
+        if (deltaChars > 0) {
+          setLiveTokPerSec(Math.max(1, Math.round(deltaChars / 2.2 / elapsedSec)));
+        }
+      }
+    } else if (streamMetricsRef.current.active) {
+      streamMetricsRef.current.active = false;
+    }
+  }, [isStreaming, messages]);
 
   React.useEffect(() => () => {
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -727,8 +753,12 @@ export default function ChatPanel(rawProps) {
           <button
             className="cc-icon-btn"
             onClick={() => {
-              fetchSystemTokens();
-              setShowSystemPromptModal(true);
+              if (layoutCtrl.onOpenPayloadTab) {
+                layoutCtrl.onOpenPayloadTab();
+              } else {
+                fetchSystemTokens();
+                setShowSystemPromptModal(true);
+              }
             }}
             title="查看实时组装报文视窗 (Assembled Context Payload)"
             style={{ width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
@@ -1935,6 +1965,35 @@ export default function ChatPanel(rawProps) {
               </div>
             </div>
           </div>
+
+          {/* UI 2.0 Phase 3 (ISSUE-80): 底部极简实时遥测条 */}
+          {(() => {
+            const turnCount = (messages || []).filter((m) => m && m.role === 'user').length;
+            const pctVal = maxTokens > 0 ? Math.min(100, (totalTokens / maxTokens) * 100) : 0;
+            const pctText = pctVal < 1 && pctVal > 0 ? pctVal.toFixed(1) : Math.round(pctVal).toString();
+            const fmtTok = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+            return (
+              <div className="composer-telemetry-bar" aria-label="实时会话遥测">
+                <span className="telemetry-item">{turnCount} 轮</span>
+                <span className="telemetry-sep" aria-hidden="true">·</span>
+                <span
+                  className="telemetry-item"
+                  title={`上下文占用: ${totalTokens} / ${maxTokens} tokens`}
+                >
+                  上下文 {pctText}% ({fmtTok(totalTokens)}/{fmtTok(maxTokens)})
+                </span>
+                {(isStreaming || liveTokPerSec > 0) && (
+                  <>
+                    <span className="telemetry-sep" aria-hidden="true">·</span>
+                    <span className={`telemetry-item${isStreaming ? ' streaming' : ''}`}>
+                      {isStreaming && <span className="telemetry-live-dot" aria-hidden="true" />}
+                      {liveTokPerSec > 0 ? `${liveTokPerSec} tok/s` : '生成中...'}
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

@@ -111,14 +111,14 @@ describe('App Component Top-Level Integration (TDD)', () => {
     // Click archive button
     fireEvent.click(archiveBtn);
 
-    // Verify KnowledgeLibraryModal opens cleanly
+    // Verify KnowledgeLibraryModal opens cleanly inside RightWorkbench tab
     await waitFor(() => {
-      expect(screen.getByText('知识与微课档案库')).toBeInTheDocument();
+      expect(screen.getByText('知识与微课档案工作台')).toBeInTheDocument();
     });
 
-    // Verify zero emoji
-    const modalDialog = screen.getByRole('dialog', { hidden: true });
-    expect(/\p{Extended_Pictographic}/u.test(modalDialog.textContent)).toBe(false);
+    // Verify zero emoji inside embedded KnowledgeLibrary workbench tab
+    const klRegion = screen.getByRole('region', { name: '知识与微课档案库' });
+    expect(/\p{Extended_Pictographic}/u.test(klRegion.textContent)).toBe(false);
   });
 
   it('triggers explicit POST /api/chat/stop to halt backend LLM generation on stop', async () => {
@@ -346,7 +346,8 @@ describe('App Component Top-Level Integration (TDD)', () => {
       expect(screen.getByText('0001-通神论')).toBeInTheDocument();
     });
     expect(selectCalls).toEqual(['ditiansui_bazi']);
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭 知识档案库' }));
+    fireEvent.click(screen.getByRole('tab', { name: /课程大纲/ }));
 
     // Start /lesson in daily mode -> blocks & prompts first; choosing 保持生活继续 sends /lesson and locks card
     const textarea = screen.getByPlaceholderText(/Chat with tutor/i);
@@ -367,7 +368,8 @@ describe('App Component Top-Level Integration (TDD)', () => {
       expect(screen.getByText('0001-通神论')).toBeInTheDocument();
     });
     expect(screen.getByRole('combobox', { name: '切换课程课题' })).toHaveValue('ditiansui_bazi');
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭 知识档案库' }));
+    fireEvent.click(screen.getByRole('tab', { name: /课程大纲/ }));
 
     // End /end_lesson -> unlocks card & resets archive to default, keeping selected course 滴天髓 displayed
     fireEvent.change(textarea, { target: { value: '/end_lesson' } });
@@ -386,7 +388,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
       expect(screen.getByText('0001-基础笔记')).toBeInTheDocument();
     });
     expect(screen.getByRole('combobox', { name: '切换课程课题' })).toHaveValue('default');
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭 知识档案库' }));
   });
 
   it('intercepts teaching commands in daily mode until confirmed and provides /end_lesson autocomplete', async () => {
