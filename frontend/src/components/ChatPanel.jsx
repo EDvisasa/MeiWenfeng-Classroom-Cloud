@@ -790,63 +790,74 @@ const SessionListPopover = ({
   );
 };
 
-export default function ChatPanel({
-  theme,
-  cursorLine,
-  selectionStartLine,
-  selectionEndLine,
-  selectedText,
-  messages,
-  models,
-  activeModel,
-  userAvatar,
-  assistantAvatar,
-  setCropTarget,
-  fileInputRef,
-  showCommandList,
-  filteredCommands,
-  activeCommandIndex,
-  selectCommand,
-  inputRef,
-  inputText,
-  setInputText,
-  handleInputChange,
-  handleKeyDown,
-  sendMessage,
-  isStreaming,
-  executeSlashCommand,
-  chatEndRef,
-  scrollToBottomSignal = 0,
-  onEditAndResend,
-  onEditAiMessage,
-  isVsCode,
-  sessions,
-  activeSessionId,
-  onNewSession,
-  onSwitchSession,
-  onDeleteSession,
-  showSessionList,
-  setShowSessionList,
-  selectedFilePath,
-  stopGeneration,
-  pendingApproval,
-  setPendingApproval,
-  selectedImages: propSelectedImages,
-  setSelectedImages: propSetSelectedImages,
-  atmosphereMode,
-  personaType,
-  onSwitchAtmosphere,
-  onTriggerPlan,
-  pendingAtmospherePrompt = null,
-  onConfirmAtmospherePrompt,
-  onCancelAtmospherePrompt,
-  onTurnFeedback,
-  crossSessionUncompactedCount = 0,
-  isSummarizingMemory = false,
-  onSummarizeMemory,
-  onModelChange,
-  onReasoningEffortChange
-}) {
+export default function ChatPanel(rawProps) {
+  const {
+    composer = {},
+    sessionCtrl = {},
+    ideContext = {},
+    atmosphereCtrl = {},
+    theme,
+    userAvatar,
+    assistantAvatar,
+    setCropTarget,
+    fileInputRef,
+    ...flat
+  } = rawProps;
+
+  // 优先从结构化控制器解构，同时向后兼容平铺 props（保护所有既有测试与外部调用）
+  const cursorLine = ideContext.cursorLine ?? flat.cursorLine;
+  const selectionStartLine = ideContext.selectionStartLine ?? flat.selectionStartLine;
+  const selectionEndLine = ideContext.selectionEndLine ?? flat.selectionEndLine;
+  const selectedText = ideContext.selectedText ?? flat.selectedText;
+  const isVsCode = ideContext.isVsCode ?? flat.isVsCode;
+  const selectedFilePath = ideContext.selectedFilePath ?? flat.selectedFilePath;
+  const pendingApproval = ideContext.pendingApproval ?? flat.pendingApproval;
+  const setPendingApproval = ideContext.setPendingApproval ?? flat.setPendingApproval;
+
+  const messages = sessionCtrl.messages ?? flat.messages;
+  const chatEndRef = sessionCtrl.chatEndRef ?? flat.chatEndRef;
+  const scrollToBottomSignal = sessionCtrl.scrollToBottomSignal ?? flat.scrollToBottomSignal ?? 0;
+  const onEditAndResend = sessionCtrl.onEditAndResend ?? flat.onEditAndResend;
+  const onEditAiMessage = sessionCtrl.onEditAiMessage ?? flat.onEditAiMessage;
+  const sessions = sessionCtrl.sessions ?? flat.sessions;
+  const activeSessionId = sessionCtrl.activeSessionId ?? flat.activeSessionId;
+  const onNewSession = sessionCtrl.onNewSession ?? flat.onNewSession;
+  const onSwitchSession = sessionCtrl.onSwitchSession ?? flat.onSwitchSession;
+  const onDeleteSession = sessionCtrl.onDeleteSession ?? flat.onDeleteSession;
+  const showSessionList = sessionCtrl.showSessionList ?? flat.showSessionList;
+  const setShowSessionList = sessionCtrl.setShowSessionList ?? flat.setShowSessionList;
+  const onTurnFeedback = sessionCtrl.onTurnFeedback ?? flat.onTurnFeedback;
+  const crossSessionUncompactedCount = sessionCtrl.crossSessionUncompactedCount ?? flat.crossSessionUncompactedCount ?? 0;
+  const isSummarizingMemory = sessionCtrl.isSummarizingMemory ?? flat.isSummarizingMemory ?? false;
+  const onSummarizeMemory = sessionCtrl.onSummarizeMemory ?? flat.onSummarizeMemory;
+
+  const models = composer.models ?? flat.models;
+  const activeModel = composer.activeModel ?? flat.activeModel;
+  const showCommandList = composer.showCommandList ?? flat.showCommandList;
+  const filteredCommands = composer.filteredCommands ?? flat.filteredCommands;
+  const activeCommandIndex = composer.activeCommandIndex ?? flat.activeCommandIndex;
+  const selectCommand = composer.selectCommand ?? flat.selectCommand;
+  const inputRef = composer.inputRef ?? flat.inputRef;
+  const inputText = composer.inputText ?? flat.inputText;
+  const setInputText = composer.setInputText ?? flat.setInputText;
+  const handleInputChange = composer.handleInputChange ?? flat.handleInputChange;
+  const handleKeyDown = composer.handleKeyDown ?? flat.handleKeyDown;
+  const sendMessage = composer.sendMessage ?? flat.sendMessage;
+  const isStreaming = composer.isStreaming ?? flat.isStreaming;
+  const executeSlashCommand = composer.executeSlashCommand ?? flat.executeSlashCommand;
+  const stopGeneration = composer.stopGeneration ?? flat.stopGeneration;
+  const propSelectedImages = composer.selectedImages ?? flat.selectedImages;
+  const propSetSelectedImages = composer.setSelectedImages ?? flat.setSelectedImages;
+  const onModelChange = composer.onModelChange ?? flat.onModelChange;
+  const onReasoningEffortChange = composer.onReasoningEffortChange ?? flat.onReasoningEffortChange;
+
+  const atmosphereMode = atmosphereCtrl.atmosphereMode ?? flat.atmosphereMode;
+  const personaType = atmosphereCtrl.personaType ?? flat.personaType;
+  const onSwitchAtmosphere = atmosphereCtrl.onSwitchAtmosphere ?? flat.onSwitchAtmosphere;
+  const onTriggerPlan = atmosphereCtrl.onTriggerPlan ?? flat.onTriggerPlan;
+  const pendingAtmospherePrompt = atmosphereCtrl.pendingAtmospherePrompt ?? flat.pendingAtmospherePrompt ?? null;
+  const onConfirmAtmospherePrompt = atmosphereCtrl.onConfirmAtmospherePrompt ?? flat.onConfirmAtmospherePrompt;
+  const onCancelAtmospherePrompt = atmosphereCtrl.onCancelAtmospherePrompt ?? flat.onCancelAtmospherePrompt;
   const [isEditing, setIsEditing] = React.useState(false);
   const [dismissedCompressSessionId, setDismissedCompressSessionId] = React.useState(null);
   const [openToolbarMenu, setOpenToolbarMenu] = React.useState(null); // null | 'unified'

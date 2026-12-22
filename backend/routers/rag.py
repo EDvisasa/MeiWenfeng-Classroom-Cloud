@@ -71,56 +71,33 @@ def get_sync_status_api(dataset_name: str = "Classroom_Knowledge"):
 # ── RAG 配置端点 ────────────────────────────────────────────────────
 
 class RagConfigUpdate(BaseModel):
-    backend_type: str  # "chromadb" | "external"
-    external_url: str = ""
-    external_key: str = ""
-
-
-def _normalize_rag_config(row_dict: Dict[str, Any]) -> Dict[str, Any]:
-    backend_type = row_dict.get("backend_type") or "chromadb"
-    if backend_type not in ("chromadb", "external"):
-        backend_type = "chromadb"
-    return {
-        "id": row_dict.get("id", 1),
-        "backend_type": backend_type,
-        "external_url": row_dict.get("external_url") or "",
-        "external_key": row_dict.get("external_key") or "",
-    }
+    backend_type: str = "chromadb"
 
 
 @router.get("/rag/config")
 def get_rag_config_api():
-    """获取当前 RAG 后端配置"""
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM rag_config WHERE id = 1")
-        row = cursor.fetchone()
-        conn.close()
-        if row:
-            return _normalize_rag_config(dict(row))
-        return {"backend_type": "chromadb", "external_url": "", "external_key": ""}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    """获取当前 RAG 后端配置（统一收敛为本地 ChromaDB）"""
+    from backend.services.rag_factory import get_rag_config
+    return get_rag_config()
 
 
 @router.post("/rag/update")
 def update_rag_config(payload: RagConfigUpdate):
-    """保存 RAG 后端配置"""
-    backend_type = payload.backend_type if payload.backend_type in ("chromadb", "external") else "chromadb"
+    """保存 RAG 后端配置（历史接口兼容，始终归一化为 chromadb）"""
+    backend_type = "chromadb"
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM rag_config")
         if cursor.fetchone()[0] == 0:
             cursor.execute(
-                "INSERT INTO rag_config (id, backend_type, external_url, external_key) VALUES (1, ?, ?, ?)",
-                (backend_type, payload.external_url, payload.external_key)
+                "INSERT INTO rag_config (id, backend_type, external_url, external_key) VALUES (1, ?, '', '')",
+                (backend_type,),
             )
         else:
             cursor.execute(
-                """UPDATE rag_config SET backend_type=?, external_url=?, external_key=? WHERE id=1""",
-                (backend_type, payload.external_url, payload.external_key)
+                "UPDATE rag_config SET backend_type=?, external_url='', external_key='' WHERE id=1",
+                (backend_type,),
             )
         conn.commit()
         conn.close()

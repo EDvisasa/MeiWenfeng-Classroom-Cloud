@@ -11,6 +11,7 @@ import PreviewEditModal from './components/PreviewEditModal';
 import KnowledgeLibraryModal from './components/KnowledgeLibraryModal';
 
 import { COMMANDS, isTeachingStudyCommand } from './constants/commands';
+import { useComposerController } from './hooks/useComposerController';
 
 const _getNowStr = () => {
   const now = new Date();
@@ -44,7 +45,6 @@ export default function App() {
   const [activeSessionId, setActiveSessionId] = useState('');
   const [messages, setMessages] = useState([]);
 
-  const [inputText, setInputText] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [isRollingBack, setIsRollingBack] = useState(false);
   const abortControllerRef = useRef(null);
@@ -462,13 +462,26 @@ export default function App() {
   const [pendingAtmospherePrompt, setPendingAtmospherePrompt] = useState(null);
   const [selectedFileContent, setSelectedFileContent] = useState('');
 
-  // 斜杠命令自动补全
-  const [showCommandList, setShowCommandList] = useState(false);
-  const [filteredCommands, setFilteredCommands] = useState([]);
-  const [activeCommandIndex, setActiveCommandIndex] = useState(0);
+  // 输入与斜杠指令深模块控制器 (useComposerController)
+  const composerCtrl = useComposerController({
+    onSend: () => sendMessage(),
+    pendingAtmospherePrompt,
+    onCancelAtmospherePrompt: () => handleCancelAtmospherePrompt(),
+  });
+  const {
+    inputText,
+    setInputText,
+    inputRef,
+    showCommandList,
+    setShowCommandList,
+    filteredCommands,
+    activeCommandIndex,
+    selectCommand,
+    handleInputChange,
+    handleKeyDown,
+  } = composerCtrl;
 
   const chatEndRef = useRef(null);
-  const inputRef = useRef(null);
   const [scrollToBottomSignal, setScrollToBottomSignal] = useState(0);
   const triggerScrollToBottom = () => setScrollToBottomSignal((n) => n + 1);
 
@@ -1179,84 +1192,6 @@ export default function App() {
     }
   };
 
-  // 斜杠命令输入处理
-  const handleInputChange = (e) => {
-    const value = e.target.value;
-    setInputText(value);
-
-    if (value.startsWith('/')) {
-      const query = value.slice(1).toLowerCase();
-      const matched = COMMANDS.filter(c => c.cmd.toLowerCase().includes(query) || c.desc.includes(query));
-      setFilteredCommands(matched);
-      setShowCommandList(matched.length > 0);
-      setActiveCommandIndex(0);
-    } else if (value.includes('@')) {
-      // Very basic @ detection
-      const parts = value.split('@');
-      const query = parts[parts.length - 1].toLowerCase();
-      const matched = [
-        { cmd: '@current_file', desc: '引用当前激活的文件' },
-        { cmd: '@workspace', desc: '扫描整个工作区' }
-      ].filter(c => c.cmd.toLowerCase().includes(query) || c.desc.includes(query));
-      setFilteredCommands(matched);
-      setShowCommandList(matched.length > 0);
-      setActiveCommandIndex(0);
-    } else {
-      setShowCommandList(false);
-    }
-  };
-
-  // 处理键盘操作
-  const handleKeyDown = (e) => {
-    if (e.nativeEvent?.isComposing) return;
-    if (showCommandList) {
-      if (filteredCommands.length > 0) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setActiveCommandIndex(prev => (prev + 1) % filteredCommands.length);
-          return;
-        }
-        if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          setActiveCommandIndex(prev => (prev - 1 + filteredCommands.length) % filteredCommands.length);
-          return;
-        }
-        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
-          e.preventDefault();
-          const chosen = filteredCommands[activeCommandIndex] || filteredCommands[0];
-          if (chosen) {
-            selectCommand(chosen);
-          }
-          return;
-        }
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowCommandList(false);
-      }
-    } else if (e.key === 'Escape' && pendingAtmospherePrompt) {
-      e.preventDefault();
-      handleCancelAtmospherePrompt();
-    } else {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendMessage();
-      }
-    }
-  };
-
-  const selectCommand = (command) => {
-    if (command.cmd.startsWith('@')) {
-      const parts = inputText.split('@');
-      parts.pop();
-      setInputText(parts.join('@') + command.cmd + ' ');
-    } else {
-      setInputText(command.cmd + ' ');
-    }
-    setShowCommandList(false);
-    inputRef.current?.focus();
-  };
-
   // 快速执行斜杠指令（供快捷按钮调用）
   const executeSlashCommand = async (cmdText) => {
     if (isStreaming) return;
@@ -1903,64 +1838,63 @@ export default function App() {
         {/* 主工作区 */}
         <main className="main-layout">
           {/* 左侧面板：原本是文件树，现已被抛弃，将直接潜入 VS Code 原生生态 */}
-          {/* 中间面板：核心对话区 */}
+          {/* 中间面板：核心对话区（通过 4 组语义控制器收束 App ↔ ChatPanel 接口） */}
           <ChatPanel
             theme={theme}
-            isVsCode={isVsCode}
-            selectedFilePath={selectedFilePath}
-            cursorLine={cursorLine}
-            selectionStartLine={selectionStartLine}
-            selectionEndLine={selectionEndLine}
-            selectedText={selectedText}
-            messages={messages}
-            models={models}
-            activeModel={activeModel}
             userAvatar={userAvatar}
             assistantAvatar={assistantAvatar}
             setCropTarget={setCropTarget}
             fileInputRef={fileInputRef}
-            showCommandList={showCommandList}
-            filteredCommands={filteredCommands}
-            activeCommandIndex={activeCommandIndex}
-            selectCommand={selectCommand}
-            inputRef={inputRef}
-            inputText={inputText}
-            setInputText={setInputText}
-            handleInputChange={handleInputChange}
-            handleKeyDown={handleKeyDown}
-            sendMessage={sendMessage}
-            stopGeneration={stopGeneration}
-            isStreaming={isStreaming}
-            executeSlashCommand={executeSlashCommand}
-            chatEndRef={chatEndRef}
-            scrollToBottomSignal={scrollToBottomSignal}
-            onEditAndResend={handleEditAndResend}
-            onEditAiMessage={handleEditAiMessage}
-            sessions={sessions}
-            activeSessionId={activeSessionId}
-            onNewSession={handleNewSession}
-            onSwitchSession={handleSwitchSession}
-            onDeleteSession={handleDeleteSession}
-            showSessionList={showSessionList}
-            setShowSessionList={setShowSessionList}
-            selectedFilePath={selectedFilePath}
-            pendingApproval={pendingApproval}
-            setPendingApproval={setPendingApproval}
-            selectedImages={chatSelectedImages}
-            setSelectedImages={setChatSelectedImages}
-            atmosphereMode={atmosphereMode}
-            personaType={personaType}
-            onSwitchAtmosphere={handleAtmosphereModeChange}
-            onTriggerPlan={() => executeSlashCommand('/plan')}
-            pendingAtmospherePrompt={pendingAtmospherePrompt}
-            onConfirmAtmospherePrompt={handleConfirmAtmospherePrompt}
-            onCancelAtmospherePrompt={handleCancelAtmospherePrompt}
-            onTurnFeedback={handleTurnFeedback}
-            crossSessionUncompactedCount={activeSessionId ? (memoryStatus.cross_session_uncompacted_count || 0) : 0}
-            isSummarizingMemory={isSummarizingMemory}
-            onSummarizeMemory={handleSummarizeMemory}
-            onModelChange={handleModelChange}
-            onReasoningEffortChange={handleReasoningEffortChange}
+            composer={{
+              ...composerCtrl,
+              sendMessage,
+              stopGeneration,
+              isStreaming,
+              executeSlashCommand,
+              selectedImages: chatSelectedImages,
+              setSelectedImages: setChatSelectedImages,
+              models,
+              activeModel,
+              onModelChange: handleModelChange,
+              onReasoningEffortChange: handleReasoningEffortChange,
+            }}
+            sessionCtrl={{
+              messages,
+              sessions,
+              activeSessionId,
+              onNewSession: handleNewSession,
+              onSwitchSession: handleSwitchSession,
+              onDeleteSession: handleDeleteSession,
+              showSessionList,
+              setShowSessionList,
+              chatEndRef,
+              scrollToBottomSignal,
+              onEditAndResend: handleEditAndResend,
+              onEditAiMessage: handleEditAiMessage,
+              onTurnFeedback: handleTurnFeedback,
+              crossSessionUncompactedCount: activeSessionId ? (memoryStatus.cross_session_uncompacted_count || 0) : 0,
+              isSummarizingMemory,
+              onSummarizeMemory: handleSummarizeMemory,
+            }}
+            ideContext={{
+              isVsCode,
+              selectedFilePath,
+              cursorLine,
+              selectionStartLine,
+              selectionEndLine,
+              selectedText,
+              pendingApproval,
+              setPendingApproval,
+            }}
+            atmosphereCtrl={{
+              atmosphereMode,
+              personaType,
+              onSwitchAtmosphere: handleAtmosphereModeChange,
+              onTriggerPlan: () => executeSlashCommand('/plan'),
+              pendingAtmospherePrompt,
+              onConfirmAtmospherePrompt: handleConfirmAtmospherePrompt,
+              onCancelAtmospherePrompt: handleCancelAtmospherePrompt,
+            }}
           />
 
           {/* 右侧面板：导师人设与课程大纲 */}
@@ -2358,83 +2292,12 @@ export default function App() {
                     保存 API 地址并应用
                   </button>
 
-                  {/* 知识库后端配置 */}
-                  <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <h4 style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 'bold' }}>📚 知识库后端</h4>
-
-                    {/* 两档单选 */}
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      {[
-                        { val: 'chromadb', label: '🚀 ChromaDB', tip: '本地内嵌向量库，轻量推荐' },
-                        { val: 'external', label: '🔗 外部API', tip: 'Dify/FastGPT 等外部接口' }
-                      ].map(opt => (
-                        <button
-                          key={opt.val}
-                          title={opt.tip}
-                          onClick={() => setRagConfig(prev => ({ ...prev, backend_type: opt.val }))}
-                          style={{
-                            flex: 1,
-                            padding: '4px 2px',
-                            fontSize: '10px',
-                            border: `1px solid ${ragConfig.backend_type === opt.val ? 'var(--accent-pink)' : 'var(--border-color)'}`,
-                            borderRadius: '4px',
-                            background: ragConfig.backend_type === opt.val ? 'var(--accent-pink)' : 'transparent',
-                            color: ragConfig.backend_type === opt.val ? 'white' : 'var(--text-secondary)',
-                            cursor: 'pointer',
-                            fontWeight: ragConfig.backend_type === opt.val ? 'bold' : 'normal',
-                            transition: 'all 0.2s'
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* 外部 API 配置项 */}
-                    {ragConfig.backend_type === 'external' && (
-                      <>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                          <label style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>外部 RAG 接口地址</label>
-                          <input type="text" value={ragConfig.external_url}
-                            onChange={e => setRagConfig(prev => ({ ...prev, external_url: e.target.value }))}
-                            placeholder="http://your-rag-service/api"
-                            style={{ padding: '5px', fontSize: '11px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                          />
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                          <label style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>外部 API Key（可选）</label>
-                          <input type="password" value={ragConfig.external_key}
-                            onChange={e => setRagConfig(prev => ({ ...prev, external_key: e.target.value }))}
-                            placeholder="Bearer token 或留空"
-                            style={{ padding: '5px', fontSize: '11px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                          />
-                        </div>
-                      </>
-                    )}
-
-                    {ragConfig.backend_type === 'chromadb' && (
-                      <p style={{ margin: 0, fontSize: '10px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-                        ✅ ChromaDB 已内置于后端，无需外部服务。记忆和知识库文件均以语义向量形式本地存储于 <code>backend/rag_index/</code>。
-                      </p>
-                    )}
-
-                    <button
-                      onClick={saveRagConfig}
-                      disabled={savingRag}
-                      style={{
-                        padding: '5px 12px',
-                        fontSize: '11px',
-                        background: savingRag ? 'var(--text-secondary)' : 'var(--accent-pink)',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '4px',
-                        cursor: savingRag ? 'not-allowed' : 'pointer',
-                        fontWeight: 'bold',
-                        width: '100%'
-                      }}
-                    >
-                      {savingRag ? '保存中...' : '💾 保存知识库配置'}
-                    </button>
+                  {/* 知识库后端状态（已收敛为本地内嵌 ChromaDB） */}
+                  <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <h4 style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 'bold' }}>知识库向量引擎</h4>
+                    <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
+                      已内置本地 <strong>ChromaDB</strong> 向量库（无需外部服务），长期记忆与各课程讲义物理隔离存储于 <code>backend/rag_index/</code>。
+                    </p>
                   </div>
                 </div>
               </section>
