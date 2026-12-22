@@ -29,6 +29,7 @@ class ContextBundle:
     atmosphere_mode: str = "daily"
     recalled_items: List[Dict[str, Any]] = field(default_factory=list)
     session_stable_context: str = ""
+    reasoning_effort: str = "auto"
 
     def __str__(self) -> str:
         prefix = self.static_system_prompt
@@ -685,6 +686,13 @@ def build_base_system_prompt(
     if extra_system_injection:
         dynamic_parts.append(extra_system_injection)
 
+    active_reasoning_effort = "auto"
+    try:
+        from backend.services.model_router import get_active_model
+        active_reasoning_effort = (get_active_model().get("reasoning_effort") or "auto").strip().lower()
+    except Exception:
+        active_reasoning_effort = "auto"
+
     session_stable_context = "\n\n".join([p for p in session_stable_parts if p])
     dynamic_tail = "\n\n".join([p for p in dynamic_parts if p])
     bundle = ContextBundle(
@@ -695,6 +703,7 @@ def build_base_system_prompt(
         atmosphere_mode=atmosphere_mode,
         recalled_items=recalled_items,
         session_stable_context=session_stable_context,
+        reasoning_effort=active_reasoning_effort,
     )
     return bundle, kb_count, mem_count
 
@@ -894,6 +903,15 @@ def assemble_messages(messages: List[Dict[str, Any]], system_prompt: Union[str, 
 
     # Layer 3 (Tail Injection): 本轮实时状态 → 本轮语义召回 → 网关/分钟时间 → 极简执行指针
     tail_sections = [atmosphere_tag]
+    effort_val = (getattr(system_prompt, "reasoning_effort", "auto") if isinstance(system_prompt, ContextBundle) else "auto") or "auto"
+    effort_cues = {
+        "off": "<thinking_effort>OFF (respond directly; keep internal reasoning empty or ultra-minimal)</thinking_effort>",
+        "low": "<thinking_effort>LOW (keep <think> brief and direct, 2-3 concise lines)</thinking_effort>",
+        "medium": "<thinking_effort>MEDIUM (balanced step-by-step reasoning inside <think>)</thinking_effort>",
+        "high": "<thinking_effort>HIGH (think deeply, verify edge cases and multi-step derivations thoroughly inside <think>)</thinking_effort>",
+    }
+    if effort_val in effort_cues:
+        tail_sections.append(effort_cues[effort_val])
     if dynamic_tail:
         tail_sections.append(dynamic_tail)
     tail_sections.append(

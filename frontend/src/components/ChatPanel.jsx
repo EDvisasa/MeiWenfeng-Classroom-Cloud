@@ -843,10 +843,41 @@ export default function ChatPanel({
   onTurnFeedback,
   crossSessionUncompactedCount = 0,
   isSummarizingMemory = false,
-  onSummarizeMemory
+  onSummarizeMemory,
+  onModelChange,
+  onReasoningEffortChange
 }) {
   const [isEditing, setIsEditing] = React.useState(false);
   const [dismissedCompressSessionId, setDismissedCompressSessionId] = React.useState(null);
+  const [openToolbarMenu, setOpenToolbarMenu] = React.useState(null); // null | 'unified'
+  const [hoveredModelId, setHoveredModelId] = React.useState(null);
+  const toolbarSelectorRef = React.useRef(null);
+
+  const REASONING_EFFORT_OPTIONS = [
+    { value: 'auto', label: 'Auto' },
+    { value: 'off', label: 'Off' },
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'high', label: 'High' },
+  ];
+
+  React.useEffect(() => {
+    if (!openToolbarMenu) return;
+    const handleOutside = (ev) => {
+      if (toolbarSelectorRef.current && !toolbarSelectorRef.current.contains(ev.target)) {
+        setOpenToolbarMenu(null);
+      }
+    };
+    const handleEsc = (ev) => {
+      if (ev.key === 'Escape') setOpenToolbarMenu(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openToolbarMenu]);
   const [showShortcuts, setShowShortcuts] = React.useState(false);
   const [editingIndex, setEditingIndex] = React.useState(null);
   const [editContent, setEditContent] = React.useState('');
@@ -1147,9 +1178,11 @@ export default function ChatPanel({
   const [decayStates, setDecayStates] = React.useState({});
 
   // 获取当前激活模型的 max_context_tokens 与 supports_vision
-  const activeModelConfig = models?.find(m => m.name === activeModel);
+  const activeModelConfig = models?.find(m => m.name === activeModel) || models?.find(m => m.is_active === 1);
   const maxTokens = activeModelConfig?.max_context_tokens || 8192;
   const supportsVision = activeModelConfig ? (activeModelConfig.supports_vision !== 0) : true;
+  const activeReasoningEffort = (activeModelConfig?.reasoning_effort || 'auto').toLowerCase();
+  const activeEffortOption = REASONING_EFFORT_OPTIONS.find(o => o.value === activeReasoningEffort) || REASONING_EFFORT_OPTIONS[0];
 
   const activePersonaType = personaType || localStorage.getItem('persona_type') || 'simplified';
   const activeAtmosphereMode = atmosphereMode || localStorage.getItem('atmosphere_mode') || 'daily';
@@ -1184,9 +1217,9 @@ export default function ChatPanel({
   };
 
   React.useEffect(() => {
-    // 我们在会话改变、新消息发出后、流式生成完成时，以及切换模型、人设或氛围模式时，静默刷新底层 Token 占用和预设预览
+    // 我们在会话改变、新消息发出后、流式生成完成时，以及切换模型、思考强度、人设或氛围模式时，静默刷新底层 Token 占用和预设预览
     fetchSystemTokens();
-  }, [messages.length, isStreaming, activeSessionId, selectedFilePath, cursorLine, selectionStartLine, selectionEndLine, selectedText, activeModel, maxTokens, activePersonaType, activeAtmosphereMode]);
+  }, [messages.length, isStreaming, activeSessionId, selectedFilePath, cursorLine, selectionStartLine, selectionEndLine, selectedText, activeModel, activeReasoningEffort, maxTokens, activePersonaType, activeAtmosphereMode]);
 
   // 计算前端动态 tokens
   React.useEffect(() => {
@@ -2152,8 +2185,9 @@ export default function ChatPanel({
                   onClick={() => setShowShortcuts(!showShortcuts)}
                   title="快捷工具"
                 >
-                  <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M2.5 1A1.5 1.5 0 0 0 1 2.5v11A1.5 1.5 0 0 0 2.5 15h11A1.5 1.5 0 0 0 15 13.5v-11A1.5 1.5 0 0 0 13.5 1h-11zm-.5 1.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11zM10 4.5L6 11.5h1L11 4.5h-1z" />
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <line x1="15" y1="8" x2="9" y2="16" />
                   </svg>
                 </button>
 
@@ -2181,7 +2215,7 @@ export default function ChatPanel({
                     onChange={handleImageSelect}
                     disabled={!supportsVision || selectedImages.length >= 4}
                   />
-                  <ImageIcon size={16} />
+                  <ImageIcon size={18} strokeWidth={1.8} />
                 </label>
 
                 {/* 环形 Token 指示器 */}
@@ -2192,8 +2226,8 @@ export default function ChatPanel({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: '24px',
-                    height: '24px',
+                    width: '26px',
+                    height: '26px',
                     cursor: 'help'
                   }}
                 >
@@ -2285,29 +2319,145 @@ export default function ChatPanel({
                 )}
               </div>
 
-              {/* 右侧：发送/停止按钮 */}
-              {isStreaming ? (
-                <button
-                  className="stop-button pulse-stop"
-                  onClick={stopGeneration}
-                  title="停止生成"
-                >
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                    <rect x="3" y="3" width="10" height="10" rx="2" />
-                  </svg>
-                </button>
-              ) : (
-                <button
-                  className="send-button"
-                  onClick={handleSend}
-                  disabled={!inputText.trim() && selectedImages.length === 0}
-                  title="发送消息"
-                >
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M8 1l6 6h-5v8H7V7H2l6-6z" />
-                  </svg>
-                </button>
-              )}
+              {/* 右侧：透明无图标模型+思考强度双抽屉级联选择器 + 发送/停止按钮 */}
+              <div className="input-toolbar-right">
+                <div className="toolbar-selector-anchor" ref={toolbarSelectorRef}>
+                  <button
+                    type="button"
+                    className={`toolbar-model-trigger${openToolbarMenu ? ' open' : ''}`}
+                    aria-label="切换模型与思考强度"
+                    aria-expanded={Boolean(openToolbarMenu)}
+                    title={`${activeModel || activeModelConfig?.name || 'Model'} · ${activeEffortOption.label}`}
+                    onClick={() => {
+                      setShowShortcuts(false);
+                      setOpenToolbarMenu(prev => {
+                        const next = prev ? null : 'unified';
+                        if (next) {
+                          setHoveredModelId(activeModelConfig?.id ?? models?.[0]?.id ?? null);
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    <span className="toolbar-model-name">
+                      {activeModel || activeModelConfig?.name || 'Select Model'}
+                    </span>
+                    <span className="toolbar-effort-tag">{activeEffortOption.label}</span>
+                    <span className="css-caret-down" aria-hidden="true" />
+                  </button>
+
+                  {openToolbarMenu && (() => {
+                    const subModel =
+                      models?.find(m => m.id === hoveredModelId) ||
+                      activeModelConfig ||
+                      models?.[0] ||
+                      null;
+                    const subEffortVal = (subModel?.reasoning_effort || 'auto').toLowerCase();
+
+                    return (
+                      <div className="toolbar-dual-drawer-wrap" role="menu">
+                        {/* 左翼二级抽屉：Thinking effort */}
+                        {subModel && (
+                          <div className="toolbar-effort-subdrawer" role="menu" aria-label="Thinking effort">
+                            <div className="toolbar-drawer-header">Thinking effort</div>
+                            <div className="toolbar-effort-list">
+                              {REASONING_EFFORT_OPTIONS.map((opt) => {
+                                const isSelected = opt.value === subEffortVal;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    className={`toolbar-effort-item${isSelected ? ' active' : ''}`}
+                                    onClick={() => {
+                                      const isCurrentModel =
+                                        subModel.name === activeModel ||
+                                        (activeModelConfig && subModel.id === activeModelConfig.id);
+                                      if (!isCurrentModel && onModelChange) {
+                                        onModelChange(subModel.id);
+                                      }
+                                      if (onReasoningEffortChange) {
+                                        onReasoningEffortChange(opt.value, subModel.id);
+                                      }
+                                      setOpenToolbarMenu(null);
+                                    }}
+                                  >
+                                    <span>{opt.label}</span>
+                                    {isSelected && <span className="css-check" aria-hidden="true" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 主抽屉：Model 列表 */}
+                        <div className="toolbar-unified-popover">
+                          <div className="toolbar-drawer-header">Model</div>
+                          <div className="toolbar-unified-model-list">
+                            {(models && models.length > 0) ? (
+                              models.map((m) => {
+                                const isCurrent = m.name === activeModel || (activeModelConfig && m.id === activeModelConfig.id);
+                                const isHovered = subModel && m.id === subModel.id;
+                                const mEffort = REASONING_EFFORT_OPTIONS.find(
+                                  o => o.value === (m.reasoning_effort || 'auto').toLowerCase()
+                                ) || REASONING_EFFORT_OPTIONS[0];
+                                return (
+                                  <button
+                                    key={m.id}
+                                    type="button"
+                                    className={`toolbar-unified-model-item${isCurrent ? ' active' : ''}${isHovered ? ' hovered' : ''}`}
+                                    onMouseEnter={() => setHoveredModelId(m.id)}
+                                    onFocus={() => setHoveredModelId(m.id)}
+                                    onClick={() => {
+                                      setOpenToolbarMenu(null);
+                                      if (onModelChange && !isCurrent) {
+                                        onModelChange(m.id);
+                                      }
+                                    }}
+                                  >
+                                    <span className="toolbar-unified-model-text">
+                                      <span className="toolbar-unified-model-name">{m.name}</span>
+                                      <span className="toolbar-unified-model-effort">{mEffort.label}</span>
+                                    </span>
+                                    <span className="toolbar-unified-model-right" aria-hidden="true">
+                                      {isCurrent ? <span className="css-check" /> : <span className="css-caret-right" />}
+                                    </span>
+                                  </button>
+                                );
+                              })
+                            ) : (
+                              <div className="toolbar-selector-empty">No models configured</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {isStreaming ? (
+                  <button
+                    className="stop-button pulse-stop"
+                    onClick={stopGeneration}
+                    title="停止生成"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                      <rect x="3" y="3" width="10" height="10" rx="2" />
+                    </svg>
+                  </button>
+                ) : (
+                  <button
+                    className="send-button"
+                    onClick={handleSend}
+                    disabled={!inputText.trim() && selectedImages.length === 0}
+                    title="发送消息"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M8 1l6 6h-5v8H7V7H2l6-6z" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

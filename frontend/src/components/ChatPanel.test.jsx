@@ -1669,4 +1669,62 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('TDD 36: renders dual-drawer transparent icon-free Model + Thinking effort selector with English labels left of send button', () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ baseSystemTokens: 100, system_prompt: '' }) }));
+    try {
+      const onModelChange = vi.fn();
+      const onReasoningEffortChange = vi.fn();
+      const models = [
+        { id: 1, name: 'DeepSeek (在线)', selected_model_id: 'deepseek-chat', reasoning_effort: 'medium', supports_vision: 1, max_context_tokens: 64000 },
+        { id: 2, name: 'Local Qwen', selected_model_id: 'qwen3.5-27b', reasoning_effort: 'off', supports_vision: 0, max_context_tokens: 32768 },
+      ];
+
+      const { container } = render(
+        <ChatPanel
+          {...makeBaseProps({
+            models,
+            activeModel: 'DeepSeek (在线)',
+            onModelChange,
+            onReasoningEffortChange,
+          })}
+        />
+      );
+
+      // 1. Unified transparent trigger sits inside right toolbar beside send button, English label ("Medium"), no SVG/emoji
+      const rightToolbar = container.querySelector('.input-toolbar-right');
+      expect(rightToolbar).toBeInTheDocument();
+      const triggerBtn = screen.getByRole('button', { name: '切换模型与思考强度' });
+      expect(rightToolbar.contains(triggerBtn)).toBe(true);
+      expect(triggerBtn.textContent).toContain('DeepSeek (在线)');
+      expect(triggerBtn.textContent).toContain('Medium');
+      expect(triggerBtn.querySelector('svg')).toBeNull();
+      expect(/\p{Extended_Pictographic}/u.test(triggerBtn.textContent)).toBe(false);
+
+      // 2. Clicking opens dual-drawer (Model main drawer + Thinking effort subdrawer) with English labels
+      fireEvent.click(triggerBtn);
+      const wrap = container.querySelector('.toolbar-dual-drawer-wrap');
+      const mainDrawer = container.querySelector('.toolbar-unified-popover');
+      const subDrawer = container.querySelector('.toolbar-effort-subdrawer');
+      expect(wrap).toBeInTheDocument();
+      expect(mainDrawer).toBeInTheDocument();
+      expect(subDrawer).toBeInTheDocument();
+      expect(wrap.querySelector('svg')).toBeNull();
+      expect(/\p{Extended_Pictographic}/u.test(wrap.textContent)).toBe(false);
+
+      for (const label of ['Auto', 'Off', 'Low', 'Medium', 'High']) {
+        expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+      }
+
+      // Hovering Local Qwen switches subdrawer target; clicking High switches model AND sets effort
+      fireEvent.mouseEnter(screen.getByRole('button', { name: /Local Qwen/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'High' }));
+      expect(onModelChange).toHaveBeenCalledWith(2);
+      expect(onReasoningEffortChange).toHaveBeenCalledWith('high', 2);
+      expect(container.querySelector('.toolbar-dual-drawer-wrap')).not.toBeInTheDocument();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

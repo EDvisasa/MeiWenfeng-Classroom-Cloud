@@ -1156,6 +1156,29 @@ export default function App() {
     }
   };
 
+  // 按指定模型（默认当前激活模型）持久化主对话思考强度 (auto / off / low / medium / high)
+  const handleReasoningEffortChange = async (effort, explicitModelId = null) => {
+    const activeObj = models.find(m => m.name === activeModel || m.is_active === 1);
+    const targetId = explicitModelId !== null && explicitModelId !== undefined
+      ? explicitModelId
+      : (activeObj ? activeObj.id : null);
+    if (targetId !== null) {
+      setModels(prev => prev.map(m => (m.id === targetId ? { ...m, reasoning_effort: effort } : m)));
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/models/reasoning_effort`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model_id: targetId, reasoning_effort: effort })
+      });
+      if (res.ok) {
+        fetchModels();
+      }
+    } catch (e) {
+      console.error('Failed to update reasoning effort:', e);
+    }
+  };
+
   // 斜杠命令输入处理
   const handleInputChange = (e) => {
     const value = e.target.value;
@@ -1936,6 +1959,8 @@ export default function App() {
             crossSessionUncompactedCount={activeSessionId ? (memoryStatus.cross_session_uncompacted_count || 0) : 0}
             isSummarizingMemory={isSummarizingMemory}
             onSummarizeMemory={handleSummarizeMemory}
+            onModelChange={handleModelChange}
+            onReasoningEffortChange={handleReasoningEffortChange}
           />
 
           {/* 右侧面板：导师人设与课程大纲 */}

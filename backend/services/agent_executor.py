@@ -15,15 +15,40 @@ class LLMClientProtocol(Protocol):
     def stream_completion(self, messages: List[Dict[str, str]], **kwargs) -> Generator[Dict[str, Any], None, None]:
         ...
 
+def build_reasoning_request_params(reasoning_effort: str, base_url: str = "", model_id: str = "") -> Dict[str, Any]:
+    """
+    将统一的思考强度档位映射为上游兼容的 OpenAI / 本地推理参数：
+    - auto: 不传额外参数，遵循上游默认
+    - low / medium / high: 传标准 reasoning_effort
+    - off: 本地/Qwen 端点传 extra_body={"enable_thinking": False}，云端非 Qwen 传 reasoning_effort="none"
+    """
+    effort = (reasoning_effort or "auto").strip().lower()
+    if effort == "auto" or effort not in ("off", "low", "medium", "high"):
+        return {}
+    if effort in ("low", "medium", "high"):
+        return {"reasoning_effort": effort}
+
+    # effort == "off"
+    url_lower = (base_url or "").lower()
+    model_lower = (model_id or "").lower()
+    is_local = any(h in url_lower for h in ("127.0.0.1", "localhost", "0.0.0.0"))
+    is_qwen = "qwen" in model_lower
+    if is_local or is_qwen:
+        return {"extra_body": {"enable_thinking": False}}
+    return {"reasoning_effort": "none"}
+
+
 class OpenAILLMClient:
     """纯粹的 OpenAI 协议流式客户端，不包含任何业务逻辑和工具解析"""
-    def __init__(self, api_key: str, base_url: str, model_id: str):
+    def __init__(self, api_key: str, base_url: str, model_id: str, reasoning_effort: str = "auto"):
         self.client = create_openai_client(
             api_key=api_key or "no-key-required",
             base_url=base_url,
             openai_cls=OpenAI,
         )
+        self.base_url = base_url
         self.model_id = model_id
+        self.reasoning_effort = (reasoning_effort or "auto").strip().lower()
 
     def stream_completion(self, messages: List[Dict[str, str]], **kwargs) -> Generator[Dict[str, Any], None, None]:
         call_kwargs = {
@@ -37,6 +62,13 @@ class OpenAILLMClient:
             call_kwargs["max_tokens"] = kwargs["max_tokens"]
         if "tools" in kwargs and kwargs["tools"]:
             call_kwargs["tools"] = kwargs["tools"]
+
+        reasoning_params = build_reasoning_request_params(
+            kwargs.get("reasoning_effort", self.reasoning_effort),
+            base_url=self.base_url,
+            model_id=self.model_id,
+        )
+        call_kwargs.update(reasoning_params)
 
         controller = kwargs.get("stream_controller")
 
@@ -84,6 +116,13 @@ class OpenAILLMClient:
                                 yield {"type": "tool_calls_chunk", "tool_calls": calls_list}
                 
                 return
+
+            except openai.BadRequestError as e:
+                if "reasoning_effort" in call_kwargs or "extra_body" in call_kwargs:
+                    call_kwargs.pop("reasoning_effort", None)
+                    call_kwargs.pop("extra_body", None)
+                    continue
+                raise e
 
             except (
                 openai.APIConnectionError, 

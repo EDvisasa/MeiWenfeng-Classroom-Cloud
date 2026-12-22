@@ -89,6 +89,8 @@ def detect_and_update_max_tokens(model_id: int):
     except Exception as e:
         print(f"Error updating max_tokens: {e}")
 
+VALID_REASONING_EFFORTS = {"auto", "off", "low", "medium", "high"}
+
 class ModelUpdateRequest(BaseModel):
     id: int
     name: str = ""
@@ -98,6 +100,7 @@ class ModelUpdateRequest(BaseModel):
     selected_model_id: str = ""
     max_context_tokens: Optional[int] = None
     supports_vision: Optional[int] = None
+    reasoning_effort: Optional[str] = None
 
 class ModelCreateRequest(BaseModel):
     name: str
@@ -106,6 +109,11 @@ class ModelCreateRequest(BaseModel):
     api_key: str = ""
     max_context_tokens: Optional[int] = None
     supports_vision: Optional[int] = 1
+    reasoning_effort: Optional[str] = "auto"
+
+class ReasoningEffortRequest(BaseModel):
+    model_id: Optional[int] = None
+    reasoning_effort: str = "auto"
 
 @router.get("/models")
 def list_models():
@@ -113,7 +121,11 @@ def list_models():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT id, name, protocol, base_url, api_key, is_active, selected_model_id, max_context_tokens, is_custom_tokens, supports_vision FROM model_config")
+        cursor.execute(
+            "SELECT id, name, protocol, base_url, api_key, is_active, selected_model_id, "
+            "max_context_tokens, is_custom_tokens, supports_vision, "
+            "COALESCE(reasoning_effort, 'auto') AS reasoning_effort FROM model_config"
+        )
         rows = cursor.fetchall()
         conn.close()
         return [dict(r) for r in rows]
@@ -281,5 +293,40 @@ def switch_model(payload: Dict[str, Any] = Body(...)):
         detect_and_update_max_tokens(model_id)
         
         return {"status": "success", "active_model": row["name"]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/models/reasoning_effort")
+def update_model_reasoning_effort(payload: ReasoningEffortRequest):
+    """按模型持久化主对话思考强度（auto / off / low / medium / high）"""
+    effort = (payload.reasoning_effort or "").strip().lower()
+    if effort not in VALID_REASONING_EFFORTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid reasoning_effort '{payload.reasoning_effort}'. Must be one of: auto, off, low, medium, high",
+        )
+
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        target_id = payload.model_id
+        if target_id is None:
+            cursor.execute("SELECT id FROM model_config WHERE is_active = 1 LIMIT 1")
+            active_row = cursor.fetchone()
+            if not active_row:
+                conn.close()
+                raise HTTPException(status_code=404, detail="No active model found")
+            target_id = active_row["id"]
+
+        cursor.execute("UPDATE model_config SET reasoning_effort = ? WHERE id = ?", (effort, target_id))
+        if cursor.rowcount == 0:
+            conn.close()
+            raise HTTPException(status_code=404, detail="Model not found")
+        conn.commit()
+        conn.close()
+        return {"status": "success", "model_id": target_id, "reasoning_effort": effort}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -16,7 +16,8 @@ def get_active_model() -> Dict:
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT id, name, protocol, base_url, api_key, selected_model_id, max_context_tokens FROM model_config WHERE is_active = 1 LIMIT 1"
+        "SELECT id, name, protocol, base_url, api_key, selected_model_id, max_context_tokens, "
+        "COALESCE(reasoning_effort, 'auto') AS reasoning_effort FROM model_config WHERE is_active = 1 LIMIT 1"
     )
     row = cursor.fetchone()
     conn.close()
@@ -31,7 +32,8 @@ def get_active_model() -> Dict:
         "protocol": "openai",
         "base_url": "https://api.deepseek.com/v1",
         "api_key": os.getenv("DEEPSEEK_API_KEY", ""),
-        "selected_model_id": "deepseek-chat"
+        "selected_model_id": "deepseek-chat",
+        "reasoning_effort": "auto",
     }
 
 def update_model_key_if_empty(model_id: int, new_key: str):
@@ -74,7 +76,13 @@ def stream_chat(
         # Avoid IPv6 connection issues on Windows with httpx by mapping localhost to 127.0.0.1
         safe_base_url = base_url.replace("://localhost:", "://127.0.0.1:")
 
-        llm_client = OpenAILLMClient(api_key=api_key, base_url=safe_base_url, model_id=model_id_api)
+        reasoning_effort = (model_info.get("reasoning_effort") or "auto").strip().lower()
+        llm_client = OpenAILLMClient(
+            api_key=api_key,
+            base_url=safe_base_url,
+            model_id=model_id_api,
+            reasoning_effort=reasoning_effort,
+        )
         executor = AgentExecutor(llm_client=llm_client)
 
         yield from executor.run(formatted_messages, max_tokens=max_tokens, stream_controller=stream_controller)

@@ -153,7 +153,8 @@ def init_db():
         selected_model_id TEXT,
         max_context_tokens INTEGER DEFAULT 8192,
         is_custom_tokens INTEGER DEFAULT 0,
-        supports_vision INTEGER DEFAULT 1
+        supports_vision INTEGER DEFAULT 1,
+        reasoning_effort TEXT DEFAULT 'auto'
     );
     """)
 
@@ -175,6 +176,11 @@ def init_db():
 
     try:
         cursor.execute("ALTER TABLE model_config ADD COLUMN supports_vision INTEGER DEFAULT 1")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        cursor.execute("ALTER TABLE model_config ADD COLUMN reasoning_effort TEXT DEFAULT 'auto'")
     except sqlite3.OperationalError:
         pass
 
