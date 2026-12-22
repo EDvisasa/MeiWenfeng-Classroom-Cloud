@@ -98,7 +98,8 @@ export default function StatusPanel({
   memoryStatus = { uncompacted_count: 0, threshold: 10, total_diaries: 0, recent_diaries: [] },
   onSummarizeMemory,
   isSummarizingMemory = false,
-  onOpenDatabaseViewer
+  onOpenDatabaseViewer,
+  viewMode = 'all', // 'all' | 'outline' | 'memory'
 }) {
   const [expandedDiaries, setExpandedDiaries] = useState({});
   const [showMissionDetails, setShowMissionDetails] = useState(false);
@@ -159,10 +160,16 @@ export default function StatusPanel({
     boxSizing: 'border-box'
   });
 
+  const showTopSection = viewMode === 'all' || viewMode === 'status' || viewMode === 'outline';
+  const showPersonaHeaderAndThought = viewMode === 'all' || viewMode === 'status';
+  const showOutlineSection = viewMode === 'all' || viewMode === 'outline';
+  const showMemorySection = viewMode === 'all' || viewMode === 'memory';
+
   return (
     <section className="ide-panel right-panel custom-scrollbar" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
       
       {/* 区块 1: 导师与授课状态 */}
+      {showPersonaHeaderAndThought && (
       <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, flexShrink: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ marginRight: '6px' }}>
@@ -193,8 +200,11 @@ export default function StatusPanel({
           </button>
         </div>
       </div>
+      )}
 
+      {showTopSection && (
       <div className="right-content" style={{ flex: 'none', padding: '12px 16px 12px 16px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {showPersonaHeaderAndThought && (
         <div className="character-widget" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <div className="thought-box">
             <div className="thought-header">
@@ -215,8 +225,11 @@ export default function StatusPanel({
             </div>
           </div>
         </div>
+        )}
 
         {/* 当前学习课题卡片 */}
+        {showOutlineSection && (
+        <>
         {(() => {
           const currentCourseSelection = (isInLesson ? activeCourseId : selectedCourseId) || 'default';
           const customCourses = (Array.isArray(courses) ? courses : []).filter(
@@ -596,10 +609,15 @@ export default function StatusPanel({
             </div>
           );
         })()}
+        </>
+        )}
       </div>
+      )}
 
       {/* 区块 2: 记忆与学情沉淀 */}
-      <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '12px', marginTop: '4px', flexShrink: 0 }}>
+      {showMemorySection && (
+      <>
+      <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: viewMode === 'memory' ? 'none' : '1px solid var(--border-color)', paddingTop: viewMode === 'memory' ? '0' : '12px', marginTop: viewMode === 'memory' ? '0' : '4px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
             <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
@@ -728,6 +746,8 @@ export default function StatusPanel({
 
         </div>
       </div>
+      </>
+      )}
     </section>
   );
 }

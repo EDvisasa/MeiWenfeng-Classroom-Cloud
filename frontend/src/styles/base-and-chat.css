@@ -527,8 +527,8 @@ body {
     height: 100%;
     z-index: 100;
     background: var(--bg-panel);
-    padding: 16px;
-    overflow-y: auto;
+    padding: 0;
+    overflow: hidden;
   }
 
   .right-panel-container.show-mobile {
@@ -557,23 +557,57 @@ body {
   }
 }
 
-.mobile-close-btn {
+.mobile-close-bar {
   display: none !important;
 }
 
 @media (max-width: 800px) {
+  .mobile-close-bar {
+    display: flex !important;
+    justify-content: center;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--border-color);
+    background: rgba(250, 251, 253, 0.96);
+    flex-shrink: 0;
+  }
+
+  .theme-dark .mobile-close-bar {
+    background: rgba(20, 22, 28, 0.96);
+  }
+
   .mobile-close-btn {
-    display: block !important;
-    margin-top: 16px;
-    padding: 12px;
-    background: var(--danger);
-    color: white;
-    border: none;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: bold;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 240px;
+    height: 36px;
+    padding: 0 18px;
+    background: rgba(255, 255, 255, 0.94);
+    color: var(--text-primary);
+    border: 1px solid rgba(15, 23, 42, 0.11);
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
     cursor: pointer;
-    text-align: center;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .mobile-close-btn:hover {
+    background: #ffffff;
+    border-color: rgba(75, 108, 183, 0.35);
+  }
+
+  .mobile-close-btn:active {
+    transform: scale(0.98);
+  }
+
+  .theme-dark .mobile-close-btn {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: none;
   }
 }
 
@@ -1757,31 +1791,62 @@ body {
   }
 }
 
-/* 三栏全局纤细滚动条 */
+/* 三栏与标签栏原生滚动条全部 0px 隐形（绝不占位、绝不导致内容偏左或展开/收起抖动） */
+.main-layout.three-col-shell .left-sidebar-sessions,
+.main-layout.three-col-shell .chat-history,
+.main-layout.three-col-shell .right-content,
+.main-layout.three-col-shell .right-panel,
+.main-layout.three-col-shell .workbench-body,
+.main-layout.three-col-shell .workbench-tabs-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
 .main-layout.three-col-shell .left-sidebar-sessions::-webkit-scrollbar,
 .main-layout.three-col-shell .chat-history::-webkit-scrollbar,
-.main-layout.three-col-shell .right-content::-webkit-scrollbar {
+.main-layout.three-col-shell .right-content::-webkit-scrollbar,
+.main-layout.three-col-shell .right-panel::-webkit-scrollbar,
+.main-layout.three-col-shell .workbench-body::-webkit-scrollbar,
+.main-layout.three-col-shell .workbench-tabs-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* 零占位悬浮滚动指示条（由 useAutoHideScrollbars 在滚动时动态浮现，停滚后柔和淡出） */
+.floating-scroll-thumb {
+  position: fixed;
   width: 5px;
-  height: 5px;
-}
-
-.main-layout.three-col-shell .left-sidebar-sessions::-webkit-scrollbar-track,
-.main-layout.three-col-shell .chat-history::-webkit-scrollbar-track,
-.main-layout.three-col-shell .right-content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.main-layout.three-col-shell .left-sidebar-sessions::-webkit-scrollbar-thumb,
-.main-layout.three-col-shell .chat-history::-webkit-scrollbar-thumb,
-.main-layout.three-col-shell .right-content::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
   border-radius: 999px;
+  background: rgba(100, 116, 139, 0.36);
+  pointer-events: none;
+  z-index: 950;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+  will-change: top, height, opacity;
 }
 
-.main-layout.three-col-shell .left-sidebar-sessions::-webkit-scrollbar-thumb:hover,
-.main-layout.three-col-shell .chat-history::-webkit-scrollbar-thumb:hover,
-.main-layout.three-col-shell .right-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+.floating-scroll-thumb.visible {
+  opacity: 1;
+  transition: opacity 0.12s ease-out;
+}
+
+.theme-dark ~ .floating-scroll-thumb,
+body:has(.theme-dark) .floating-scroll-thumb {
+  background: rgba(148, 163, 184, 0.38);
+}
+
+/* 右侧工作台一键全屏展开态 */
+.main-layout.three-col-shell.workbench-fullscreen .left-sidebar,
+.main-layout.three-col-shell.workbench-fullscreen .center-panel,
+.main-layout.three-col-shell.workbench-fullscreen .col-resizer {
+  display: none;
+}
+
+.main-layout.three-col-shell .right-panel-container.fullscreen {
+  flex: 1;
+  width: 100% !important;
+  border-left: none;
 }
 
 .left-sidebar {
@@ -2003,7 +2068,6 @@ body {
   flex: 1;
   overflow-y: auto;
   padding: 4px 8px 10px;
-  scrollbar-width: thin;
 }
 
 .left-trio-wrap {

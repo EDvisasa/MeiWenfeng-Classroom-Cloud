@@ -1794,19 +1794,21 @@ domain: project-planning
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
 ### <a id="issue-79"></a>[ISSUE-79] UI 2.0 Phase 2：右侧动态多标签工作台与「开始」磁贴启动台
-- **Status**: `TODO` (Blocked by `ISSUE-78`)
+- **Status**: `DONE` (已完成 - 2026-12-23，15 个测试文件 / 139 项单测与 Vite 构建全绿)
 - **Parent**: [`PLAN-06`](file:///d:/MeiWenfeng-Classroom/docs/planning/06_ui_2_0_workbench_arch.md)
 - **User Story**: 作为学习用户，我希望右侧边栏升级为浏览器/IDE 式的动态多标签工作台（默认打开 `导师状态`、`课程大纲`、`开始` 三个 Tab），支持点击「开始」页三大分组磁贴按需打开任意功能 Tab、关闭/切换 Tab 及右上角一键全屏展开，一边操作教务或查资料一边保持对话区可见。
 - **Affected Files**:
   - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx) *(新建)*
   - [`frontend/src/components/workbench/LauncherGrid.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/LauncherGrid.jsx) *(新建)*
+  - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx)
   - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(同步实现三栏隐形滚动条与工作台全屏态)*
   - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
   - [`frontend/src/components/workbench/RightWorkbench.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.test.jsx) *(新建)*
 - **Acceptance Criteria**:
-  - [ ] 默认打开 `导师状态` + `课程大纲` + `开始` 三个 Tab，支持点击 `+` 回到/打开 `开始` 页、关闭非固定 Tab、一键全屏展开与折叠；
-  - [ ] `开始` 页按「课堂与导师 / 知识与教务 / 系统与配置」三组呈现统一极简图标磁贴，点击即可在右侧打开对应模块 Tab；
-  - [ ] 全量前端单测与构建绿灯通过。
+  - [x] 默认打开 `导师状态` + `课程大纲` + `开始` 三个 Tab，支持点击 `+` 回到/打开 `开始` 页、关闭非固定 Tab、一键全屏展开与折叠；
+  - [x] `开始` 页按「课堂与导师 / 知识与教务 / 系统与配置」三组呈现统一极简图标磁贴，点击即可在右侧打开对应模块 Tab；
+  - [x] 全量前端单测与构建绿灯通过。
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
 ### <a id="issue-80"></a>[ISSUE-80] UI 2.0 Phase 3：杂志级无框对话阅读流与底部实时遥测条

@@ -5,6 +5,7 @@ import { executeRecursiveRollback } from './services/rollbackService';
 import ChatPanel from './components/ChatPanel';
 import StatusPanel from './components/StatusPanel';
 import LeftSidebar from './components/layout/LeftSidebar';
+import RightWorkbench, { DEFAULT_WORKBENCH_TABS } from './components/workbench/RightWorkbench';
 import CropModal from './components/CropModal';
 import PreviewEditModal from './components/PreviewEditModal';
 
@@ -14,6 +15,7 @@ const KnowledgeLibraryModal = React.lazy(() => import('./components/KnowledgeLib
 import { COMMANDS, isTeachingStudyCommand } from './constants/commands';
 import { useComposerController } from './hooks/useComposerController';
 import { useColumnResize } from './hooks/useColumnResize';
+import { useAutoHideScrollbars } from './hooks/useAutoHideScrollbars';
 
 const _getNowStr = () => {
   const now = new Date();
@@ -36,6 +38,7 @@ const TIPS_LIST = [
 ];
 
 export default function App() {
+  useAutoHideScrollbars();
   const [sessions, setSessions] = useState([]);
 
   // 后端加载与超时状态
@@ -54,6 +57,45 @@ export default function App() {
   const [showKnowledgeLibrary, setShowKnowledgeLibrary] = useState(false);
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [openRightTabs, setOpenRightTabs] = useState(DEFAULT_WORKBENCH_TABS);
+  const [workbenchFullscreen, setWorkbenchFullscreen] = useState(false);
+
+  const openOrFocusRightTab = (tabId) => {
+    setOpenRightTabs((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
+    setActiveRightTab(tabId);
+    setRightPanelCollapsed(false);
+    setShowMobileStatus(true);
+  };
+
+  const closeRightTab = (tabId) => {
+    setOpenRightTabs((prev) => {
+      if (prev.length <= 1) return prev;
+      const idx = prev.indexOf(tabId);
+      const next = prev.filter((id) => id !== tabId);
+      if (activeRightTab === tabId) {
+        setActiveRightTab(next[Math.max(0, idx - 1)] || next[0]);
+      }
+      return next;
+    });
+  };
+
+  const handleLaunchWorkbenchModule = (moduleId) => {
+    if (['status', 'outline', 'memory', 'ui', 'api', 'start'].includes(moduleId)) {
+      openOrFocusRightTab(moduleId);
+      return;
+    }
+    if (moduleId === 'assignments') {
+      openOrFocusRightTab('outline');
+      return;
+    }
+    if (moduleId === 'knowledge' || moduleId === 'curator' || moduleId === 'ldr') {
+      setShowKnowledgeLibrary(true);
+      return;
+    }
+    if (moduleId === 'database') {
+      setShowDbViewer(true);
+    }
+  };
   const {
     leftWidth,
     rightWidth,
@@ -1733,8 +1775,8 @@ export default function App() {
           backgroundImage: bgImage ? `url(${bgImage})` : undefined
         }}
       >
-        {/* UI 2.0 Phase 1 (ISSUE-78): 无全局顶栏三栏现代工作台（支持左右拖拽调宽与上限约束） */}
-        <main className={`main-layout three-col-shell ${draggingSide ? 'is-resizing' : ''}`}>
+        {/* UI 2.0 Phase 1 & 2 (ISSUE-78 / ISSUE-79): 无全局顶栏三栏现代工作台（支持拖拽调宽与右侧全屏） */}
+        <main className={`main-layout three-col-shell ${draggingSide ? 'is-resizing' : ''} ${workbenchFullscreen ? 'workbench-fullscreen' : ''}`}>
           {/* 左侧面板：常驻可折叠历史与导航边栏 */}
           <LeftSidebar
             collapsed={leftSidebarCollapsed}
@@ -1754,11 +1796,7 @@ export default function App() {
             activeRightTab={activeRightTab}
             onOpenKnowledgeLibrary={() => setShowKnowledgeLibrary(true)}
             onOpenDatabaseViewer={() => setShowDbViewer(true)}
-            onSelectRightTab={(tab) => {
-              setActiveRightTab(tab);
-              setRightPanelCollapsed(false);
-              setShowMobileStatus(true);
-            }}
+            onSelectRightTab={(tab) => openOrFocusRightTab(tab)}
           />
 
           {/* 左侧栏与中间栏之间的拖拽分隔条 */}
@@ -1854,14 +1892,31 @@ export default function App() {
             />
           )}
 
-          {/* 右侧面板：导师人设与课程大纲 */}
+          {/* 右侧面板：UI 2.0 Phase 2 动态多标签工作台 */}
           {!rightPanelCollapsed && (
           <div
-            className={`right-panel-container ${showMobileStatus ? 'show-mobile' : ''}`}
-            style={{ width: `${rightWidth}px` }}
+            className={`right-panel-container ${showMobileStatus ? 'show-mobile' : ''} ${workbenchFullscreen ? 'fullscreen' : ''}`}
+            style={{ width: workbenchFullscreen ? '100%' : `${rightWidth}px` }}
           >
-            {activeRightTab === 'status' && (
+            <RightWorkbench
+              openTabs={openRightTabs}
+              activeTab={activeRightTab}
+              isFullscreen={workbenchFullscreen}
+              onSelectTab={(tab) => setActiveRightTab(tab)}
+              onCloseTab={closeRightTab}
+              onOpenStartTab={() => openOrFocusRightTab('start')}
+              onLaunchModule={handleLaunchWorkbenchModule}
+              onToggleFullscreen={() => setWorkbenchFullscreen((v) => !v)}
+              onCollapse={() => {
+                setWorkbenchFullscreen(false);
+                setShowMobileStatus(false);
+                setRightPanelCollapsed(true);
+              }}
+              renderTabContent={(currentTab) => (
+                <>
+            {(currentTab === 'status' || currentTab === 'outline' || currentTab === 'memory') && (
               <StatusPanel
+                viewMode={currentTab === 'outline' ? 'outline' : (currentTab === 'memory' ? 'memory' : 'status')}
                 currentThought={currentThought}
                 affection={affection}
                 personaType={personaType}
@@ -2263,10 +2318,23 @@ export default function App() {
                 </div>
               </section>
             )}
+                </>
+              )}
+            />
             {showMobileStatus && (
-              <button className="mobile-close-btn" onClick={() => setShowMobileStatus(false)}>
-                ✖ 返回聊天
-              </button>
+              <div className="mobile-close-bar">
+                <button
+                  type="button"
+                  className="mobile-close-btn"
+                  onClick={() => setShowMobileStatus(false)}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <line x1="19" y1="12" x2="5" y2="12" />
+                    <polyline points="12 19 5 12 12 5" />
+                  </svg>
+                  <span>返回对话</span>
+                </button>
+              </div>
             )}
           </div>
           )}

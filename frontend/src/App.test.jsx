@@ -308,6 +308,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
     });
 
     render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: /课程大纲/ }));
 
     // 等待初次状态同步完毕，默认态仅显示自由探索与切换触发器，右侧栏不展示“全局日常记录文件（通用）”
     const cardTrigger = await screen.findByRole(
@@ -525,6 +526,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
 
     localStorage.setItem('atmosphere_mode', 'study');
     const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: /课程大纲/ }));
 
     // 1. Right panel shows course_progress timeline dots (after 2s initial poll)
     await waitFor(
@@ -633,6 +635,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
 
     localStorage.setItem('atmosphere_mode', 'study');
     const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: /课程大纲/ }));
 
     // Wait for status timeline load
     const lesson2Item = await screen.findByText(/课时 2 · 通神天道/, {}, { timeout: 3500 });

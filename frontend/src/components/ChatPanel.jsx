@@ -98,8 +98,10 @@ export default function ChatPanel(rawProps) {
   const [copiedMsgIdx, setCopiedMsgIdx] = React.useState(null);
   const copyTimerRef = React.useRef(null);
   const [dismissedCompressSessionId, setDismissedCompressSessionId] = React.useState(null);
-  const [openToolbarMenu, setOpenToolbarMenu] = React.useState(null); // null | 'unified'
+  const [openToolbarMenu, setOpenToolbarMenu] = React.useState(null); // null | 'unified' | 'permission'
   const [hoveredModelId, setHoveredModelId] = React.useState(null);
+  const [hoveredModelTop, setHoveredModelTop] = React.useState(0);
+  const [subDrawerOverlap, setSubDrawerOverlap] = React.useState(0);
   const toolbarSelectorRef = React.useRef(null);
 
   React.useEffect(() => () => {
@@ -1667,67 +1669,26 @@ export default function ChatPanel(rawProps) {
                 </div>
 
                 {showShortcuts && (
-                  <div
-                    className="shortcuts-popover"
-                    style={{
-                      position: 'absolute',
-                      bottom: '100%',
-                      marginBottom: '8px',
-                      left: 0,
-                      background: 'var(--bg-panel)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '8px',
-                      padding: '6px',
-                      boxShadow: 'var(--shadow-lg)',
-                      zIndex: 9999,
-                      width: '380px',
-                      maxHeight: '340px',
-                      overflowY: 'auto'
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: '6px 8px',
-                        fontSize: '11px',
-                        fontWeight: 'bold',
-                        color: 'var(--text-secondary)',
-                        borderBottom: '1px solid var(--border-color)',
-                        marginBottom: '4px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between'
-                      }}
-                    >
-                      <span>⚡ 快捷指令菜单</span>
-                      <span style={{ fontSize: '10px', opacity: 0.7 }}>点击立即执行</span>
+                  <div className="shortcuts-popover" role="menu" aria-label="快捷指令菜单">
+                    <div className="shortcuts-popover-header">
+                      <span>快捷指令</span>
+                      <span className="shortcuts-popover-hint">点击执行</span>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <div className="shortcuts-popover-list">
                       {COMMANDS.map(item => (
-                        <div
+                        <button
                           key={item.cmd}
+                          type="button"
+                          role="menuitem"
+                          className="shortcuts-popover-item"
                           onClick={() => {
                             executeSlashCommand(item.cmd);
                             setShowShortcuts(false);
                           }}
-                          style={{
-                            padding: '7px 10px',
-                            fontSize: '12px',
-                            cursor: 'pointer',
-                            borderRadius: '6px',
-                            transition: 'background 0.15s ease',
-                            display: 'grid',
-                            gridTemplateColumns: '130px 1fr',
-                            gap: '8px',
-                            alignItems: 'center'
-                          }}
-                          onMouseOver={(e) => e.currentTarget.style.background = 'var(--bg-tertiary)'}
-                          onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
                         >
-                          <span style={{ fontWeight: '600', color: 'var(--accent-pink)', fontFamily: 'monospace' }}>{item.cmd}</span>
-                          <span style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'left' }}>
-                            {item.desc}
-                          </span>
-                        </div>
+                          <span className="shortcuts-popover-cmd">{item.cmd}</span>
+                          <span className="shortcuts-popover-desc">{item.desc}</span>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -1790,9 +1751,8 @@ export default function ChatPanel(rawProps) {
                       setShowShortcuts(false);
                       setOpenToolbarMenu(prev => {
                         const next = prev === 'unified' ? null : 'unified';
-                        if (next) {
-                          setHoveredModelId(activeModelConfig?.id ?? models?.[0]?.id ?? null);
-                        }
+                        // 仅打开一级 Model 列表，悬停或点击具体模型后再展开 Thinking effort 二级抽屉（对齐 Antigravity 交互）
+                        setHoveredModelId(null);
                         return next;
                       });
                     }}
@@ -1805,19 +1765,39 @@ export default function ChatPanel(rawProps) {
                   </button>
 
                   {openToolbarMenu === 'unified' && (() => {
-                    const subModel =
-                      models?.find(m => m.id === hoveredModelId) ||
-                      activeModelConfig ||
-                      models?.[0] ||
-                      null;
+                    const subModel = hoveredModelId !== null
+                      ? (models?.find(m => m.id === hoveredModelId) || null)
+                      : null;
                     const subEffortVal = (subModel?.reasoning_effort || 'auto').toLowerCase();
 
                     return (
-                      <div className="toolbar-dual-drawer-wrap" role="menu">
-                        {/* 左翼二级抽屉：Thinking effort */}
+                      <div
+                        className={`toolbar-dual-drawer-wrap${subModel ? ' has-subdrawer' : ''}`}
+                        role="menu"
+                        onMouseLeave={() => setHoveredModelId(null)}
+                      >
+                        {/* 左翼二级抽屉：空间充足时紧贴 2px 展开，空间不足时优雅叠放于一级菜单之上 */}
                         {subModel && (
-                          <div className="toolbar-effort-subdrawer" role="menu" aria-label="Thinking effort">
-                            <div className="toolbar-drawer-header">Thinking effort</div>
+                          <div
+                            className="toolbar-effort-subdrawer"
+                            role="menu"
+                            aria-label="Thinking effort"
+                            style={{
+                              '--subdrawer-top': `${hoveredModelTop}px`,
+                              '--subdrawer-overlap': `${subDrawerOverlap}px`,
+                            }}
+                          >
+                            <div className="toolbar-drawer-header toolbar-subdrawer-header">
+                              <button
+                                type="button"
+                                className="toolbar-mobile-back-btn"
+                                onClick={() => setHoveredModelId(null)}
+                                aria-label="返回模型列表"
+                              >
+                                ‹ Model
+                              </button>
+                              <span>Thinking effort</span>
+                            </div>
                             <div className="toolbar-effort-list">
                               {REASONING_EFFORT_OPTIONS.map((opt) => {
                                 const isSelected = opt.value === subEffortVal;
@@ -1836,6 +1816,7 @@ export default function ChatPanel(rawProps) {
                                       if (onReasoningEffortChange) {
                                         onReasoningEffortChange(opt.value, subModel.id);
                                       }
+                                      setHoveredModelId(null);
                                       setOpenToolbarMenu(null);
                                     }}
                                   >
@@ -1864,9 +1845,45 @@ export default function ChatPanel(rawProps) {
                                     key={m.id}
                                     type="button"
                                     className={`toolbar-unified-model-item${isCurrent ? ' active' : ''}${isHovered ? ' hovered' : ''}`}
-                                    onMouseEnter={() => setHoveredModelId(m.id)}
-                                    onFocus={() => setHoveredModelId(m.id)}
-                                    onClick={() => {
+                                    onMouseEnter={(e) => {
+                                      setHoveredModelId(m.id);
+                                      const rowEl = e.currentTarget;
+                                      const wrapEl = rowEl.closest('.toolbar-dual-drawer-wrap');
+                                      if (wrapEl) {
+                                        const rowRect = rowEl.getBoundingClientRect();
+                                        const wrapRect = wrapEl.getBoundingClientRect();
+                                        const rawTop = Math.round(rowRect.top - wrapRect.top);
+                                        const maxTop = Math.max(0, Math.round(wrapRect.height - 196));
+                                        setHoveredModelTop(Math.max(0, Math.min(rawTop, maxTop)));
+                                        const subWidth = 152;
+                                        const neededLeft = wrapRect.left - 2 - subWidth;
+                                        const overlap = neededLeft < 10 ? Math.min(Math.round(10 - neededLeft), Math.max(0, Math.round(wrapRect.width - 24))) : 0;
+                                        setSubDrawerOverlap(overlap);
+                                      }
+                                    }}
+                                    onClick={(e) => {
+                                      // 移动端/窄屏下点击展开叠放式思考强度子菜单，桌面端点击直接切换模型
+                                      if (typeof window !== 'undefined' && window.innerWidth <= 640) {
+                                        setHoveredModelId(m.id);
+                                        const rowEl = e.currentTarget;
+                                        const wrapEl = rowEl.closest('.toolbar-dual-drawer-wrap');
+                                        if (wrapEl) {
+                                          const rowRect = rowEl.getBoundingClientRect();
+                                          const wrapRect = wrapEl.getBoundingClientRect();
+                                          const rawTop = Math.round(rowRect.top - wrapRect.top);
+                                          const maxTop = Math.max(0, Math.round(wrapRect.height - 196));
+                                          setHoveredModelTop(Math.max(0, Math.min(rawTop, maxTop)));
+                                          const subWidth = 152;
+                                          const neededLeft = wrapRect.left - 2 - subWidth;
+                                          const overlap = neededLeft < 10 ? Math.min(Math.round(10 - neededLeft), Math.max(0, Math.round(wrapRect.width - 24))) : 0;
+                                          setSubDrawerOverlap(overlap);
+                                        }
+                                        if (onModelChange && !isCurrent) {
+                                          onModelChange(m.id);
+                                        }
+                                        return;
+                                      }
+                                      setHoveredModelId(null);
                                       setOpenToolbarMenu(null);
                                       if (onModelChange && !isCurrent) {
                                         onModelChange(m.id);

@@ -300,7 +300,7 @@ describe('ChatPanel Editing Behavior Tests', () => {
 
     fireEvent.click(triggerBtn);
 
-    expect(screen.getByText('⚡ 快捷指令菜单')).toBeInTheDocument();
+    expect(screen.getByText('快捷指令')).toBeInTheDocument();
 
     COMMANDS.forEach(cmdItem => {
       expect(screen.getByText(cmdItem.cmd)).toBeInTheDocument();
@@ -1710,13 +1710,17 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       expect(triggerBtn.querySelector('svg')).toBeNull();
       expect(/\p{Extended_Pictographic}/u.test(triggerBtn.textContent)).toBe(false);
 
-      // 2. Clicking opens dual-drawer (Model main drawer + Thinking effort subdrawer) with English labels
+      // 2. Clicking opens ONLY Model main drawer first (Antigravity progressive reveal); hovering a model opens Thinking effort subdrawer
       fireEvent.click(triggerBtn);
       const wrap = container.querySelector('.toolbar-dual-drawer-wrap');
       const mainDrawer = container.querySelector('.toolbar-unified-popover');
-      const subDrawer = container.querySelector('.toolbar-effort-subdrawer');
       expect(wrap).toBeInTheDocument();
       expect(mainDrawer).toBeInTheDocument();
+      expect(container.querySelector('.toolbar-effort-subdrawer')).toBeNull();
+
+      // Hover active model to reveal Thinking effort subdrawer
+      fireEvent.mouseEnter(screen.getByRole('button', { name: /DeepSeek \(在线\)/ }));
+      const subDrawer = container.querySelector('.toolbar-effort-subdrawer');
       expect(subDrawer).toBeInTheDocument();
       expect(wrap.querySelector('svg')).toBeNull();
       expect(/\p{Extended_Pictographic}/u.test(wrap.textContent)).toBe(false);
