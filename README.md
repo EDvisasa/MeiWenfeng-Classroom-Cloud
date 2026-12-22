@@ -9,14 +9,15 @@
 **媚吻锋随身课堂**是一个完全独立运行的本地 Web 伴学与教学应用。后端基于 Python **FastAPI** 与标准 OpenAI 兼容直连客户端构建，前端采用 **React 19 + Vite 8**（并附带 `vscode-extension/` VS Code 侧边栏插件工程），通过分层上下文管线（`ContextManager`）、多轮工具执行器（`AgentExecutor`）、字符级响应拦截管道（`ResponsePipeline`）与独立教务整理引擎（`backend/curator/`），兼顾流式对话体验、跨学科课程沙盒教学、多轮后台教务整理与跨日长程记忆管理。
 
 ### 核心特性
-- ✅ **双氛围模式与人设切换** — 状态栏一键切换 **【生活 / 研学】**（日常伴读温情 vs 严肃数理/文史严谨授课）与 **【精简 / 原版】** 人设；支持多模态图片上传与剪贴板粘贴提问。
+- ✅ **UI 2.0 三栏工作台与杂志化交互体验** — 采用去顶栏三栏可拖拽布局、无框杂志化阅读流与底部实时遥测条；内置 **`light`（冷白极简）/ `paper`（暖米纸书卷）/ `dark`（深石板暗色）** 三套克制主题与全局零占位交互式双轴悬浮滚动条；右侧多标签动态工作台（含全屏切换与 `3/4/3` 模块启动台）原生嵌入知识档案库、教务整理、易错点、数据库、报文视窗与设置页；新建会话首条消息自动生成标题，支持行内重命名与摘要展开。
+- ✅ **双氛围模式、人设切换与本地操作权限分级** — 支持一键切换 **【生活 / 研学】** 与 **【精简 / 原版】** 人设，支持多模态图片上传与剪贴板粘贴提问；底部工具栏提供 **`Ask`（逐次询问）/ `Auto`（自动审核）/ `Full`（无限制）** 三档本地操作权限模式，灵活平衡沙盒安全与自动化效率。
 - ✅ **流式渲染与完整教学闭环组件** — 原生支持 Markdown GFM 表格、`KaTeX` 数学公式（`$...$` / `$$...$$`，长公式横向自适应滚动）、`<explainer>` 理论讲义卡、`<quiz>` 四选一互动测验卡、跨学科综合大作业卡（`HomeworkCard`）、沙盒 Diff 预览与课后知识总结草稿一键落盘。
 - ✅ **12 工具四类正交智能体路由** — 集成 **`[Memory]`**（4）、**`[Workspace]`**（5）、**`[Web]`**（2）、**`[Collab]`**（1）共 12 个安全工具，支持 AST 级 Bash 防注入、高危操作人工确认（`HITL`）、多步无硬编码截断探索，并在前端自动收敛为多步卡片。
 - ✅ **内置独立多轮教务整理 Agent（白提子）** — 位于 [`backend/curator/`](backend/curator)，配备 8 项独立教务沙盒工具，物理隔离主导师记忆与人设；支持流式思考展示、连续同类工具调用折叠合并、逐字节保护 `USER_OWNED` 人类笔记主权区、Git 快照与全链路线性一键回滚（磁盘 / SQLite / ChromaDB 同步还原）。
 - ✅ **严格隔离的双轨 RAG 与上下文分舱** — 默认内置零依赖本地 **ChromaDB** 向量库（可选外部 RAG API），课程知识卡片（`Classroom_Knowledge`）与历史记忆归档（`Memory_Knowledge` / `conversation_memory`）在检索范围与组装报文中彻底分家：知识卡片独立呈现于 `<retrieved_course_knowledge>` 并按来源文件聚合标头，历史对话归档纯粹保留在 `<retrieved_past_memory_archives>`；支持 `/compact` 压缩、跨日四段式记忆衰减 `/summarize` 与主动日历/时间线/关键词回溯。
 - ✅ **对称双空间课程架构、大纲进度与错题记忆曲线** — 工作区按 `data/materials/daily/default/`（日常空间）与 `data/materials/courses/<id>/`（正式课程）对称物理隔离且各自拥有独立 `.git` 仓库；支持 `/plan` 三态进度大纲与点击任意讲无缝切换、两步确认自然进阶、分级术语表（`Settings/glossary.json` 双向同步）以及错题驱动的 5 阶艾宾浩斯易错点追踪（`LDRs`）。
 - ✅ **消息级可逆治理与召回溯源** — 助手回复下方提供纯 SVG 点赞 / 可逆撤回按钮，支持一键撤回或恢复单轮副作用（`References/` 教案、术语、易错点、作业单、记忆切片与好感/课时快照），编辑重发自动 LIFO 级联回滚；点击召回气泡可审查本轮召回的记忆与讲义来源并单条管控；内置 `DatabaseViewer` 支持多维自适应筛选。
-- ✅ **多模型直连切换、思考强度控制与局域网跨屏** — 通过 UI「API 设置」与底部双抽屉选择器直连任意 OpenAI 兼容端点（DeepSeek、Gemini/Claude 兼容端点、本地 llama.cpp / LM Studio / Ollama），支持按模型持久化思考强度（`Auto` / `Off` / `Low` / `Medium` / `High`）与 `400` 自动降级；后端统一 `http_client.py` 自动为回环与局域网端点绕过系统代理（兼容 Sparkle / TUN），同时保留公网 API 代理通道；内置局域网 IP 白名单支持手机/平板同 Wi-Fi 访问。
+- ✅ **多模型直连切换、思考强度控制与局域网跨屏** — 通过右侧工作台「模型与 API」标签页与底部渐进式重叠抽屉直连任意 OpenAI 兼容端点（DeepSeek、Gemini/Claude 兼容端点、本地 llama.cpp / LM Studio / Ollama），支持按模型持久化思考强度（`Auto` / `Off` / `Low` / `Medium` / `High`）与 `400` 自动降级；后端统一 `http_client.py` 自动为回环与局域网端点绕过系统代理（兼容 Sparkle / TUN），同时保留公网 API 代理通道；内置局域网 IP 白名单支持手机/平板同 Wi-Fi 访问。
 
 ---
 
@@ -52,16 +53,21 @@ MeiWenfeng-Classroom/
 │   ├── tests/                        # pytest 自动化测试套件（SQLite + ChromaDB + data/materials 三重物理隔离）
 │   ├── classroom.db                  # [运行期自动生成，.gitignore 屏蔽] 本地 SQLite 数据库
 │   └── rag_index/                    # [运行期自动生成，.gitignore 屏蔽] Chroma 向量与模型缓存
-├── frontend/                         # React + Vite 前端工作台
+├── frontend/                         # React + Vite 前端工作台（UI 2.0 三栏架构）
+│   ├── AGENTS.md                     # 前端 UI 2.0 审美标准与交互防退化铁律
 │   ├── src/
 │   │   ├── components/               # ChatPanel / StatusPanel / DatabaseViewer / PreviewEditModal
-│   │   │                             # KnowledgeLibraryModal / MissionProposalCard / QuizBlock / FileTree / CropModal
+│   │   │   ├── layout/               # ↳ LeftSidebar（左侧品牌导航与历史会话分栏）
+│   │   │   ├── workbench/            # ↳ RightWorkbench / LauncherGrid / PayloadTabPanel（右侧多标签工作台）
+│   │   │   └── ...                   # ↳ KnowledgeLibraryModal / MissionProposalCard / QuizBlock / FileTree / CropModal
+│   │   ├── hooks/                    # useColumnResize / useAutoHideScrollbars / useComposerController
 │   │   ├── constants/commands.js     # 全局斜杠指令表 (SSOT)
 │   │   ├── services/                 # commandDispatcher（指令分发）与 rollbackService（消息回滚）
 │   │   ├── utils/                    # markdownPlugins.js / blockParser.js / cropImage.js
+│   │   ├── styles/                   # base-and-chat.css / components-and-cards.css / curator-and-toolbar.css
 │   │   ├── config.js                 # 跨端动态 API 寻址配置
 │   │   ├── App.jsx                   # 主布局入口
-│   │   └── index.css                 # 主题样式
+│   │   └── index.css                 # 主题样式入口
 │   ├── package.json                  # 前端脚本与依赖（含 Vitest 单测）
 │   └── vite.config.js                # Vite 配置（绑定 0.0.0.0:12703）
 ├── vscode-extension/                 # VS Code 侧边栏 Webview 插件工程
@@ -138,7 +144,7 @@ npm --prefix frontend run dev
 > 💡 **局域网跨屏访问**：项目默认内置局域网 IP 白名单校验，允许本机及 `192.168.x.x` / `10.x.x.x` / `172.16-31.x.x` 内网网段访问，可通过同 Wi-Fi 下的手机浏览器直接打开 `http://你的电脑局域网IP:12703`。
 
 ### 第三步：API 与路径配置
-- 大模型的 Base URL、API Key、默认模型名以及 **自定义最大上下文 Tokens** 均可直接在网页右上角的 **「API 设置」** 弹窗中配置并即时生效。
+- 大模型的 Base URL、API Key、默认模型名以及 **自定义最大上下文 Tokens** 均可直接在右侧工作台 **「开始 → 模型与 API」** 标签页（或左下角快捷入口）中配置并即时生效。
 - 如需自定义服务端口、HuggingFace 缓存路径、本地角色立绘目录（`IMAGE_DIR`）或原始/精简人设同步目录（`PERSONA_SOURCE_DIR` / `PERSONA_SIMPLIFIED_OUTPUT_DIR`），请编辑根目录 `.env`（参数说明见 [`.env.example`](.env.example)）。
 
 ---
@@ -169,9 +175,10 @@ npm --prefix frontend run dev
 - **可插拔向量后端**：默认内置即开即用的 ChromaDB；亦可在前端「API 设置」接入自定义外部 RAG API（`external`）。
 - **动态遗忘曲线与会话防溢出**：支持自动阈值触发 / 手动 `/compact` 会话历史滚动浓缩，以及 `/summarize` 按日跨阶段提炼浓缩长期记忆。
 
-### 🖥️ 双栏教研工作台与交互卡片
-- **全能知识档案库（`KnowledgeLibraryModal`）**：支持按课题浏览、在线预览编辑（`PreviewEditModal`）、悬停渐隐内联删除（联动清理向量与记录 Git 快照）、易错点复习追踪（`LDRs`）与白提子教务整理工作台。
-- **学习状态闭环（`StatusPanel`）**：集中呈现当前课题、`/plan` 灰/蓝/绿三态进度条与点击切讲、滞留作业提醒、ZPD 难度系数、好感度阻尼与不应期状态，以及【生活 / 研学】与【精简 / 原版】快捷切换；右上角内置 Token 消耗指示、实时组装报文视窗与多维筛选 `DatabaseViewer`。
+### 🖥️ UI 2.0 三栏教研工作台与模块化标签页
+- **三栏可拖拽与杂志化阅读流**：左侧栏收拢品牌徽标、「小白有话说」与「日常伴读」历史会话（支持首句自动拟题、行内重命名/删除与摘要展开）；中栏采用无框杂志化阅读流与底部实时遥测条；三栏边界及内嵌侧栏均支持拖拽调宽，原生滚动条全量 0px 隐藏并由交互式双轴悬浮滚动条接管。
+- **右侧动态多标签工作台（`RightWorkbench` & `LauncherGrid`）**：启动台按 **课堂与导师**（导师状态 / 课程大纲 / 记忆中枢）、**知识与教务**（知识档案库 / 教务整理 / 易错点 LDR / 数据库查看器）、**系统与配置**（模型与 API / 外观与主题 / 报文视窗）三组归类，所有模块均以去重标题头的内嵌标签页形态运行，支持一键全屏展开。
+- **知识档案与微交互闭环**：知识档案库内嵌预览/编辑合一（右上角铅笔 ↔ 保存自动切回预览并自动淡出提示）、悬停内联删除联动 RAG/Git；教务整理（白提子）与易错点（LDR）各自独占单窗格；数据库查看器内置多维自适应筛选与输入框内嵌 SVG 检索/重置控件。
 
 ---
 
@@ -222,12 +229,13 @@ npm --prefix frontend run build
 ### 工程文档与 AI 协作寻址
 接手二次开发或使用 AI 智能体协作时，请先阅读以下权威入口：
 - **[`AGENTS.md`](AGENTS.md)**：智能体进入仓库的最高寻址路由表与交接自检协议。
+- **[`frontend/AGENTS.md`](frontend/AGENTS.md)**：前端 UI 2.0 审美标准、组件微交互规范与视觉防退化铁律。
 - **[`docs/GLOSSARY.md`](docs/GLOSSARY.md)**：全工程通用语言字典与“严肃教学底座 vs 角色扮演系统”双领域隔离法则。
 - **[`docs/00_doc_guidelines.md`](docs/00_doc_guidelines.md)**：文档分级存储规范、YAML 元数据与 ASCII 文件命名铁律。
 - **[`docs/01_dev_and_test_guide.md`](docs/01_dev_and_test_guide.md)**：TDD 规范、测试速度准则与数据库/工作区防污染守卫。
-- **[`docs/planning/`](docs/planning)**：演进路线图（`00_project_roadmap.md`）、冲刺任务卡（`01_sprint_tasks.md`）、工作区与教务整理蓝图（`05_workspace_curator_and_homework_arch.md`）、缺陷追踪（`bug-tracker.md`）与变更日志（`CHANGELOG.md`）。
+- **[`docs/planning/`](docs/planning)**：演进路线图（`00_project_roadmap.md`）、冲刺任务卡（`01_sprint_tasks.md`）、工作区与教务整理蓝图（`05_workspace_curator_and_homework_arch.md`）、UI 2.0 三栏工作台蓝图（`06_ui_2_0_workbench_arch.md`）、缺陷追踪（`bug-tracker.md`）与变更日志（`CHANGELOG.md`）。
 - **[`docs/architecture/`](docs/architecture)**：长期生效的单文件 HTML 系统架构决策记录（`ADR-000` ~ `ADR-014`）。
 
 ---
 
-*最后更新: 2026-12-11*
+*最后更新: 2026-12-23*
