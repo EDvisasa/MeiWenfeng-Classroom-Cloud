@@ -409,21 +409,21 @@ def init_db():
             "INSERT INTO rag_config (id, backend_type, ragflow_url, ragflow_key, external_url, external_key) VALUES (1, 'chromadb', 'http://localhost/api/v1', '', '', '')"
         )
 
-    # 初始化默认模型 (统一指向 LiteLLM 本地网关)
-    default_models = [
-        ("DeepSeek (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 1, "deepseek-chat"),
-        ("Gemini-Pro (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 0, "gemini-3.1-pro-preview"),
-        ("Qwen-Local (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 0, "qwen-local"),
-        ("Claude-Sonnet (网关)", "openai", "http://127.0.0.1:12704/v1", "sk-local-gateway", 0, "claude-3-sonnet")
-    ]
-    for name, protocol, base_url, api_key, is_active, selected_model_id in default_models:
-        try:
-            cursor.execute(
-                "INSERT OR IGNORE INTO model_config (name, protocol, base_url, api_key, is_active, selected_model_id) VALUES (?, ?, ?, ?, ?, ?)",
-                (name, protocol, base_url, api_key, is_active, selected_model_id)
-            )
-        except sqlite3.Error:
-            pass
+    # 仅在空库首次初始化时写入默认 OpenAI 兼容直连模型模板（已下线 LiteLLM 本地网关）
+    cursor.execute("SELECT COUNT(*) FROM model_config")
+    if cursor.fetchone()[0] == 0:
+        default_models = [
+            ("DeepSeek (在线)", "openai", "https://api.deepseek.com/v1", "", 1, "deepseek-chat"),
+            ("Local OpenAI-Compatible", "openai", "http://127.0.0.1:8080/v1", "no-key-required", 0, "local-model"),
+        ]
+        for name, protocol, base_url, api_key, is_active, selected_model_id in default_models:
+            try:
+                cursor.execute(
+                    "INSERT OR IGNORE INTO model_config (name, protocol, base_url, api_key, is_active, selected_model_id) VALUES (?, ?, ?, ?, ?, ?)",
+                    (name, protocol, base_url, api_key, is_active, selected_model_id)
+                )
+            except sqlite3.Error:
+                pass
 
 
     # 初始化课程大纲（如果为空）

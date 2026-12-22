@@ -52,11 +52,11 @@ def stream_chat(
 ) -> Generator[str, None, None]:
     """
     流式对话接口路由器。
-    通过内置 LiteLLM 网关统一使用 OpenAI 格式发送请求。
+    通过标准 OpenAI 兼容协议直连云端或本地推理端点（经 http_client.py 自动绕过本地代理）。
     """
     model_info = get_active_model()
     base_url = model_info["base_url"]
-    api_key = model_info["api_key"] or "sk-local-gateway"
+    api_key = model_info["api_key"] or "no-key-required"
     model_name = model_info["name"]
     selected_model_id = model_info.get("selected_model_id")
 
@@ -65,12 +65,12 @@ def stream_chat(
         model_id_api = selected_model_id
     else:
         # 降级：给个安全的默认值
-        model_id_api = "deepseek/deepseek-chat" if "deepseek" in model_name.lower() else "gemini/gemini-3.1-pro-preview"
+        model_id_api = "deepseek-chat" if "deepseek" in model_name.lower() else "gpt-4o-mini"
 
     from backend.services.context_manager import assemble_messages
     formatted_messages = assemble_messages(messages, system_prompt)
 
-    logger.info(f"Routing chat through LiteLLM Gateway for: {model_name} (URL: {base_url}, ID: {model_id_api})")
+    logger.info(f"Routing chat directly via OpenAI-compatible client for: {model_name} (URL: {base_url}, ID: {model_id_api})")
 
     try:
         # Avoid IPv6 connection issues on Windows with httpx by mapping localhost to 127.0.0.1
@@ -88,5 +88,5 @@ def stream_chat(
         yield from executor.run(formatted_messages, max_tokens=max_tokens, stream_controller=stream_controller)
 
     except Exception as e:
-        logger.error(f"Error during stream chat via LiteLLM: {e}", exc_info=True)
-        yield {"type": "text", "text": f"[后端错误] 无法连接到内置网关或大模型 {model_name} API。错误详情: {str(e)}"}
+        logger.error(f"Error during stream chat for {model_name}: {e}", exc_info=True)
+        yield {"type": "text", "text": f"[后端错误] 无法连接到大模型 {model_name} API。错误详情: {str(e)}"}

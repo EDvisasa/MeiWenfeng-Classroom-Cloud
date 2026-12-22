@@ -6,7 +6,7 @@
 
 ## 📖 项目简介
 
-**媚吻锋随身课堂**是一个完全独立运行的本地 Web 伴学与教学应用。后端基于 Python **FastAPI** 与可插拔 **LiteLLM** 网关构建，前端采用 **React 19 + Vite 8**（并附带 `vscode-extension/` VS Code 侧边栏插件工程），通过分层上下文管线（`ContextManager`）、多轮工具执行器（`AgentExecutor`）、字符级响应拦截管道（`ResponsePipeline`）与独立教务整理引擎（`backend/curator/`），兼顾流式对话体验、跨学科课程沙盒教学、多轮后台教务整理与跨日长程记忆管理。
+**媚吻锋随身课堂**是一个完全独立运行的本地 Web 伴学与教学应用。后端基于 Python **FastAPI** 与标准 OpenAI 兼容直连客户端构建，前端采用 **React 19 + Vite 8**（并附带 `vscode-extension/` VS Code 侧边栏插件工程），通过分层上下文管线（`ContextManager`）、多轮工具执行器（`AgentExecutor`）、字符级响应拦截管道（`ResponsePipeline`）与独立教务整理引擎（`backend/curator/`），兼顾流式对话体验、跨学科课程沙盒教学、多轮后台教务整理与跨日长程记忆管理。
 
 ### 核心特性
 - ✅ **双氛围模式与人设切换** — 状态栏一键切换 **【生活 / 研学】**（日常伴读温情 vs 严肃数理/文史严谨授课）与 **【精简 / 原版】** 人设；支持多模态图片上传与剪贴板粘贴提问。
@@ -16,7 +16,7 @@
 - ✅ **严格隔离的双轨 RAG 与上下文分舱** — 默认内置零依赖本地 **ChromaDB** 向量库（可选外部 RAG API），课程知识卡片（`Classroom_Knowledge`）与历史记忆归档（`Memory_Knowledge` / `conversation_memory`）在检索范围与组装报文中彻底分家：知识卡片独立呈现于 `<retrieved_course_knowledge>` 并按来源文件聚合标头，历史对话归档纯粹保留在 `<retrieved_past_memory_archives>`；支持 `/compact` 压缩、跨日四段式记忆衰减 `/summarize` 与主动日历/时间线/关键词回溯。
 - ✅ **对称双空间课程架构、大纲进度与错题记忆曲线** — 工作区按 `data/materials/daily/default/`（日常空间）与 `data/materials/courses/<id>/`（正式课程）对称物理隔离且各自拥有独立 `.git` 仓库；支持 `/plan` 三态进度大纲与点击任意讲无缝切换、两步确认自然进阶、分级术语表（`Settings/glossary.json` 双向同步）以及错题驱动的 5 阶艾宾浩斯易错点追踪（`LDRs`）。
 - ✅ **消息级可逆治理与召回溯源** — 助手回复下方提供纯 SVG 点赞 / 可逆撤回按钮，支持一键撤回或恢复单轮副作用（`References/` 教案、术语、易错点、作业单、记忆切片与好感/课时快照），编辑重发自动 LIFO 级联回滚；点击召回气泡可审查本轮召回的记忆与讲义来源并单条管控；内置 `DatabaseViewer` 支持多维自适应筛选。
-- ✅ **多模型切换、本机直连防代理劫持与局域网跨屏** — 通过 LiteLLM 与 UI「API 设置」支持 DeepSeek、OpenAI 兼容接口、本地 Ollama / llama.cpp 及 Claude / Gemini；后端统一 `http_client.py` 自动为回环与局域网端点绕过系统代理（兼容 Sparkle / TUN），同时保留公网 API 代理通道；内置局域网 IP 白名单支持手机/平板同 Wi-Fi 访问。
+- ✅ **多模型直连切换、思考强度控制与局域网跨屏** — 通过 UI「API 设置」与底部双抽屉选择器直连任意 OpenAI 兼容端点（DeepSeek、Gemini/Claude 兼容端点、本地 llama.cpp / LM Studio / Ollama），支持按模型持久化思考强度（`Auto` / `Off` / `Low` / `Medium` / `High`）与 `400` 自动降级；后端统一 `http_client.py` 自动为回环与局域网端点绕过系统代理（兼容 Sparkle / TUN），同时保留公网 API 代理通道；内置局域网 IP 白名单支持手机/平板同 Wi-Fi 访问。
 
 ---
 
@@ -27,7 +27,6 @@ MeiWenfeng-Classroom/
 ├── backend/                          # Python FastAPI 后端
 │   ├── main.py                       # 应用入口、本地免代理环境初始化、CORS 与局域网 IP 白名单
 │   ├── database.py                   # SQLite Schema 初始化、渐进迁移与连接管理
-│   ├── litellm_config.yaml           # LiteLLM 代理网关模型路由配置
 │   ├── mcp_server.py                 # FastMCP 服务接口（暴露记忆检索与当前课程读取）
 │   ├── requirements.txt              # Python 核心依赖声明
 │   ├── curator/                      # 独立教务整理子工程（白提子，物理隔离主导师记忆）
@@ -100,7 +99,7 @@ MeiWenfeng-Classroom/
 - **Node.js**（推荐 `18+`）
 - **Python**（推荐 `3.10+`，已验证兼容 Python `3.13`）
 - **模型配置**：准备可用的 OpenAI 兼容 API Key（如 DeepSeek 等），或本地运行 **Ollama / llama.cpp** 服务。
-- **网络环境说明**：日常运行与本地/局域网模型对话无需代理（系统默认关闭 LiteLLM 遥测，并自动对 `127.0.0.1` / `localhost` / 局域网段绕过 Sparkle 等系统代理）；仅在**首次使用本地向量检索自动下载 HuggingFace 嵌入模型**或直连海外公网 API 时需确保网络可达，模型缓存后即可离线使用。
+- **网络环境说明**：日常运行与本地/局域网模型对话无需代理（系统自动对 `127.0.0.1` / `localhost` / 局域网段绕过 Sparkle 等系统代理）；仅在**首次使用本地向量检索自动下载 HuggingFace 嵌入模型**或直连海外公网 API 时需确保网络可达，模型缓存后即可离线使用。
 
 ### 第一步：获取代码
 
@@ -116,11 +115,10 @@ cd MeiWenfeng-Classroom-Cloud
 1. 若缺少 `.env`，自动复制 [`.env.example`](.env.example) 生成初始配置；
 2. 自动创建并校验 `.venv` 虚拟环境，按需安装 [`backend/requirements.txt`](backend/requirements.txt)；
 3. 自动检测并按需补充 [`frontend/package.json`](frontend/package.json) 依赖；
-4. 自动清理占用 `12701` / `12703` / `12704` 端口的残留进程并配置本机 `NO_PROXY`；
-5. 通过 `concurrently` 在单窗口内并发拉起三个核心服务：
+4. 自动清理占用 `12701` / `12703` 端口的残留进程并配置本机 `NO_PROXY`；
+5. 通过 `concurrently` 在单窗口内并发拉起两个核心服务：
    - **前端 Vite 界面**：`http://localhost:12703/`
    - **FastAPI 后端服务**：`http://127.0.0.1:12701`
-   - **LiteLLM 代理网关**：`http://127.0.0.1:12704`
 
 #### 方式 B：手动命令行启动（跨平台适用）
 
@@ -132,10 +130,9 @@ python -m venv .venv
 # macOS/Linux: .venv/bin/pip install -r backend/requirements.txt
 npm --prefix frontend install
 
-# 2. 分别启动后端、前端与 LiteLLM 代理（建议使用虚拟环境中的可执行文件）
+# 2. 分别启动后端与前端（建议使用虚拟环境中的可执行文件）
 python -m backend.main
 npm --prefix frontend run dev
-litellm --config backend/litellm_config.yaml --port 12704 --telemetry False
 ```
 
 > 💡 **局域网跨屏访问**：项目默认内置局域网 IP 白名单校验，允许本机及 `192.168.x.x` / `10.x.x.x` / `172.16-31.x.x` 内网网段访问，可通过同 Wi-Fi 下的手机浏览器直接打开 `http://你的电脑局域网IP:12703`。

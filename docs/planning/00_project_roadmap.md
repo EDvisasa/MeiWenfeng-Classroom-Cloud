@@ -22,16 +22,14 @@ domain: project-planning
 | UI 布局 | **三栏 IDE 式**：左(文件树) / 中(对话授课区) / 右(状态面板) |
 | 交互特色 | **斜体灰色动作描写**，好感度隐性化处理 |
 
-## 二、多模型支持矩阵与统一网关架构
+## 二、多模型支持矩阵与直连客户端架构
 
-当前系统采用 **LiteLLM 本地网关 (端口 12704)** 实现多模型负载统一分发，严格对齐系统预置默认模型：
+系统已下线重型 LiteLLM 本地代理进程，改由后端标准 `openai` SDK（经 `http_client.py` 统一构建）直连任意 OpenAI 兼容云端或本地推理端点：
 
-| 模型配置名称 | 接口协议 | 默认地址 / 承载机制 | 选型与说明 |
+| 模型类别 | 接口协议 | 示例地址 | 选型与说明 |
 |---|---|---|---|
-| DeepSeek (网关) | OpenAI 兼容 | `http://127.0.0.1:12704/v1` | 主力云端大模型 (`deepseek-chat`)，通过 LiteLLM 网关分发 |
-| Gemini-Pro (网关) | OpenAI 兼容 | `http://127.0.0.1:12704/v1` | 备用云端多模态模型 (`gemini-3.1-pro-preview`) |
-| Qwen-Local (网关) | OpenAI 兼容 | `http://127.0.0.1:12704/v1` | 本地自部署通义千问模型 (`qwen-local`) |
-| Claude-Sonnet (网关) | OpenAI 兼容 | `http://127.0.0.1:12704/v1` | 高阶编码与深度推理模型 (`claude-3-sonnet`) |
+| 云端大模型 | OpenAI 兼容 | `https://api.deepseek.com/v1` 等 | 支持 DeepSeek、Gemini/Claude 兼容端点及各类中转/公益站 |
+| 本地推理引擎 | OpenAI 兼容 | `http://127.0.0.1:8080/v1` 等 | 支持 llama.cpp / LM Studio / Ollama / 自研推理服务，自动绕过系统代理 |
 
 > 💡 **架构注记**：系统底层具备统一的本地/内网直连绕过代理机制（`http_client.py` 针对 `127.0.0.1` / `localhost` / 内网段禁用代理环境变量，公网域名保持走系统代理如 Sparkle），且支持按模型持久化 `reasoning_effort`（思考强度）双轨透传与 `400` 自动降级重试。
 

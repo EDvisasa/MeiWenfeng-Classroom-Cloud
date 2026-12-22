@@ -1,8 +1,6 @@
 @echo off
 chcp 65001 > nul
 set PYTHONUTF8=1
-set LITELLM_LOCAL_MODEL_COST_MAP=True
-set LITELLM_TELEMETRY=False
 set HF_HUB_DISABLE_TELEMETRY=1
 if defined NO_PROXY (
   set "NO_PROXY=%NO_PROXY%,127.0.0.1,localhost,::1"
@@ -34,7 +32,7 @@ if not exist .venv\Scripts\python.exe (
 )
 
 rem Fast-check backend dependencies (<3s import check of core frameworks)
-.venv\Scripts\python.exe -c "import fastapi, uvicorn, chromadb, litellm, pydantic, httpx" >nul 2>&1
+.venv\Scripts\python.exe -c "import fastapi, uvicorn, chromadb, openai, pydantic, httpx" >nul 2>&1
 if %errorlevel% equ 0 (
     echo [OK] Backend dependencies verified - fast check passed.
     goto deps_ok
@@ -71,22 +69,17 @@ for /f "tokens=5" %%a in ('%SystemRoot%\System32\netstat.exe -aon ^| find ":1270
     echo Killing zombie process holding port 12703 PID %%a
     %SystemRoot%\System32\taskkill.exe /f /t /pid %%a >nul 2>&1
 )
-for /f "tokens=5" %%a in ('%SystemRoot%\System32\netstat.exe -aon ^| find ":12704" ^| find "LISTENING"') do (
-    echo Killing zombie process holding port 12704 PID %%a
-    %SystemRoot%\System32\taskkill.exe /f /t /pid %%a >nul 2>&1
-)
 
 rem 5. Start core services using concurrently
 echo ==========================================
 echo Starting core services concurrently in a single window...
 echo Frontend will run at http://localhost:12703/
 echo Backend will run at http://127.0.0.1:12701
-echo LiteLLM Gateway will run at http://127.0.0.1:12704
 echo.
 echo * Press Ctrl+C to stop all services safely. *
 echo ==========================================
 
-call npx --prefer-offline concurrently -n "FastAPI,React,LiteLLM" -c "bgBlue.bold,bgCyan.bold,bgYellow.bold" --kill-others ".venv\Scripts\python.exe -m backend.main" "cd frontend && npm run dev" ".venv\Scripts\litellm.exe --config backend/litellm_config.yaml --port 12704 --telemetry False"
+call npx --prefer-offline concurrently -n "FastAPI,React" -c "bgBlue.bold,bgCyan.bold" --kill-others ".venv\Scripts\python.exe -m backend.main" "cd frontend && npm run dev"
 
 pause
 
