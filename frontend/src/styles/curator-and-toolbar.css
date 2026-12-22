@@ -770,6 +770,73 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 2px;
+}
+
+.toolbar-permission-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: 268px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.06);
+  z-index: 95;
+  animation: toolbarMenuFadeIn 0.14s ease-out;
+}
+
+.toolbar-permission-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toolbar-permission-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.toolbar-permission-item:hover {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.toolbar-permission-item.active {
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+
+.toolbar-permission-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toolbar-permission-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.toolbar-permission-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.35;
 }
 
 .toolbar-model-trigger {

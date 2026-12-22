@@ -1775,4 +1775,31 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
     expect(writeText).toHaveBeenCalledWith('这是干净的正文回答。');
     expect(screen.getByRole('button', { name: '已复制' })).toBeInTheDocument();
   });
+
+  it('TDD 38: renders minimalist 3-tier Local Permissions switcher (Review / Auto / Turbo) and invokes onPermissionModeChange', () => {
+    const onPermissionModeChange = vi.fn();
+    const { container } = render(
+      <ChatPanel
+        {...makeBaseProps({
+          permissionMode: 'review',
+          onPermissionModeChange,
+        })}
+      />
+    );
+
+    const permTrigger = screen.getByRole('button', { name: '切换终端执行权限' });
+    expect(permTrigger.textContent).toContain('Review');
+    expect(permTrigger.querySelector('svg')).toBeNull();
+    expect(/\p{Extended_Pictographic}/u.test(permTrigger.textContent)).toBe(false);
+
+    fireEvent.click(permTrigger);
+    const popover = container.querySelector('.toolbar-permission-popover');
+    expect(popover).toBeInTheDocument();
+    expect(popover.textContent).toContain('Local Permissions');
+    expect(/\p{Extended_Pictographic}/u.test(popover.textContent)).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Auto/ }));
+    expect(onPermissionModeChange).toHaveBeenCalledWith('auto');
+    expect(container.querySelector('.toolbar-permission-popover')).not.toBeInTheDocument();
+  });
 });

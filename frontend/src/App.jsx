@@ -52,6 +52,15 @@ export default function App() {
   const [showKnowledgeLibrary, setShowKnowledgeLibrary] = useState(false);
   const [initialDbTable, setInitialDbTable] = useState(null);
   const [autoSummarize, setAutoSummarize] = useState(() => localStorage.getItem('classroom_auto_summarize') !== 'false');
+  const [permissionMode, setPermissionMode] = useState(() => {
+    const saved = localStorage.getItem('classroom_permission_mode');
+    return ['review', 'auto', 'turbo'].includes(saved) ? saved : 'review';
+  });
+  const handlePermissionModeChange = (mode) => {
+    const safeMode = ['review', 'auto', 'turbo'].includes(mode) ? mode : 'review';
+    setPermissionMode(safeMode);
+    localStorage.setItem('classroom_permission_mode', safeMode);
+  };
   const [memoryStatus, setMemoryStatus] = useState({
     uncompacted_count: 0,
     cross_session_uncompacted_count: 0,
@@ -1287,7 +1296,8 @@ export default function App() {
           selection_end_line: selectionEndLine,
           selected_text: selectedText,
           custom_max_tokens: maxTokens,
-          auto_summarize: autoSummarize
+          auto_summarize: autoSummarize,
+          permission_mode: permissionMode
         })
       });
 
@@ -1812,6 +1822,8 @@ export default function App() {
               activeModel,
               onModelChange: handleModelChange,
               onReasoningEffortChange: handleReasoningEffortChange,
+              permissionMode,
+              onPermissionModeChange: handlePermissionModeChange,
             }}
             sessionCtrl={{
               messages,

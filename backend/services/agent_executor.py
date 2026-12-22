@@ -160,9 +160,15 @@ class OpenAILLMClient:
 
 
 class AgentExecutor:
-    def __init__(self, llm_client: LLMClientProtocol, max_iterations: Optional[int] = None):
+    def __init__(
+        self,
+        llm_client: LLMClientProtocol,
+        max_iterations: Optional[int] = None,
+        permission_mode: str = "review",
+    ):
         self.llm_client = llm_client
         self.max_iterations = max_iterations
+        self.permission_mode = permission_mode
 
     def run(self, messages: List[Dict[str, Any]], **kwargs) -> Generator[Dict[str, Any], None, None]:
         current_messages = messages.copy()
@@ -232,7 +238,7 @@ class AgentExecutor:
             current_messages.append(assistant_msg)
 
             # 3. Pipeline Stage 3: Execute tools
-            engine = ToolExecutionEngine()
+            engine = ToolExecutionEngine(permission_mode=self.permission_mode)
             for event in engine.execute_tools(parsed_tools):
                 if event["type"] == "tool_results":
                     for res in event["results"]:

@@ -48,7 +48,8 @@ def stream_chat(
     messages: List[Dict[str, str]],
     system_prompt: str,
     max_tokens: int = 8192,
-    stream_controller: Optional[Any] = None
+    stream_controller: Optional[Any] = None,
+    permission_mode: str = "review",
 ) -> Generator[str, None, None]:
     """
     流式对话接口路由器。
@@ -83,7 +84,7 @@ def stream_chat(
             model_id=model_id_api,
             reasoning_effort=reasoning_effort,
         )
-        executor = AgentExecutor(llm_client=llm_client)
+        executor = AgentExecutor(llm_client=llm_client, permission_mode=permission_mode)
 
         yield from executor.run(formatted_messages, max_tokens=max_tokens, stream_controller=stream_controller)
 

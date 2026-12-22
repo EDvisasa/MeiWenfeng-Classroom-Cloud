@@ -39,6 +39,7 @@ class ChatRequest(BaseModel):
     custom_max_tokens: Optional[int] = 8192
     auto_summarize: Optional[bool] = True
     dry_run: Optional[bool] = False
+    permission_mode: Optional[str] = "review"
 
 def _build_full_system_prompt(payload: ChatRequest, original_last_user_msg: str):
     from backend.services.context_manager import build_base_system_prompt
@@ -329,7 +330,8 @@ def send_message(payload: ChatRequest):
                 final_messages_for_llm,
                 system_prompt,
                 max_tokens=payload.custom_max_tokens,
-                stream_controller=controller
+                stream_controller=controller,
+                permission_mode=payload.permission_mode or "review",
             )
             yield from pipeline.process_stream(content_stream)
         except GeneratorExit:

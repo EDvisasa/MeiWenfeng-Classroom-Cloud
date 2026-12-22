@@ -1,12 +1,101 @@
+import os
+import re
+import shlex
 import uuid
 import concurrent.futures
-from typing import Dict, Any, List, Generator
+from typing import Dict, Any, List, Generator, Optional
 
 # Import the registry directly
 from backend.services.agent_tools import TOOL_REGISTRY
 
+VALID_PERMISSION_MODES = ("review", "auto", "turbo")
+
+_CHAIN_OR_REDIRECT_PATTERN = re.compile(r"(&&|\|\||;|\||>|>>|\$\(|`)")
+_SAFE_AUTO_BINARIES = frozenset({
+    "pytest", "python", "python3", "node", "ls", "dir", "pwd", "echo", "which", "where",
+})
+_SAFE_AUTO_GIT_SUBCMDS = frozenset({"status", "diff", "log", "show"})
+
+
+def normalize_permission_mode(mode: Optional[str]) -> str:
+    raw = str(mode or "review").strip().lower()
+    return raw if raw in VALID_PERMISSION_MODES else "review"
+
+
+def is_safe_auto_bash_command(command: str) -> bool:
+    """Auto 模式下允许免弹窗自动放行的安全只读/测试命令白名单。"""
+    cmd = (command or "").strip()
+    if not cmd or _CHAIN_OR_REDIRECT_PATTERN.search(cmd):
+        return False
+
+    try:
+        tokens = shlex.split(cmd, posix=True)
+    except ValueError:
+        return False
+    if not tokens:
+        return False
+
+    base = os.path.basename(tokens[0]).lower()
+    if base.endswith(".exe"):
+        base = base[:-4]
+
+    if base in _SAFE_AUTO_BINARIES:
+        # Guard against inline destructive python -c / node -e
+        if base in ("python", "python3") and any(t in ("-c", "-m") for t in tokens[1:]):
+            # Allow `python -m pytest ...` and `python -m unittest ...`
+            if "-m" in tokens[1:]:
+                m_idx = tokens.index("-m")
+                mod = tokens[m_idx + 1].lower() if m_idx + 1 < len(tokens) else ""
+                return mod in ("pytest", "unittest")
+            return False
+        if base == "node" and any(t in ("-e", "--eval") for t in tokens[1:]):
+            return False
+        return True
+
+    if base == "git" and len(tokens) >= 2:
+        sub = tokens[1].lower()
+        if sub in _SAFE_AUTO_GIT_SUBCMDS:
+            return True
+        if sub == "branch" and not any(t in ("-d", "-D", "--delete", "-m", "-M") for t in tokens[2:]):
+            return True
+        return False
+
+    if base == "npm" and len(tokens) >= 2 and tokens[1].lower() in ("test", "run"):
+        if tokens[1].lower() == "test":
+            return True
+        return len(tokens) >= 3 and tokens[2].lower() in ("test", "build", "lint")
+
+    if base == "npx" and len(tokens) >= 2 and tokens[1].lower() in ("vitest", "jest", "tsc"):
+        return True
+
+    return False
+
+
+def should_require_approval(
+    tool_name: str,
+    tool_obj: Any,
+    param: Optional[Dict[str, Any]],
+    permission_mode: Optional[str] = "review",
+) -> bool:
+    """根据三档权限决定工具是否需要 HITL 人工弹窗审核。"""
+    if tool_obj and getattr(tool_obj, "is_safe", True):
+        return False
+
+    mode = normalize_permission_mode(permission_mode)
+    if mode == "turbo":
+        return False
+    if mode == "auto" and tool_name == "execute_bash":
+        cmd = (param or {}).get("command", "")
+        if is_safe_auto_bash_command(cmd):
+            return False
+    return True
+
+
 class ToolExecutionEngine:
     """Executes agent tools safely and concurrently, yielding events for the frontend."""
+
+    def __init__(self, permission_mode: str = "review"):
+        self.permission_mode = normalize_permission_mode(permission_mode)
     
     def _format_command_str(self, t_name: str, t_param: dict) -> str:
         if t_name == "read_file":
@@ -76,9 +165,9 @@ class ToolExecutionEngine:
             name = t["name"]
             tool_obj = TOOL_REGISTRY.get(name)
             t["command_str"] = self._format_command_str(name, t["param"])
-            
-            # Check the new is_safe flag on the class instance
-            if tool_obj and getattr(tool_obj, 'is_safe', True):
+
+            # Respect 3-tier permission_mode (review / auto / turbo); physical guardrails always run inside BashTool
+            if not should_require_approval(name, tool_obj, t.get("param"), self.permission_mode):
                 safe_tools.append(t)
             else:
                 unsafe_tools.append(t)

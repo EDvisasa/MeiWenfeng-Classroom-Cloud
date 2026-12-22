@@ -1748,4 +1748,26 @@ domain: project-planning
   - [x] 前后端全量测试（后端 `313 passed`、前端 `128 passed`）与 Vite 构建绿灯通过。
 - **Verification Command**: `python -m pytest backend/tests/test_reasoning_effort.py -q && npm --prefix frontend test -- --run`
 
+---
+
+### <a id="issue-77"></a>[ISSUE-77] 三档终端执行权限模式 (`Review` / `Auto` / `Turbo`) 与不可绕过物理底线护栏
+- **Status**: `DONE` (已完成 - 2026-12-22，经前后端自动化测试与 Vite 构建验证通过)
+- **User Story**: 作为课堂与编程学习用户，我希望在输入栏右下角便捷切换导师终端执行权限（`Review` 全询问 / `Auto` 安全测试与只读命令自动放行 / `Turbo` 免弹窗直接执行），同时在所有三档权限下均死守防宿主机污染（`pip/npm -g`）与防毁灭性删除（`rm -rf`/`del /s`/`git reset --hard`）的不可绕过物理底线。
+- **Affected Files**:
+  - [`backend/services/tool_engine.py`](file:///d:/MeiWenfeng-Classroom/backend/services/tool_engine.py)
+  - [`backend/services/agent_tools.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py)
+  - [`backend/services/agent_executor.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py)
+  - [`backend/services/model_router.py`](file:///d:/MeiWenfeng-Classroom/backend/services/model_router.py)
+  - [`backend/routers/chat.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py)
+  - [`backend/tests/test_permission_modes.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_permission_modes.py)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+- **Acceptance Criteria**:
+  - [x] `Review` 全部 `execute_bash` 均触发 HITL 弹窗，`Auto` 仅自动放行安全只读/测试白名单，`Turbo` 跳过弹窗；
+  - [x] 三档均受 `BashTool` 不可绕过物理底线护栏保护（拦截 `rm -rf`/`del /s`/`rmdir /s`/`git reset --hard`/`pip install` 等）；
+  - [x] 前端输入栏右下角提供极简透明三档切换器并持久化至 `localStorage`。
+- **Verification Command**: `python -m pytest backend/tests/test_permission_modes.py backend/tests/test_agent_tools.py -q && npm --prefix frontend test -- --run`
+
 

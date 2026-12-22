@@ -108,6 +108,24 @@ class BashTool(AgentTool):
         if any(kw in cmd_lower for kw in blocked_pkg_keywords) or ("-m pip" in cmd_lower and any(kw in cmd_lower for kw in ["install", "uninstall"])):
             return "[Error] GUARDRAIL BLOCKED: Package management commands ('pip install', etc.) are strictly forbidden in execute_bash to prevent host environment pollution. If you need to read PDF or docx files, please use the native <call_tool name=\"read_file\"> tool which now fully supports them!"
 
+        # Physical destructive-command floor guardrail (non-bypassable across Review / Auto / Turbo)
+        destructive_patterns = [
+            r"\brm\s+-[a-z]*r[a-z]*f",
+            r"\brm\s+-[a-z]*f[a-z]*r",
+            r"\bdel\b.*\s/[a-z]*s\b",
+            r"\brmdir\b.*\s/[a-z]*s\b",
+            r"\brd\b.*\s/[a-z]*s\b",
+            r"\bremove-item\b.*-recurse",
+            r"\bgit\s+reset\s+--hard\b",
+            r"\bgit\s+clean\s+-[a-z]*f[a-z]*d",
+            r"\bgit\s+clean\s+-[a-z]*d[a-z]*f",
+            r"\bformat\s+[a-z]:",
+            r"\bshutdown\b",
+            r"\breg\s+delete\b",
+        ]
+        if any(re.search(pat, cmd_lower) for pat in destructive_patterns):
+            return "[Error] GUARDRAIL BLOCKED: Destructive filesystem/system command is strictly forbidden in execute_bash across all permission modes (Review / Auto / Turbo)."
+
         try:
             result = subprocess.run(command, shell=True, capture_output=True, timeout=10)
             try:

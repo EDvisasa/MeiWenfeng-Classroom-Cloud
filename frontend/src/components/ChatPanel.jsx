@@ -83,6 +83,8 @@ export default function ChatPanel(rawProps) {
   const propSetSelectedImages = composer.setSelectedImages ?? flat.setSelectedImages;
   const onModelChange = composer.onModelChange ?? flat.onModelChange;
   const onReasoningEffortChange = composer.onReasoningEffortChange ?? flat.onReasoningEffortChange;
+  const permissionMode = (composer.permissionMode ?? flat.permissionMode ?? 'review').toLowerCase();
+  const onPermissionModeChange = composer.onPermissionModeChange ?? flat.onPermissionModeChange;
 
   const atmosphereMode = atmosphereCtrl.atmosphereMode ?? flat.atmosphereMode;
   const personaType = atmosphereCtrl.personaType ?? flat.personaType;
@@ -152,6 +154,14 @@ export default function ChatPanel(rawProps) {
     { value: 'medium', label: 'Medium' },
     { value: 'high', label: 'High' },
   ];
+
+  const PERMISSION_MODE_OPTIONS = [
+    { value: 'review', label: 'Review', desc: '所有终端命令均先询问确认' },
+    { value: 'auto', label: 'Auto', desc: '安全测试与只读命令自动放行，敏感操作询问' },
+    { value: 'turbo', label: 'Turbo', desc: '免弹窗直接执行（仍保留防删库/防污染底线）' },
+  ];
+  const activePermissionOption =
+    PERMISSION_MODE_OPTIONS.find((opt) => opt.value === permissionMode) || PERMISSION_MODE_OPTIONS[0];
 
   React.useEffect(() => {
     if (!openToolbarMenu) return;
@@ -1693,19 +1703,62 @@ export default function ChatPanel(rawProps) {
                 )}
               </div>
 
-              {/* 右侧：透明无图标模型+思考强度双抽屉级联选择器 + 发送/停止按钮 */}
+              {/* 右侧：透明无图标权限 + 模型/思考强度双抽屉选择器 + 发送/停止按钮 */}
               <div className="input-toolbar-right">
                 <div className="toolbar-selector-anchor" ref={toolbarSelectorRef}>
                   <button
                     type="button"
-                    className={`toolbar-model-trigger${openToolbarMenu ? ' open' : ''}`}
+                    className={`toolbar-model-trigger toolbar-permission-trigger${openToolbarMenu === 'permission' ? ' open' : ''}`}
+                    aria-label="切换终端执行权限"
+                    aria-expanded={openToolbarMenu === 'permission'}
+                    title={`Local Permissions · ${activePermissionOption.label}`}
+                    onClick={() => {
+                      setShowShortcuts(false);
+                      setOpenToolbarMenu(prev => (prev === 'permission' ? null : 'permission'));
+                    }}
+                  >
+                    <span className="toolbar-effort-tag">{activePermissionOption.label}</span>
+                    <span className="css-caret-down" aria-hidden="true" />
+                  </button>
+
+                  {openToolbarMenu === 'permission' && (
+                    <div className="toolbar-permission-popover" role="menu" aria-label="Local Permissions">
+                      <div className="toolbar-drawer-header">Local Permissions</div>
+                      <div className="toolbar-permission-list">
+                        {PERMISSION_MODE_OPTIONS.map((opt) => {
+                          const isSelected = opt.value === activePermissionOption.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              className={`toolbar-permission-item${isSelected ? ' active' : ''}`}
+                              onClick={() => {
+                                if (onPermissionModeChange) onPermissionModeChange(opt.value);
+                                setOpenToolbarMenu(null);
+                              }}
+                            >
+                              <div className="toolbar-permission-text">
+                                <span className="toolbar-permission-title">{opt.label}</span>
+                                <span className="toolbar-permission-desc">{opt.desc}</span>
+                              </div>
+                              {isSelected && <span className="css-check" aria-hidden="true" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className={`toolbar-model-trigger${openToolbarMenu === 'unified' ? ' open' : ''}`}
                     aria-label="切换模型与思考强度"
-                    aria-expanded={Boolean(openToolbarMenu)}
+                    aria-expanded={openToolbarMenu === 'unified'}
                     title={`${activeModel || activeModelConfig?.name || 'Model'} · ${activeEffortOption.label}`}
                     onClick={() => {
                       setShowShortcuts(false);
                       setOpenToolbarMenu(prev => {
-                        const next = prev ? null : 'unified';
+                        const next = prev === 'unified' ? null : 'unified';
                         if (next) {
                           setHoveredModelId(activeModelConfig?.id ?? models?.[0]?.id ?? null);
                         }
@@ -1720,7 +1773,7 @@ export default function ChatPanel(rawProps) {
                     <span className="css-caret-down" aria-hidden="true" />
                   </button>
 
-                  {openToolbarMenu && (() => {
+                  {openToolbarMenu === 'unified' && (() => {
                     const subModel =
                       models?.find(m => m.id === hoveredModelId) ||
                       activeModelConfig ||
