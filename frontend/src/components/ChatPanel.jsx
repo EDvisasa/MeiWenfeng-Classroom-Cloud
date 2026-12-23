@@ -33,6 +33,8 @@ export default function ChatPanel(rawProps) {
     theme,
     userAvatar,
     assistantAvatar,
+    userDisplayName = '你',
+    tutorDisplayName = '媚吻锋',
     setCropTarget,
     fileInputRef,
     ...flat
@@ -750,27 +752,25 @@ export default function ChatPanel(rawProps) {
 
         <span style={{ flex: 1 }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            className="cc-icon-btn"
-            onClick={() => {
-              if (layoutCtrl.onOpenPayloadTab) {
-                layoutCtrl.onOpenPayloadTab();
-              } else {
+          {!layoutCtrl.onOpenPayloadTab && (
+            <button
+              className="cc-icon-btn"
+              onClick={() => {
                 fetchSystemTokens();
                 setShowSystemPromptModal(true);
-              }
-            }}
-            title="查看实时组装报文视窗 (Assembled Context Payload)"
-            style={{ width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="16" y1="13" x2="8" y2="13"></line>
-              <line x1="16" y1="17" x2="8" y2="17"></line>
-              <polyline points="10 9 9 9 8 9"></polyline>
-            </svg>
-          </button>
+              }}
+              title="查看实时组装报文视窗 (Assembled Context Payload)"
+              style={{ width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+                <polyline points="10 9 9 9 8 9"></polyline>
+              </svg>
+            </button>
+          )}
           {layoutCtrl.onToggleRightPanel && (
             <button
               type="button"
@@ -1128,7 +1128,7 @@ export default function ChatPanel(rawProps) {
                   <>
                     <div className="sender-group">
                       {msg.timestamp && <span className="message-timestamp">{typeof msg.timestamp === 'string' && msg.timestamp.length > 16 ? msg.timestamp.substring(0, 16).replace('T', ' ') : msg.timestamp}</span>}
-                      <span className="sender-name">你</span>
+                      <span className="sender-name">{userDisplayName}</span>
                     </div>
                     <div
                       className="avatar"
@@ -1166,7 +1166,7 @@ export default function ChatPanel(rawProps) {
                       )}
                     </div>
                     <div className="sender-group">
-                      <span className="sender-name">媚吻锋</span>
+                      <span className="sender-name">{tutorDisplayName}</span>
                       {msg.timestamp && <span className="message-timestamp">{typeof msg.timestamp === 'string' && msg.timestamp.length > 16 ? msg.timestamp.substring(0, 16).replace('T', ' ') : msg.timestamp}</span>}
                     </div>
                   </>

@@ -1851,4 +1851,119 @@ domain: project-planning
   - [x] 全量前后端测试与构建绿灯通过。
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
+---
+
+## [第五阶段 · UI 2.1] 跨端适配、视觉精修与教务可视化增强
+
+> 来源：2026-12-23 用户 `/to-issues` 集中梳理的 UI 2.1 待办精修清单（所有前端改动均须遵守 [`frontend/AGENTS.md`](file:///d:/MeiWenfeng-Classroom/frontend/AGENTS.md) 审美与交互铁律）。
+
+### <a id="issue-82"></a>[ISSUE-82] 移动端全量响应式适配与展开栏 Bug 修复
+- **Status**: `DONE` (已完成 - 2026-12-23，前端 15/15 套件 139 项单测与 Vite 构建全绿)
+- **User Story**: 作为通过局域网手机浏览器访问随身课堂的用户，我希望在窄屏移动视口下三栏抽屉切换、顶部/底部工具栏与所有展开栏（侧边栏展开、二级抽屉、工作台标签页）均能流畅自适应、不溢出不遮挡，彻底修复手机端展开栏交互异常。
+- **Affected Files**:
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/components/layout/LeftSidebar.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/layout/LeftSidebar.jsx)
+  - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+- **Acceptance Criteria**:
+  - [x] 修复手机端展开栏（左栏历史抽屉、右栏工作台抽屉、底部命令/模型浮层）展开/收起状态错乱或位置溢出 Bug；
+  - [x] 360px–430px 手机视口下无横向滚动溢出，输入框、遥测条、工作台标签与返回胶囊均自然贴合；
+  - [x] 移动端触摸滚动与关闭抽屉遮罩体验流畅；
+  - [x] 前端全量单测与构建绿灯通过。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-83"></a>[ISSUE-83] VS Code 侧边栏插件 (`vscode-extension/`) 适配 UI 2.0 架构
+- **Status**: `DONE` (已完成 - 2026-12-23，前端单测与构建全绿)
+- **User Story**: 作为在 VS Code 内嵌侧边栏使用随身课堂的开发者，我希望 `vscode-extension/` Webview 在超窄侧栏宽度下能自然适配 UI 2.0 的无顶栏工作台、主题变量与抽屉折叠逻辑，不出现布局挤压或快捷键/滚动冲突。
+- **Affected Files**:
+  - [`vscode-extension/`](file:///d:/MeiWenfeng-Classroom/vscode-extension)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+- **Acceptance Criteria**:
+  - [x] VS Code 侧边栏窄宽模式（320px–520px）下默认收起左右栏，仅展示核心对话流并可一键抽屉唤出历史与工作台；
+  - [x] 插件 Webview 与当前后端接口、静态资源路径及悬浮滚动条完全兼容；
+  - [x] 主题与 VS Code 亮/暗环境视觉协调，无控制台报错。
+- **Blocked by**: [ISSUE-82]
+- **Verification Command**: `npm --prefix frontend run build`
+
+### <a id="issue-84"></a>[ISSUE-84] 全局字体排版精修、对话区人物名称融入式配色与用户自定义配置
+- **Status**: `DONE` (已完成 - 2026-12-23，前端全量单测与构建全绿)
+- **User Story**: 作为伴读用户，我希望全局阅读与 UI 字体搭配更加优雅耐看，中间对话区的人物名称不再使用突兀的彩色区分而是自然融入当前主题环境，同时支持在「外观与主题」中自定义字体方案与用户称呼/展示设定。
+- **Affected Files**:
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+- **Acceptance Criteria**:
+  - [x] 精修全局中文/西文/等宽字体栈与字重层级（阅读流雅致书卷感 vs 控件清晰利落）；
+  - [x] 中间对话区用户与导师名称采用低对比融入式中性色与克制排版，取消突兀彩色高亮；
+  - [x] 「外观与主题」新增字体风格选择及用户自定义展示设定（如自定义显示名称/阅读字距行高偏好）并持久化至 `localStorage`；
+  - [x] 三套主题（`light` / `paper` / `dark`）下视觉和谐统一，前端单测绿灯。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-85"></a>[ISSUE-85] 中间区报文入口去冗余与报文视窗结构化模块化展示
+- **Status**: `DONE` (已完成 - 2026-12-23，前端全量单测与构建全绿)
+- **User Story**: 作为调试与观察上下文组装的用户，我希望移除中间对话区顶栏冗余的报文展示图标（统一由右侧工作台「报文视窗」承载），并将「报文视窗」从大段纯文本升级为按模块分舱折叠展示（系统人设、历史记忆、课程讲义、当前会话、执行指针等），便于一眼定位各块内容与 Token 占比。
+- **Affected Files**:
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx)
+  - [`frontend/src/components/workbench/PayloadTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/PayloadTabPanel.jsx)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+- **Acceptance Criteria**:
+  - [x] 移除中间对话区顶栏多余的报文快捷图标，保持中栏顶栏极简清爽；
+  - [x] `PayloadTabPanel` 将实时组装报文解析为可独立展开/折叠的模块化分舱卡片（含每段字符/Token 估算与一键复制单模块）；
+  - [x] 仍保留“查看完整原始报文”切换与实时刷新能力；
+  - [x] 前端全量单测与构建绿灯通过。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-86"></a>[ISSUE-86] 教务整理（白提子）Agent 实时联动知识库目录与 Git 记录可视化
+- **Status**: `DONE` (已完成 - 2026-12-23，后端 `test_curator_engine.py` 6/6 + 前端 139/139 全绿)
+- **User Story**: 作为使用白提子自动整理讲义与资料的用户，我希望在教务整理工作台能以 Agent 协作面板形态实时看到当前课题的知识档案库目录与文件内容（直观高亮本轮新增/修改/删除了哪些文件及具体变更），并能以可视化时间线/Diff 视图浏览该课题独立 `.git` 仓库的提交历史与回滚节点。
+- **Affected Files**:
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+  - [`backend/curator/router.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py)
+  - [`backend/curator/git_tracker.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/git_tracker.py)
+  - [`backend/tests/test_curator_engine.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_engine.py)
+- **Acceptance Criteria**:
+  - [x] 教务整理（白提子）界面支持 Agent 对话/轨迹区与课题文件树/实时变更预览联动展示，运行中或完成后可直接点击受影响文件直观查看修改前后差异；
+  - [x] 后端暴露课题级只读 Git 提交历史与单次 Commit Diff 接口，前端提供简洁优雅的 Git 记录时间线可视化（支持按提交查看变更文件列表、彩色行级 Diff 与安全回滚）；
+  - [x] 全程遵循 `frontend/AGENTS.md` 纯 SVG、零 Emoji 与零占位悬浮滚动条规范；
+  - [x] 前后端自动化单测全量绿灯。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_curator_engine.py -q && npm --prefix frontend test -- --run`
+
+### <a id="issue-87"></a>[ISSUE-87] 「模型与 API」及「外观与主题」工作台按钮与表单控件优雅重构
+- **Status**: `DONE` (已完成 - 2026-12-23，前端全量单测与构建全绿)
+- **User Story**: 作为频繁切换模型源和调整外观偏好的用户，我希望右侧工作台的「模型与 API」与「外观与主题」页面彻底告别旧弹窗遗留的生硬按钮与杂乱排布，重构为符合 UI 2.0 克制美学的分区卡片、统一线框 SVG 图标按钮与平滑微交互。
+- **Affected Files**:
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+- **Acceptance Criteria**:
+  - [x] 重构「模型与 API」页的新增/探测/激活/删除/保存按钮及模型卡片层次，视觉轻盈克制、交互反馈清晰；
+  - [x] 重构「外观与主题」页的头像裁剪、背景图上传/清除、毛玻璃滑块与开关按钮，与三套主题完美契合；
+  - [x] 全部控件纯 SVG 无 Emoji，窄栏与全屏态下均排版规整；
+  - [x] 前端全量单测与构建绿灯通过。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-88"></a>[ISSUE-88] 核心模块（导师状态 / 课程大纲 / 记忆中枢）SVG 图标体系与字号比例统一精修
+- **Status**: `DONE` (已完成 - 2026-12-23，前端全量单测与构建全绿)
+- **User Story**: 作为注重视觉一致性的用户，我希望「导师状态」、「课程大纲」与「记忆中枢」三个高频模块中所有不协调的 SVG 尺寸、线宽、对齐方式与标题/正文/徽章字号比例得到全面统一精修，达到与主界面一致的克制优雅质感。
+- **Affected Files**:
+  - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx)
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css)
+  - [`frontend/src/styles/components-and-cards.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/components-and-cards.css)
+- **Acceptance Criteria**:
+  - [x] 全面排查并替换「导师状态」「课程大纲」「记忆中枢」内不优雅的 SVG，统一为一致的 `viewBox`、`strokeWidth`（1.6–1.75）与 `14px/16px` 阶梯尺寸；
+  - [x] 修正图标与同行文字的垂直居中对齐及字号比例（标题/副标题/胶囊/数值层级分明）；
+  - [x] 三套主题（`light` / `paper` / `dark`）及窄栏下均无换行挤压或失调；
+  - [x] 前端全量单测与构建绿灯通过。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
 

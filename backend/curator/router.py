@@ -12,14 +12,18 @@ Exposes:
 """
 
 import json
+import re
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import StreamingResponse
 
 from backend.curator.agent import CuratorAgentRunner, request_curator_stop
+from backend.curator.git_tracker import WorkspaceGitTracker
 from backend.curator.service import WorkspaceCurator
+from backend.services.materials_manager import MaterialsManager
 
 router = APIRouter(prefix="/api/curator", tags=["curator"])
+_GIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{6,40}$")
 
 
 def _resolve_target_course_id(explicit_course_id: Optional[str]) -> str:
@@ -115,6 +119,29 @@ def get_curator_run_diff(run_id: int):
     if not res:
         raise HTTPException(status_code=404, detail="Curator run not found")
     return res
+
+
+@router.get("/git/commits")
+def list_course_git_commits(course_id: Optional[str] = None, limit: int = 20):
+    """只读查询指定课题独立 .git 仓库的提交时间线与变更文件列表 (ISSUE-86)。"""
+    target_course = _resolve_target_course_id(course_id)
+    workspace_dir = MaterialsManager._get_materials_dir(target_course)
+    tracker = WorkspaceGitTracker(workspace_dir)
+    commits = tracker.list_commits_with_files(limit=limit)
+    return {"course_id": target_course, "commits": commits}
+
+
+@router.get("/git/diff")
+def get_course_git_commit_diff(course_id: Optional[str] = None, commit_hash: str = ""):
+    """只读获取指定课题某次 Git Commit 的统一 Diff 文本 (ISSUE-86)。"""
+    sha = (commit_hash or "").strip()
+    if not _GIT_SHA_RE.match(sha):
+        raise HTTPException(status_code=400, detail="Invalid commit_hash")
+    target_course = _resolve_target_course_id(course_id)
+    workspace_dir = MaterialsManager._get_materials_dir(target_course)
+    tracker = WorkspaceGitTracker(workspace_dir)
+    diff_text = tracker.get_diff_readonly(sha)
+    return {"course_id": target_course, "commit_hash": sha, "diff": diff_text}
 
 
 @router.post("/rollback")

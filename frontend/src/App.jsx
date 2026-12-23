@@ -56,10 +56,32 @@ export default function App() {
   const abortControllerRef = useRef(null);
   const pendingAutoTitleSessionIdRef = useRef(null);
   const autoTitledSessionsRef = useRef(new Set());
+  // 检测是否在 VS Code 插件环境或窄屏/移动端环境中运行 (ISSUE-82 & ISSUE-83)
+  const isVsCode = new URLSearchParams(window.location.search).get('env') === 'vscode';
+  const [isCompactViewport, setIsCompactViewport] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return isVsCode || window.innerWidth <= 900;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleResize = () => {
+      setIsCompactViewport(isVsCode || window.innerWidth <= 900);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [isVsCode]);
+
   const [showDbViewer, setShowDbViewer] = useState(false);
   const [showKnowledgeLibrary, setShowKnowledgeLibrary] = useState(false);
-  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
-  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return isVsCode || window.innerWidth <= 900;
+  });
+  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return isVsCode || window.innerWidth <= 900;
+  });
   const [openRightTabs, setOpenRightTabs] = useState(DEFAULT_WORKBENCH_TABS);
   const [workbenchFullscreen, setWorkbenchFullscreen] = useState(false);
 
@@ -68,6 +90,33 @@ export default function App() {
     setActiveRightTab(tabId);
     setRightPanelCollapsed(false);
     setShowMobileStatus(true);
+    if (isCompactViewport) {
+      setLeftSidebarCollapsed(true);
+    }
+  };
+
+  const handleToggleLeftSidebar = () => {
+    setLeftSidebarCollapsed((prev) => {
+      const nextCollapsed = !prev;
+      if (!nextCollapsed && isCompactViewport) {
+        setRightPanelCollapsed(true);
+        setShowMobileStatus(false);
+      }
+      return nextCollapsed;
+    });
+  };
+
+  const handleToggleRightPanel = () => {
+    setRightPanelCollapsed((prev) => {
+      const nextCollapsed = !prev;
+      if (isCompactViewport) {
+        setShowMobileStatus(!nextCollapsed);
+        if (!nextCollapsed) {
+          setLeftSidebarCollapsed(true);
+        }
+      }
+      return nextCollapsed;
+    });
   };
 
   const closeRightTab = (tabId) => {
@@ -122,9 +171,6 @@ export default function App() {
   const [showMobileStatus, setShowMobileStatus] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('mei_theme') || 'light');
   const [showSessionList, setShowSessionList] = useState(false);
-
-  // 检测是否在 VS Code 插件环境中运行
-  const isVsCode = new URLSearchParams(window.location.search).get('env') === 'vscode';
 
   const syncSessionToBackend = async (session) => {
     try {
@@ -463,6 +509,27 @@ export default function App() {
     }
     setShowCropModal(false);
     setImageSrc(null);
+  };
+
+  // 字体风格与显示称呼设置 (ISSUE-84)
+  const [fontPreset, setFontPreset] = useState(() => {
+    const saved = localStorage.getItem('chat_font_preset');
+    return ['modern', 'editorial', 'kaiti'].includes(saved) ? saved : 'modern';
+  });
+  const handleFontPresetChange = (preset) => {
+    const safe = ['modern', 'editorial', 'kaiti'].includes(preset) ? preset : 'modern';
+    setFontPreset(safe);
+    localStorage.setItem('chat_font_preset', safe);
+  };
+  const [userDisplayName, setUserDisplayName] = useState(() => localStorage.getItem('user_display_name') || '你');
+  const handleUserDisplayNameChange = (val) => {
+    setUserDisplayName(val);
+    localStorage.setItem('user_display_name', val);
+  };
+  const [tutorDisplayName, setTutorDisplayName] = useState(() => localStorage.getItem('tutor_display_name') || '媚吻锋');
+  const handleTutorDisplayNameChange = (val) => {
+    setTutorDisplayName(val);
+    localStorage.setItem('tutor_display_name', val);
   };
 
   // 字体大小设置
@@ -1808,7 +1875,7 @@ export default function App() {
         </div>
       )}
       <div
-        className={`app-container ${isVsCode ? 'vscode-env' : 'web-env'} theme-${theme} ${!enableBlur ? 'disable-blur' : ''}`}
+        className={`app-container ${isVsCode ? 'vscode-env' : 'web-env'} theme-${theme} font-preset-${fontPreset} ${!enableBlur ? 'disable-blur' : ''}`}
         style={{
           '--chat-font-size': `${fontSize}px`,
           '--avatar-size': `${avatarSize}px`,
@@ -1816,18 +1883,33 @@ export default function App() {
           backgroundImage: bgImage ? `url(${bgImage})` : undefined
         }}
       >
-        {/* UI 2.0 Phase 1 & 2 (ISSUE-78 / ISSUE-79): 无全局顶栏三栏现代工作台（支持拖拽调宽与右侧全屏） */}
-        <main className={`main-layout three-col-shell ${draggingSide ? 'is-resizing' : ''} ${workbenchFullscreen ? 'workbench-fullscreen' : ''}`}>
+        {/* UI 2.0 Phase 1 & 2 (ISSUE-78 / ISSUE-79) + UI 2.1 移动端/VS Code 抽屉适配 (ISSUE-82 / ISSUE-83) */}
+        <main className={`main-layout three-col-shell ${draggingSide ? 'is-resizing' : ''} ${workbenchFullscreen ? 'workbench-fullscreen' : ''} ${isCompactViewport ? 'compact-viewport' : ''}`}>
+          {/* 移动端 / VS Code 窄屏左抽屉遮罩层 */}
+          {isCompactViewport && !leftSidebarCollapsed && (
+            <div
+              className="mobile-drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => setLeftSidebarCollapsed(true)}
+            />
+          )}
+
           {/* 左侧面板：常驻可折叠历史与导航边栏 */}
           <LeftSidebar
             collapsed={leftSidebarCollapsed}
             width={leftWidth}
-            onToggleCollapse={() => setLeftSidebarCollapsed((v) => !v)}
+            onToggleCollapse={handleToggleLeftSidebar}
             sessions={sessions}
             courses={courses}
             activeSessionId={activeSessionId}
-            onNewSession={handleNewSession}
-            onSwitchSession={handleSwitchSession}
+            onNewSession={() => {
+              handleNewSession();
+              if (isCompactViewport) setLeftSidebarCollapsed(true);
+            }}
+            onSwitchSession={(id) => {
+              handleSwitchSession(id);
+              if (isCompactViewport) setLeftSidebarCollapsed(true);
+            }}
             onRenameSession={handleRenameSession}
             onDeleteSession={handleDeleteSession}
             isStreaming={isStreaming}
@@ -1858,13 +1940,15 @@ export default function App() {
             theme={theme}
             userAvatar={userAvatar}
             assistantAvatar={assistantAvatar}
+            userDisplayName={userDisplayName.trim() || '你'}
+            tutorDisplayName={tutorDisplayName.trim() || '媚吻锋'}
             setCropTarget={setCropTarget}
             fileInputRef={fileInputRef}
             layoutCtrl={{
               leftSidebarCollapsed,
-              onToggleLeftSidebar: () => setLeftSidebarCollapsed((v) => !v),
+              onToggleLeftSidebar: handleToggleLeftSidebar,
               rightPanelCollapsed,
-              onToggleRightPanel: () => setRightPanelCollapsed((v) => !v),
+              onToggleRightPanel: handleToggleRightPanel,
               onOpenPayloadTab: () => openOrFocusRightTab('payload'),
             }}
             composer={{
@@ -1960,6 +2044,7 @@ export default function App() {
               <StatusPanel
                 viewMode={currentTab === 'outline' ? 'outline' : (currentTab === 'memory' ? 'memory' : 'status')}
                 assistantAvatar={assistantAvatar}
+                tutorDisplayName={tutorDisplayName.trim() || '媚吻锋'}
                 currentThought={currentThought}
                 affection={affection}
                 personaType={personaType}
@@ -2061,20 +2146,12 @@ export default function App() {
               />
             )}
 
-            {activeRightTab === 'ui' && (
-              <section className="ide-panel right-panel">
-                <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', alignItems: 'center' }}>
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ marginRight: '6px' }}>
-                      <path d="M9.1 1.1L8.8 2.5C8.3 2.7 7.8 3 7.3 3.3L6.0 2.5L4.4 4.1L5.3 5.4C5.0 5.9 4.7 6.4 4.5 6.9L3.1 7.2V9.4L4.5 9.7C4.7 10.2 5.0 10.7 5.3 11.2L4.4 12.5L6.0 14.1L7.3 13.3C7.8 13.6 8.3 13.9 8.8 14.1L9.1 15.5H11.3L11.6 14.1C12.1 13.9 12.6 13.6 13.1 13.3L14.4 14.1L16.0 12.5L15.1 11.2C15.4 10.7 15.7 10.2 15.9 9.7L17.3 9.4V7.2L15.9 6.9C15.7 6.4 15.4 5.9 15.1 5.4L16.0 4.1L14.4 2.5L13.1 3.3C12.6 3.0 12.1 2.7 11.6 2.5L11.3 1.1H9.1zm1.1 4.5C11.9 5.6 13.0 6.7 13.0 8.0s-1.1 2.4-2.4 2.4S8.2 9.3 8.2 8.0s1.1-2.4 2.4-2.4z" transform="scale(0.85) translate(1, 1)" />
-                    </svg>
-                    <span>外观与主题</span>
-                  </div>
-                </div>
-                <div className="right-content">
-                  {/* UI 2.0 Phase 4: 三套克制主题选择器 */}
-                  <div className="theme-picker-section">
-                    <label style={{ fontSize: '12px', fontWeight: 'bold' }}>界面主题风格</label>
+            {currentTab === 'ui' && (
+              <section className="ide-panel right-panel settings-workbench-panel" aria-label="外观与主题设置">
+                <div className="right-content settings-workbench-body">
+                  {/* 区块 1: 界面主题风格 */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">界面主题</div>
                     <div className="theme-picker-grid" role="radiogroup" aria-label="界面主题风格">
                       {[
                         { id: 'light', label: '冷白极简', swatchBg: '#f8fafc', swatchAccent: '#4b6cb7' },
@@ -2098,337 +2175,393 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* 区块 2: 字体风格与字号排版 (ISSUE-84) */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">字体与排版</div>
+                    <div className="font-preset-grid" role="radiogroup" aria-label="阅读字体风格">
+                      {[
+                        { id: 'modern', label: '现代无衬线', sample: 'Aa 清晰利落' },
+                        { id: 'editorial', label: '书卷雅宋', sample: 'Aa 报刊书韵' },
+                        { id: 'kaiti', label: '清雅楷体', sample: 'Aa 温润笔意' },
+                      ].map((fp) => (
+                        <button
+                          key={fp.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={fontPreset === fp.id}
+                          className={`font-preset-card font-sample-${fp.id}${fontPreset === fp.id ? ' active' : ''}`}
+                          onClick={() => handleFontPresetChange(fp.id)}
+                        >
+                          <span className="font-preset-sample">{fp.sample}</span>
+                          <span className="font-preset-label">{fp.label}</span>
+                        </button>
+                      ))}
+                    </div>
 
-                  {/* 头像大小设置 */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 'bold' }}>头像大小: {avatarSize}px</label>
-                    <input
-                      type="range"
-                      min="24"
-                      max="64"
-                      value={avatarSize}
-                      onChange={(e) => {
-                        const size = parseInt(e.target.value);
-                        setAvatarSize(size);
-                        localStorage.setItem('avatar_size', size.toString());
-                      }}
-                      style={{ width: '100%', accentColor: 'var(--accent-pink)' }}
-                    />
+                    <div className="settings-slider-group">
+                      <div className="settings-slider-row">
+                        <label htmlFor="ui-font-size">正文字号</label>
+                        <span className="settings-slider-val">{fontSize}px</span>
+                      </div>
+                      <input
+                        id="ui-font-size"
+                        type="range"
+                        min="12"
+                        max="24"
+                        value={fontSize}
+                        onChange={handleFontSizeChange}
+                        className="settings-range"
+                      />
+                    </div>
+
+                    <div className="settings-slider-group">
+                      <div className="settings-slider-row">
+                        <label htmlFor="ui-name-size">人物名称字号</label>
+                        <span className="settings-slider-val">{nameFontSize}px</span>
+                      </div>
+                      <input
+                        id="ui-name-size"
+                        type="range"
+                        min="10"
+                        max="20"
+                        value={nameFontSize}
+                        onChange={handleNameFontSizeChange}
+                        className="settings-range"
+                      />
+                    </div>
+
+                    <div className="settings-slider-group">
+                      <div className="settings-slider-row">
+                        <label htmlFor="ui-avatar-size">头像尺寸</label>
+                        <span className="settings-slider-val">{avatarSize}px</span>
+                      </div>
+                      <input
+                        id="ui-avatar-size"
+                        type="range"
+                        min="24"
+                        max="64"
+                        value={avatarSize}
+                        onChange={(e) => {
+                          const size = parseInt(e.target.value);
+                          setAvatarSize(size);
+                          localStorage.setItem('avatar_size', size.toString());
+                        }}
+                        className="settings-range"
+                      />
+                    </div>
                   </div>
 
-                  {/* 字体设置 */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 'bold' }}>字体大小: {fontSize}px</label>
-                    <input
-                      type="range"
-                      min="12"
-                      max="24"
-                      value={fontSize}
-                      onChange={handleFontSizeChange}
-                      style={{ width: '100%', accentColor: 'var(--accent-pink)' }}
-                    />
-
-                  </div>
-
-                  {/* 名字大小设置 */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 'bold' }}>名字大小: {nameFontSize}px</label>
-                    <input
-                      type="range"
-                      min="10"
-                      max="24"
-                      value={nameFontSize}
-                      onChange={handleNameFontSizeChange}
-                      style={{ width: '100%', accentColor: 'var(--accent-pink)' }}
-                    />
-                  </div>
-
-                  {/* 头像设置 */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 'bold' }}>全局头像设置</label>
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                  {/* 区块 3: 个性化称呼与头像 (ISSUE-84 & ISSUE-87) */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">称呼与头像</div>
+                    <div className="settings-two-col">
+                      <div className="settings-field">
+                        <label htmlFor="ui-user-name">我的显示名称</label>
+                        <input
+                          id="ui-user-name"
+                          type="text"
+                          className="settings-input"
+                          placeholder="默认：你"
+                          value={userDisplayName}
+                          onChange={(e) => handleUserDisplayNameChange(e.target.value)}
+                          maxLength={20}
+                        />
+                      </div>
+                      <div className="settings-field">
+                        <label htmlFor="ui-tutor-name">导师显示名称</label>
+                        <input
+                          id="ui-tutor-name"
+                          type="text"
+                          className="settings-input"
+                          placeholder="默认：媚吻锋"
+                          value={tutorDisplayName}
+                          onChange={(e) => handleTutorDisplayNameChange(e.target.value)}
+                          maxLength={20}
+                        />
+                      </div>
+                    </div>
+                    <div className="settings-btn-row">
                       <button
+                        type="button"
+                        className="settings-btn"
                         onClick={() => { setCropTarget('user'); fileInputRef.current.click(); }}
-                        style={{ flex: 1, padding: '6px', fontSize: '11px', cursor: 'pointer', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                       >
-                        修改我的头像
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="8" r="4" />
+                          <path d="M4 20c1.6-3.8 5-6 8-6s6.4 2.2 8 6" />
+                        </svg>
+                        <span>更换我的头像</span>
                       </button>
                       <button
+                        type="button"
+                        className="settings-btn"
                         onClick={() => { setCropTarget('assistant'); fileInputRef.current.click(); }}
-                        style={{ flex: 1, padding: '6px', fontSize: '11px', cursor: 'pointer', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                       >
-                        修改导师头像
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                          <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                        </svg>
+                        <span>更换导师头像</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* 全局背景设置 */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 'bold' }}>全局背景设置</label>
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                  {/* 区块 4: 背景与毛玻璃 */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">背景与质感</div>
+                    <div className="settings-btn-row">
                       <button
+                        type="button"
+                        className="settings-btn"
                         onClick={() => bgFileInputRef.current.click()}
-                        style={{ flex: 1, padding: '6px', fontSize: '11px', cursor: 'pointer', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                       >
-                        更换背景图片
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                        <span>更换背景图</span>
                       </button>
                       <button
+                        type="button"
+                        className="settings-btn"
                         onClick={handleResetBg}
-                        style={{ flex: 1, padding: '6px', fontSize: '11px', cursor: 'pointer', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                       >
-                        恢复默认背景
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="1 4 1 10 7 10" />
+                          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                        </svg>
+                        <span>恢复默认</span>
                       </button>
                     </div>
                     <button
+                      type="button"
+                      className={`settings-toggle-row ${enableBlur ? 'active' : ''}`}
                       onClick={toggleBlur}
-                      style={{
-                        width: '100%', padding: '6px', fontSize: '11px', cursor: 'pointer', borderRadius: '4px', border: '1px solid var(--border-color)',
-                        background: enableBlur ? 'var(--accent-pink)' : 'var(--bg-secondary)',
-                        color: enableBlur ? 'white' : 'var(--text-primary)'
-                      }}
+                      aria-pressed={enableBlur}
                     >
-                      毛玻璃背景特效：{enableBlur ? '已开启' : '已关闭'}
+                      <span>毛玻璃背景特效</span>
+                      <span className={`settings-switch-pill ${enableBlur ? 'on' : ''}`}>
+                        <span className="settings-switch-thumb" />
+                      </span>
                     </button>
                   </div>
                 </div>
               </section>
             )}
 
-            {activeRightTab === 'api' && (
-              <section className="ide-panel right-panel">
-                <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', alignItems: 'center' }}>
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
-                      <path d="M6 2v4M10 2v4M3 6h10M4 6a4 4 0 0 0 8 0M8 10v4" />
-                    </svg>
-                    <span>API 配置</span>
-                  </div>
-                </div>
-                <div className="right-content">
-                  {/* 模型选择配置 (原右侧面板) */}
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <label style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="1" y="1" width="14" height="14" rx="3" fill="none" />
-                        <path d="M5 11V5M3 7l2-2 2 2M11 5v6M9 9l2 2 2-2" />
-                      </svg>
-                      切换大语言模型
-                    </label>
-                    <select
-                      style={{ padding: '6px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--accent-pink)', outline: 'none', background: 'rgba(244, 114, 182, 0.05)', color: 'var(--accent-pink)', fontWeight: 'bold' }}
-                      value={models.find(m => m.name === activeModel)?.id || ''}
-                      onChange={(e) => handleModelChange(e.target.value)}
-                    >
-                      {models.map(m => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({(m.protocol || 'openai').toUpperCase()})
-                        </option>
-                      ))}
-                    </select>
-                    {activeSubModel && (
-                      <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
-                        活动子模型: <span style={{ color: 'var(--accent-pink)', fontWeight: 'bold' }}>{activeSubModel}</span>
-                      </div>
-                    )}
+            {currentTab === 'api' && (
+              <section className="ide-panel right-panel settings-workbench-panel" aria-label="模型与 API 配置">
+                <div className="right-content settings-workbench-body">
+                  {/* 区块 1: 当前活动模型 */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">当前活动模型</div>
+                    <div className="settings-field">
+                      <select
+                        className="settings-select settings-select-primary"
+                        value={models.find(m => m.name === activeModel)?.id || ''}
+                        onChange={(e) => handleModelChange(e.target.value)}
+                      >
+                        {models.map(m => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({(m.protocol || 'openai').toUpperCase()})
+                          </option>
+                        ))}
+                      </select>
+                      {activeSubModel && (
+                        <div className="settings-hint-row">
+                          <span>活动子模型</span>
+                          <code className="settings-code-badge">{activeSubModel}</code>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  <hr style={{ margin: '4px 0', border: 'none', borderTop: '1px solid var(--border-color)' }} />
-
-                  {/* API 源 */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>API 配置源</label>
-                      <div style={{ display: 'flex', gap: '4px' }}>
+                  {/* 区块 2: 配置源编辑 */}
+                  <div className="settings-card">
+                    <div className="settings-card-header-row">
+                      <span className="settings-card-title" style={{ margin: 0 }}>API 配置源</span>
+                      <div className="settings-icon-actions">
                         <button
+                          type="button"
+                          className="settings-icon-btn"
                           onClick={() => setShowCreateModal(true)}
-                          style={{
-                            padding: '2px 6px',
-                            fontSize: '11px',
-                            background: 'var(--bg-tertiary)',
-                            border: 'none',
-                            borderRadius: '3px',
-                            cursor: 'pointer',
-                            color: 'var(--text-primary)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '2px'
-                          }}
                           title="新增配置"
+                          aria-label="新增配置"
                         >
-                          ➕
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <line x1="5" y1="12" x2="19" y2="12" />
+                          </svg>
                         </button>
                         <button
+                          type="button"
+                          className="settings-icon-btn"
                           onClick={() => {
                             if (selectedConfigIsActive) return;
                             setRenameConfigName(selectedConfig ? selectedConfig.name : '');
                             setShowRenameModal(true);
                           }}
-                          style={{
-                            padding: '2px 6px',
-                            fontSize: '11px',
-                            background: 'var(--bg-tertiary)',
-                            border: 'none',
-                            borderRadius: '3px',
-                            cursor: selectedConfigIsActive ? 'not-allowed' : 'pointer',
-                            color: 'var(--text-primary)',
-                            opacity: selectedConfigIsActive ? 0.5 : 1,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '2px'
-                          }}
-                          title={selectedConfigIsActive ? "当前激活的配置不能重命名" : "重命名配置"}
+                          title={selectedConfigIsActive ? '当前激活的配置不能重命名' : '重命名配置'}
+                          aria-label="重命名配置"
                           disabled={selectedConfigIsActive}
                         >
-                          ✏️
+                          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                          </svg>
                         </button>
                         <button
+                          type="button"
+                          className="settings-icon-btn danger"
                           onClick={handleDeleteModel}
-                          style={{
-                            padding: '2px 6px',
-                            fontSize: '11px',
-                            background: 'var(--bg-tertiary)',
-                            border: 'none',
-                            borderRadius: '3px',
-                            cursor: (selectedConfigIsActive || models.length <= 1) ? 'not-allowed' : 'pointer',
-                            color: 'var(--text-primary)',
-                            opacity: (selectedConfigIsActive || models.length <= 1) ? 0.5 : 1,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '2px'
-                          }}
                           title={
                             selectedConfigIsActive
-                              ? "当前激活的配置不能删除"
+                              ? '当前激活的配置不能删除'
                               : models.length <= 1
-                                ? "不能删除最后一个配置"
-                                : "删除配置"
+                                ? '不能删除最后一个配置'
+                                : '删除配置'
                           }
+                          aria-label="删除配置"
                           disabled={selectedConfigIsActive || models.length <= 1}
                         >
-                          🗑️
+                          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6M14 11v6" />
+                          </svg>
                         </button>
                       </div>
                     </div>
-                    <select
-                      style={{ padding: '6px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none', background: 'var(--bg-primary)', color: 'var(--text-primary)' }}
-                      value={selectedConfigId}
-                      onChange={handleConfigSelection}
-                    >
-                      {models.map(m => (
-                        <option key={m.id} value={m.id}>{m.name}</option>
-                      ))}
-                    </select>
-                  </div>
 
-                  {/* Base URL */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <label style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>API 代理地址 (Base URL)</label>
-                    <input
-                      type="text"
-                      value={tempBaseUrl}
-                      onChange={(e) => setTempBaseUrl(e.target.value)}
-                      style={{ padding: '6px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                    />
-                  </div>
+                    <div className="settings-field">
+                      <select
+                        className="settings-select"
+                        value={selectedConfigId}
+                        onChange={handleConfigSelection}
+                      >
+                        {models.map(m => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
+                        ))}
+                      </select>
+                    </div>
 
-                  {/* API Key */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <label style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>API 密钥 (API Key)</label>
-                    <input
-                      type="password"
-                      value={tempApiKey}
-                      onChange={(e) => setTempApiKey(e.target.value)}
-                      style={{ padding: '6px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                    />
-                  </div>
-
-                  {/* Max Context Tokens */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <label style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>最大上下文 Tokens (可选)</label>
-                    <input
-                      type="number"
-                      placeholder="留空则自动试探。填入将永久锁定该限界 (如 131072)"
-                      value={tempMaxContextTokens}
-                      onChange={(e) => setTempMaxContextTokens(e.target.value)}
-                      style={{ padding: '6px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                    />
-                  </div>
-
-                  {/* Max Tokens (Output) & Supports Vision */}
-                  <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end' }}>
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <label style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>最大返回 Tokens (推荐8192, 0表示无限制)</label>
+                    <div className="settings-field">
+                      <label htmlFor="api-base-url">API 代理地址 (Base URL)</label>
                       <input
-                        type="number"
-                        value={maxTokens}
-                        onChange={handleMaxTokensChange}
-                        style={{ padding: '6px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
+                        id="api-base-url"
+                        type="text"
+                        className="settings-input"
+                        value={tempBaseUrl}
+                        onChange={(e) => setTempBaseUrl(e.target.value)}
                       />
                     </div>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', cursor: 'pointer', paddingBottom: '8px', userSelect: 'none', color: 'var(--text-primary)' }}>
+
+                    <div className="settings-field">
+                      <label htmlFor="api-key-input">API 密钥 (API Key)</label>
                       <input
-                        type="checkbox"
-                        checked={tempSupportsVision}
-                        onChange={(e) => setTempSupportsVision(e.target.checked)}
-                        style={{ cursor: 'pointer' }}
+                        id="api-key-input"
+                        type="password"
+                        className="settings-input"
+                        value={tempApiKey}
+                        onChange={(e) => setTempApiKey(e.target.value)}
                       />
-                      <span>📷 支持图片输入</span>
-                    </label>
+                    </div>
+
+                    <div className="settings-field">
+                      <div className="settings-field-label-row">
+                        <label htmlFor="api-sub-model">可用子模型</label>
+                        <button
+                          type="button"
+                          className="settings-inline-link"
+                          onClick={refreshAvailableModels}
+                          disabled={loadingModels}
+                        >
+                          <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="23 4 23 10 17 10" />
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                          </svg>
+                          <span>{loadingModels ? '探测中...' : '刷新列表'}</span>
+                        </button>
+                      </div>
+                      <input
+                        id="api-sub-model"
+                        list="available-models"
+                        className="settings-input"
+                        placeholder="请选择或手动输入模型名 (如 gpt-4o)"
+                        value={tempSelectedSubModel}
+                        onChange={(e) => setTempSelectedSubModel(e.target.value)}
+                      />
+                      <datalist id="available-models">
+                        {availableModels.map(m => (
+                          <option key={m} value={m} />
+                        ))}
+                      </datalist>
+                    </div>
+
+                    <div className="settings-two-col">
+                      <div className="settings-field">
+                        <label htmlFor="api-max-ctx">最大上下文 Tokens</label>
+                        <input
+                          id="api-max-ctx"
+                          type="number"
+                          className="settings-input"
+                          placeholder="留空自动探测"
+                          value={tempMaxContextTokens}
+                          onChange={(e) => setTempMaxContextTokens(e.target.value)}
+                        />
+                      </div>
+                      <div className="settings-field">
+                        <label htmlFor="api-max-out">最大返回 Tokens</label>
+                        <input
+                          id="api-max-out"
+                          type="number"
+                          className="settings-input"
+                          placeholder="推荐 8192"
+                          value={maxTokens}
+                          onChange={handleMaxTokensChange}
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className={`settings-toggle-row ${tempSupportsVision ? 'active' : ''}`}
+                      onClick={() => setTempSupportsVision((v) => !v)}
+                      aria-pressed={tempSupportsVision}
+                    >
+                      <span className="settings-toggle-label">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                        <span>支持多模态图片输入</span>
+                      </span>
+                      <span className={`settings-switch-pill ${tempSupportsVision ? 'on' : ''}`}>
+                        <span className="settings-switch-thumb" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="settings-btn-primary"
+                      onClick={saveSelectedModel}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                        <polyline points="17 21 17 13 7 13 7 21" />
+                        <polyline points="7 3 7 8 15 8" />
+                      </svg>
+                      <span>保存并应用配置</span>
+                    </button>
                   </div>
 
-
-
-                  {/* 子模型选择 */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
-                    <label style={{ fontSize: '11px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span>可用子模型</span>
-                      <button
-                        onClick={refreshAvailableModels}
-                        disabled={loadingModels}
-                        style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '11px', color: 'var(--accent-pink)' }}
-                      >
-                        {loadingModels ? '加载中...' : '🔄 刷新列表'}
-                      </button>
-                    </label>
-                    <input
-                      list="available-models"
-                      placeholder="请选择或手动输入模型名 (如 gpt-4o)"
-                      value={tempSelectedSubModel}
-                      onChange={(e) => setTempSelectedSubModel(e.target.value)}
-                      style={{ padding: '6px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border-color)', outline: 'none' }}
-                    />
-                    <datalist id="available-models">
-                      {availableModels.map(m => (
-                        <option key={m} value={m} />
-                      ))}
-                    </datalist>
-
-                  </div>
-
-                  <button
-                    onClick={saveSelectedModel}
-                    style={{
-                      padding: '8px 12px',
-                      fontSize: '12px',
-                      background: 'var(--accent-pink)',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '4px',
-                      cursor: 'pointer',
-                      fontWeight: 'bold',
-                      width: '100%',
-                      marginTop: '8px'
-                    }}
-                  >
-                    保存 API 地址并应用
-                  </button>
-
-                  {/* 知识库后端状态（已收敛为本地内嵌 ChromaDB） */}
-                  <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <h4 style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 'bold' }}>知识库向量引擎</h4>
-                    <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
-                      已内置本地 <strong>ChromaDB</strong> 向量库（无需外部服务），长期记忆与各课程讲义物理隔离存储于 <code>backend/rag_index/</code>。
+                  {/* 区块 3: 本地向量引擎说明 */}
+                  <div className="settings-card settings-card-muted">
+                    <div className="settings-card-title">知识库向量引擎</div>
+                    <p className="settings-card-desc">
+                      已内置本地 <strong>ChromaDB</strong> 向量库（免外部服务），长期记忆与各课程讲义物理隔离存储于 <code>backend/rag_index/</code>。
                     </p>
                   </div>
                 </div>
@@ -2437,12 +2570,15 @@ export default function App() {
                 </>
               )}
             />
-            {showMobileStatus && (
+            {(showMobileStatus || isCompactViewport) && (
               <div className="mobile-close-bar">
                 <button
                   type="button"
                   className="mobile-close-btn"
-                  onClick={() => setShowMobileStatus(false)}
+                  onClick={() => {
+                    setShowMobileStatus(false);
+                    if (isCompactViewport) setRightPanelCollapsed(true);
+                  }}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <line x1="19" y1="12" x2="5" y2="12" />

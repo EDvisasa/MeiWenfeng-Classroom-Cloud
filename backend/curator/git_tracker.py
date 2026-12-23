@@ -99,6 +99,52 @@ class WorkspaceGitTracker:
                 commits.append({"hash": parts[0], "timestamp": parts[1], "message": parts[2]})
         return commits
 
+    def list_commits_with_files(self, limit: int = 20) -> List[Dict[str, object]]:
+        """Read-only commit timeline with per-file change status (A/M/D/R); never initializes a missing repo."""
+        if not os.path.isdir(self.git_dir):
+            return []
+        head_ok = self._run_git(["rev-parse", "--verify", "HEAD"], check=False).returncode == 0
+        if not head_ok:
+            return []
+        fmt = "__COMMIT__%x1f%H%x1f%aI%x1f%s"
+        res = self._run_git(
+            ["log", f"-n{max(1, min(int(limit), 50))}", f"--format={fmt}", "--name-status"],
+            check=False,
+        )
+        if res.returncode != 0:
+            return []
+        commits: List[Dict[str, object]] = []
+        current: Optional[Dict[str, object]] = None
+        for raw_line in (res.stdout or "").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith("__COMMIT__\x1f"):
+                parts = line.split("\x1f", 3)
+                if len(parts) == 4:
+                    current = {
+                        "hash": parts[1],
+                        "short_hash": parts[1][:7],
+                        "timestamp": parts[2],
+                        "message": parts[3],
+                        "files": [],
+                    }
+                    commits.append(current)
+            elif current is not None and "\t" in raw_line:
+                cols = raw_line.split("\t")
+                status = (cols[0] or "M").strip()[:1].upper()
+                path = cols[-1].strip()
+                if path:
+                    current["files"].append({"status": status, "path": path})
+        return commits
+
+    def get_diff_readonly(self, commit_hash: str) -> str:
+        """Read-only unified diff for a specific commit without mutating or initializing repo."""
+        if not os.path.isdir(self.git_dir):
+            return ""
+        res = self._run_git(["show", "--format=", "--stat", "--patch", commit_hash], check=False)
+        return res.stdout or "" if res.returncode == 0 else ""
+
     def get_diff(self, commit_hash: str) -> str:
         """Returns unified diff for a specific commit."""
         self.ensure_repo()

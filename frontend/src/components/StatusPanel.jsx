@@ -100,6 +100,7 @@ export default function StatusPanel({
   isSummarizingMemory = false,
   onOpenDatabaseViewer,
   assistantAvatar = null,
+  tutorDisplayName = '媚吻锋',
   viewMode = 'all', // 'all' | 'status' | 'outline' | 'memory'
 }) {
   const [expandedDiaries, setExpandedDiaries] = useState({});
@@ -177,12 +178,12 @@ export default function StatusPanel({
               {assistantAvatar ? (
                 <img src={assistantAvatar} alt="导师头像" className="tutor-profile-avatar" />
               ) : (
-                <div className="tutor-profile-avatar-fallback" aria-hidden="true">媚</div>
+                <div className="tutor-profile-avatar-fallback" aria-hidden="true">{(tutorDisplayName || '媚').slice(0, 1)}</div>
               )}
             </div>
             <div className="tutor-profile-identity">
               <div className="tutor-profile-name-row">
-                <span className="tutor-profile-name">媚吻锋</span>
+                <span className="tutor-profile-name">{tutorDisplayName}</span>
                 <span className="tutor-profile-attitude">{getAffectionText(affection)}</span>
               </div>
               <div className="tutor-profile-pills">
@@ -324,7 +325,7 @@ export default function StatusPanel({
                 <div className="mission-card-header">
                   {isDrafting ? (
                     <>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ca8a04" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ca8a04" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
                         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                         <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                       </svg>
@@ -333,13 +334,13 @@ export default function StatusPanel({
                   ) : (
                     <>
                       {isInLesson ? (
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
                           <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                           <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                         </svg>
                       ) : (
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                         </svg>
                       )}
                       <span className={`mission-status-badge ${isInLesson ? 'locked' : 'active'}`}>
@@ -349,7 +350,7 @@ export default function StatusPanel({
                         <div className="mission-card-header-right">
                           {parsedMission.timeBudget && (
                             <span className="mission-time-chip" title="每日学习时间预算">
-                              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '3px' }}>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
                                 <circle cx="12" cy="12" r="10"></circle>
                                 <polyline points="12 6 12 12 16 14"></polyline>
                               </svg>
@@ -360,18 +361,20 @@ export default function StatusPanel({
                             <span className="mission-card-switch-hint">
                               <span>{showCoursePicker ? '收起' : '切换'}</span>
                               <svg
-                                width="11"
-                                height="11"
+                                width="12"
+                                height="12"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
-                                strokeWidth="2.3"
+                                strokeWidth="1.75"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                                 style={{
+                                  flexShrink: 0,
                                   transform: showCoursePicker ? 'rotate(180deg)' : 'rotate(0deg)',
                                   transition: 'transform 0.2s ease'
                                 }}
+                                aria-hidden="true"
                               >
                                 <polyline points="6 9 12 15 18 9"></polyline>
                               </svg>
@@ -438,19 +441,20 @@ export default function StatusPanel({
                   onClick={() => setShowMissionDetails(!showMissionDetails)}
                 >
                   <svg
-                    width="11"
-                    height="11"
+                    width="12"
+                    height="12"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="2.5"
+                    strokeWidth="1.75"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     style={{
+                      flexShrink: 0,
                       transform: showMissionDetails ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.2s',
-                      marginRight: '4px'
+                      transition: 'transform 0.2s'
                     }}
+                    aria-hidden="true"
                   >
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
@@ -665,8 +669,8 @@ export default function StatusPanel({
       {showMemorySection && (
       <>
       <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: viewMode === 'memory' ? 'none' : '1px solid var(--border-color)', paddingTop: viewMode === 'memory' ? '0' : '12px', marginTop: viewMode === 'memory' ? '0' : '4px', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
             <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
             <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
             <line x1="12" y1="22.08" x2="12" y2="12"></line>
@@ -742,19 +746,21 @@ export default function StatusPanel({
                           <span className="memory-diary-time">{timeDisplay}</span>
                         </div>
                         <svg
-                          width="12"
-                          height="12"
+                          width="13"
+                          height="13"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth="2.5"
+                          strokeWidth="1.75"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           style={{
+                            flexShrink: 0,
                             transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
                             transition: 'transform 0.2s',
                             color: 'var(--text-muted)'
                           }}
+                          aria-hidden="true"
                         >
                           <polyline points="6 9 12 15 18 9"></polyline>
                         </svg>
@@ -784,10 +790,12 @@ export default function StatusPanel({
               onClick={() => onOpenDatabaseViewer && onOpenDatabaseViewer('memory_logs')}
               title="查看底层 memory_logs 数据表"
             >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style={{ marginRight: '5px' }}>
-                <path d="M14 3c0 1.1-2.7 2-6 2S2 4.1 2 3s2.7-2 6-2 6 .9 6 2zm0 4c0 1.1-2.7 2-6 2S2 8.1 2 7V5c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm0 4c0 1.1-2.7 2-6 2S2 12.1 2 11V9c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm-6 4c-3.3 0-6-.9-6-2v-2c.8.6 2.3 1 4 1s3.2-.4 4-1v2c0 1.1-2.7 2-6 2z" />
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
               </svg>
-              查看完整 memory_logs 数据表
+              <span>查看完整 memory_logs 数据表</span>
             </button>
           </div>
 

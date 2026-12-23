@@ -269,3 +269,44 @@ def test_bug_64_unified_course_list_and_course_active_lesson_lock(mock_db_path, 
     assert res_ok.status_code == 200
 
 
+def test_curator_git_commits_and_diff_endpoints(mock_db_path, tmp_path, monkeypatch):
+    """
+    TDD [ISSUE-86]:
+    GET /api/curator/git/commits and GET /api/curator/git/diff return read-only commit timeline
+    with per-file change statuses and unified diff, and reject malformed hashes with 400.
+    """
+    from fastapi.testclient import TestClient
+    from backend.main import app
+    from backend.curator.git_tracker import WorkspaceGitTracker
+
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: str(tmp_path)))
+    cid = "git_vis_course"
+    create_course(cid, "Git 可视化测试课")
+    MaterialsManager.create_course(cid, "Git 可视化测试课")
+    root = MaterialsManager._get_materials_dir(cid)
+
+    ref_file = os.path.join(root, "References", "01_demo.md")
+    with open(ref_file, "w", encoding="utf-8") as f:
+        f.write("# Demo\nhello world\n")
+
+    tracker = WorkspaceGitTracker(root)
+    sha = tracker.commit_changes("Add demo reference")
+    assert sha
+
+    client = TestClient(app)
+    r_commits = client.get(f"/api/curator/git/commits?course_id={cid}&limit=10")
+    assert r_commits.status_code == 200
+    commits = r_commits.json()["commits"]
+    assert len(commits) >= 1
+    assert commits[0]["hash"] == sha
+    assert any("01_demo.md" in f["path"] for f in commits[0]["files"])
+
+    r_diff = client.get(f"/api/curator/git/diff?course_id={cid}&commit_hash={sha}")
+    assert r_diff.status_code == 200
+    assert "hello world" in r_diff.json()["diff"]
+
+    r_bad = client.get(f"/api/curator/git/diff?course_id={cid}&commit_hash=not-a-sha!")
+    assert r_bad.status_code == 400
+
+
+

@@ -214,10 +214,17 @@ const KnowledgeLibraryModal = ({
   const [ldrFilter, setLdrFilter] = useState('all'); // 'all' | 'active' | 'graduated' | 'dismissed'
   const [ldrBusyId, setLdrBusyId] = useState(null);
 
-  // Independent Academic Curator (白提子) Panel state (ISSUE-74 & Bug #69)
+  // Independent Academic Curator (白提子) Panel state (ISSUE-74, Bug #69 & ISSUE-86)
   const [curatorRuns, setCuratorRuns] = useState([]);
   const [curatorLoading, setCuratorLoading] = useState(false);
   const [curatorBusy, setCuratorBusy] = useState(false);
+  const [curatorGitCommits, setCuratorGitCommits] = useState([]);
+  const [curatorGitLoading, setCuratorGitLoading] = useState(false);
+  const [expandedGitDiffByHash, setExpandedGitDiffByHash] = useState({});
+  const [showCuratorFilesPanel, setShowCuratorFilesPanel] = useState(true);
+  const [curatorPreviewPath, setCuratorPreviewPath] = useState(null);
+  const [curatorPreviewText, setCuratorPreviewText] = useState('');
+  const [curatorPreviewLoading, setCuratorPreviewLoading] = useState(false);
   const [curatorInstruction, setCuratorInstruction] = useState('');
   const [curatorStatusMsg, setCuratorStatusMsg] = useState(null);
   const [expandedDiffById, setExpandedDiffById] = useState({});
@@ -278,7 +285,96 @@ const KnowledgeLibraryModal = ({
     fetchCourseLdrs(currentCourseId);
   };
 
-  // Independent Curator (白提子) handlers (ISSUE-74)
+  // Independent Curator (白提子) handlers (ISSUE-74 & ISSUE-86)
+  const fetchCuratorGitCommits = useCallback(async (courseId) => {
+    setCuratorGitLoading(true);
+    try {
+      const q = courseId ? `?course_id=${encodeURIComponent(courseId)}&limit=15` : '?limit=15';
+      const res = await fetch(`${API_BASE}/api/curator/git/commits${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        setCuratorGitCommits(Array.isArray(data.commits) ? data.commits : []);
+      }
+    } catch (e) {
+      console.error('Failed to load curator git commits', e);
+    } finally {
+      setCuratorGitLoading(false);
+    }
+  }, []);
+
+  const handleToggleGitCommitDiff = async (commitHash) => {
+    if (expandedGitDiffByHash[commitHash] !== undefined) {
+      setExpandedGitDiffByHash((prev) => {
+        const next = { ...prev };
+        delete next[commitHash];
+        return next;
+      });
+      return;
+    }
+    try {
+      const q = `?course_id=${encodeURIComponent(currentCourseId || 'default')}&commit_hash=${encodeURIComponent(commitHash)}`;
+      const res = await fetch(`${API_BASE}/api/curator/git/diff${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        setExpandedGitDiffByHash((prev) => ({ ...prev, [commitHash]: data.diff || '(无文本差异)' }));
+      }
+    } catch (e) {
+      setExpandedGitDiffByHash((prev) => ({ ...prev, [commitHash]: `加载 Diff 失败: ${e.message}` }));
+    }
+  };
+
+  const handlePreviewCuratorFile = async (relPath) => {
+    if (curatorPreviewPath === relPath) {
+      setCuratorPreviewPath(null);
+      setCuratorPreviewText('');
+      return;
+    }
+    setCuratorPreviewPath(relPath);
+    setCuratorPreviewLoading(true);
+    try {
+      const q = currentCourseId && currentCourseId !== 'default'
+        ? `?path=${encodeURIComponent(relPath)}&course_id=${encodeURIComponent(currentCourseId)}`
+        : `?path=${encodeURIComponent(relPath)}`;
+      const res = await fetch(`${API_BASE}/api/chat/materials/read${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        setCuratorPreviewText(data.content || '(空文件)');
+      } else {
+        setCuratorPreviewText('读取文件失败');
+      }
+    } catch (e) {
+      setCuratorPreviewText(`读取出错: ${e.message}`);
+    } finally {
+      setCuratorPreviewLoading(false);
+    }
+  };
+
+  const renderColoredDiff = (diffText) => {
+    if (!diffText) return null;
+    const lines = String(diffText).split('\n');
+    return (
+      <div className="kl-colored-diff" role="region" aria-label="代码变更差异">
+        {lines.map((line, idx) => {
+          let cls = 'diff-ctx';
+          if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git')) {
+            cls = 'diff-meta';
+          } else if (line.startsWith('@@')) {
+            cls = 'diff-hunk';
+          } else if (line.startsWith('+')) {
+            cls = 'diff-add';
+          } else if (line.startsWith('-')) {
+            cls = 'diff-del';
+          }
+          return (
+            <div key={idx} className={`kl-diff-line ${cls}`}>
+              {line || ' '}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const fetchCuratorRuns = useCallback(async (courseId) => {
     setCuratorLoading(true);
     try {
@@ -293,7 +389,8 @@ const KnowledgeLibraryModal = ({
     } finally {
       setCuratorLoading(false);
     }
-  }, []);
+    fetchCuratorGitCommits(courseId);
+  }, [fetchCuratorGitCommits]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1479,6 +1576,99 @@ const KnowledgeLibraryModal = ({
                     </div>
                   )}
 
+                  {/* ISSUE-86: 实时联动当前课题文件树与变更高亮 + 点击预览 */}
+                  {(() => {
+                    const touchedSet = new Set();
+                    curatorTraceBlocks.forEach((b) => {
+                      const p = b.arguments?.path || b.arguments?.source_path || b.arguments?.target_path;
+                      if (p) touchedSet.add(String(p).replace(/\\/g, '/'));
+                    });
+                    if (curatorRuns[0] && Array.isArray(curatorRuns[0].affected_files)) {
+                      curatorRuns[0].affected_files.forEach((p) => touchedSet.add(String(p).replace(/\\/g, '/')));
+                    }
+                    const categories = ['Lessons', 'References', 'Sandbox', 'Settings', 'LDRs'];
+                    const totalFiles = categories.reduce(
+                      (sum, cat) => sum + (Array.isArray(treeData?.[cat]) ? treeData[cat].length : 0),
+                      0
+                    );
+                    return (
+                      <section className="kl-curator-files-section">
+                        <div className="kl-curator-files-header">
+                          <button
+                            type="button"
+                            className="kl-curator-files-toggle"
+                            onClick={() => setShowCuratorFilesPanel((v) => !v)}
+                            aria-expanded={showCuratorFilesPanel}
+                          >
+                            <span className="kl-collapse-arrow">
+                              {showCuratorFilesPanel ? <Icons.ChevronDown /> : <Icons.ChevronRight />}
+                            </span>
+                            <span>课题实时文件目录 ({totalFiles})</span>
+                            {touchedSet.size > 0 && (
+                              <span className="kl-curator-changed-pill">近期变更 {touchedSet.size}</span>
+                            )}
+                          </button>
+                        </div>
+                        {showCuratorFilesPanel && (
+                          <div className="kl-curator-files-body">
+                            <div className="kl-curator-files-grid">
+                              {categories.map((cat) => {
+                                const files = Array.isArray(treeData?.[cat]) ? treeData[cat] : [];
+                                if (files.length === 0) return null;
+                                return (
+                                  <div key={cat} className="kl-curator-file-group">
+                                    <div className="kl-curator-file-group-name">{cat}</div>
+                                    <div className="kl-curator-file-chips">
+                                      {files.map((item) => {
+                                        const relPath = typeof item === 'string' ? item : (item?.path || '');
+                                        const name = (typeof item === 'string' ? item : (item?.name || relPath)).split('/').pop();
+                                        const normPath = relPath.replace(/\\/g, '/');
+                                        const isTouched = Array.from(touchedSet).some(
+                                          (t) => t === normPath || t.endsWith(`/${name}`) || normPath.endsWith(t)
+                                        );
+                                        const isSelected = curatorPreviewPath === relPath;
+                                        return (
+                                          <button
+                                            key={relPath}
+                                            type="button"
+                                            className={`kl-curator-file-chip${isTouched ? ' touched' : ''}${isSelected ? ' active' : ''}`}
+                                            onClick={() => handlePreviewCuratorFile(relPath)}
+                                            title={isTouched ? `${relPath}（近期涉及变更，点击预览）` : `${relPath}（点击预览）`}
+                                          >
+                                            <span className="kl-curator-file-chip-name">{name}</span>
+                                            {isTouched && <span className="kl-curator-file-dot" aria-label="已变更" />}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            {curatorPreviewPath && (
+                              <div className="kl-curator-inline-preview">
+                                <div className="kl-curator-inline-preview-bar">
+                                  <span className="kl-curator-inline-preview-path">{curatorPreviewPath}</span>
+                                  <button
+                                    type="button"
+                                    className="kl-curator-inline-preview-close"
+                                    onClick={() => { setCuratorPreviewPath(null); setCuratorPreviewText(''); }}
+                                    aria-label="关闭文件预览"
+                                  >
+                                    <Icons.Close />
+                                  </button>
+                                </div>
+                                <pre className="kl-curator-inline-preview-pre">
+                                  {curatorPreviewLoading ? '加载中...' : curatorPreviewText}
+                                </pre>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })()}
+
                   <section className="kl-curator-runs-section">
                     <div className="kl-curator-section-heading">工作日志与安全回滚 ({curatorRuns.length})</div>
                     {curatorLoading ? (
@@ -1536,9 +1726,54 @@ const KnowledgeLibraryModal = ({
                                   ? ` · 涉及文件：${run.affected_files.join(', ')}`
                                   : ''}
                               </div>
-                              {expandedDiffById[run.id] !== undefined && (
-                                <pre className="kl-curator-diff">{expandedDiffById[run.id]}</pre>
-                              )}
+                              {expandedDiffById[run.id] !== undefined && renderColoredDiff(expandedDiffById[run.id])}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* ISSUE-86: 课题独立 Git 提交历史可视化时间线 */}
+                  <section className="kl-curator-git-section">
+                    <div className="kl-curator-section-heading">课题 Git 版本时间线 ({curatorGitCommits.length})</div>
+                    {curatorGitLoading ? (
+                      <div className="kl-ldr-empty">正在读取课题 Git 历史...</div>
+                    ) : curatorGitCommits.length === 0 ? (
+                      <div className="kl-ldr-empty">当前课题暂无 Git 提交记录。</div>
+                    ) : (
+                      <div className="kl-git-timeline">
+                        {curatorGitCommits.map((commit) => {
+                          const isDiffOpen = expandedGitDiffByHash[commit.hash] !== undefined;
+                          const shortTime = commit.timestamp ? commit.timestamp.replace('T', ' ').slice(0, 16) : '';
+                          return (
+                            <div key={commit.hash} className="kl-git-node">
+                              <div className="kl-git-node-dot" aria-hidden="true" />
+                              <div className="kl-git-node-card">
+                                <div className="kl-git-node-top">
+                                  <code className="kl-git-sha">{commit.short_hash}</code>
+                                  <span className="kl-git-msg">{commit.message}</span>
+                                  <span className="kl-git-time">{shortTime}</span>
+                                  <button
+                                    type="button"
+                                    className="kl-ldr-action-btn"
+                                    onClick={() => handleToggleGitCommitDiff(commit.hash)}
+                                  >
+                                    {isDiffOpen ? '收起 Diff' : 'Diff'}
+                                  </button>
+                                </div>
+                                {Array.isArray(commit.files) && commit.files.length > 0 && (
+                                  <div className="kl-git-file-badges">
+                                    {commit.files.map((f, fIdx) => (
+                                      <span key={`${commit.hash}-${fIdx}`} className={`kl-git-file-badge st-${(f.status || 'M').toLowerCase()}`}>
+                                        <span className="kl-git-st-tag">{f.status}</span>
+                                        <span>{f.path}</span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {isDiffOpen && renderColoredDiff(expandedGitDiffByHash[commit.hash])}
+                              </div>
                             </div>
                           );
                         })}
