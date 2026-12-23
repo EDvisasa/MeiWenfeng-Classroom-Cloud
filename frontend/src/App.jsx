@@ -1871,7 +1871,7 @@ export default function App() {
     <>
       {/* 全屏加载遮罩层 */}
       {!isBackendReady && (
-        <div className="startup-loading-overlay">
+        <div className={`startup-loading-overlay theme-${theme}`}>
           <div className="loading-content-box">
             {connectionStatus === 'connecting' || connectionStatus === 'restarting' ? (
               <>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import DefaultSealAvatar from './DefaultSealAvatar';
 
 // 解析 Markdown 格式的 Mission 文本为易于界面优雅排版的结构化数据
 export function parseMissionObjective(mission) {
@@ -271,7 +272,9 @@ export default function StatusPanel({
                 {assistantAvatar && assistantAvatar !== 'default_tutor' ? (
                   <img src={assistantAvatar} alt="导师头像" className="tutor-profile-avatar" />
                 ) : (
-                  <div className="tutor-profile-avatar-fallback" aria-hidden="true">{(tutorDisplayName || '媚').slice(0, 1)}</div>
+                  <div className="tutor-profile-avatar-fallback" aria-hidden="true">
+                    <DefaultSealAvatar role="tutor" style={{ width: '62%', height: '62%' }} />
+                  </div>
                 )}
               </div>
               <div className="tutor-profile-identity">
