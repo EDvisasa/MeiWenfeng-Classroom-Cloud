@@ -98,20 +98,14 @@ describe('LeftSidebar (UI 2.0 Phase 1 / ISSUE-78)', () => {
     expect(screen.getByText('2 条记录')).toBeInTheDocument();
   });
 
-  it('filters sessions by search query and wires footer quick actions', () => {
-    const onOpenKnowledgeLibrary = vi.fn();
-    const onOpenDatabaseViewer = vi.fn();
+  it('filters sessions by search query and wires single footer more action to start launcher', () => {
     const onSelectRightTab = vi.fn();
-    const onToggleTheme = vi.fn();
 
     render(
       <LeftSidebar
         sessions={sampleSessions}
         activeSessionId="s_daily_1"
-        onOpenKnowledgeLibrary={onOpenKnowledgeLibrary}
-        onOpenDatabaseViewer={onOpenDatabaseViewer}
         onSelectRightTab={onSelectRightTab}
-        onToggleTheme={onToggleTheme}
       />
     );
 
@@ -120,17 +114,8 @@ describe('LeftSidebar (UI 2.0 Phase 1 / ISSUE-78)', () => {
     expect(screen.getByText('四柱排盘练习')).toBeInTheDocument();
     expect(screen.queryByText('晚安闲聊')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '知识与微课档案库' }));
-    expect(onOpenKnowledgeLibrary).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: '查看数据库' }));
-    expect(onOpenDatabaseViewer).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'API 配置' }));
-    expect(onSelectRightTab).toHaveBeenCalledWith('api');
-
-    fireEvent.click(screen.getByRole('button', { name: '切换明暗主题' }));
-    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '更多功能' }));
+    expect(onSelectRightTab).toHaveBeenCalledWith('start');
   });
 
   it('returns null when collapsed', () => {

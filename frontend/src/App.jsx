@@ -1934,7 +1934,10 @@ export default function App() {
             activeRightTab={activeRightTab}
             onOpenKnowledgeLibrary={() => openOrFocusRightTab('knowledge')}
             onOpenDatabaseViewer={() => openOrFocusRightTab('database')}
-            onSelectRightTab={(tab) => openOrFocusRightTab(tab)}
+            onSelectRightTab={(tab) => {
+              openOrFocusRightTab(tab);
+              if (isCompactViewport || isVsCode) setLeftSidebarCollapsed(true);
+            }}
           />
 
           {/* 左侧栏与中间栏之间的拖拽分隔条 */}
@@ -2043,6 +2046,7 @@ export default function App() {
               openTabs={openRightTabs}
               activeTab={activeRightTab}
               isFullscreen={workbenchFullscreen}
+              isCompactOverlay={isCompactViewport || isVsCode}
               onSelectTab={(tab) => setActiveRightTab(tab)}
               onCloseTab={closeRightTab}
               onReorderTabs={reorderRightTabs}
@@ -2615,24 +2619,6 @@ export default function App() {
                 </>
               )}
             />
-            {(showMobileStatus || isCompactViewport) && (
-              <div className="mobile-close-bar">
-                <button
-                  type="button"
-                  className="mobile-close-btn"
-                  onClick={() => {
-                    setShowMobileStatus(false);
-                    if (isCompactViewport) setRightPanelCollapsed(true);
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <line x1="19" y1="12" x2="5" y2="12" />
-                    <polyline points="12 19 5 12 12 5" />
-                  </svg>
-                  <span>返回对话</span>
-                </button>
-              </div>
-            )}
           </div>
           )}
         </main>

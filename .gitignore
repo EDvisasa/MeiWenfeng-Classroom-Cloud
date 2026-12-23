@@ -46,6 +46,7 @@ frontend/build/
 # 插件构建产物
 vscode-extension/out/
 vscode-extension/dist/
+*.vsix
 
 # ----------------------------------------------------------------------
 # 用户隐私与学习数据隔离 (Classroom Privacy & User Learning Data)

@@ -2636,14 +2636,15 @@ body.floating-scroll-dragging {
   border-top: 1px solid var(--border-color);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 4px;
   flex-shrink: 0;
 }
 
 .left-footer-btn {
   position: relative;
-  flex: 1;
+  flex: 0 0 auto;
+  width: 32px;
   height: 30px;
   border: none;
   border-radius: 7px;
@@ -2739,6 +2740,7 @@ body.floating-scroll-dragging {
     width: min(84vw, 300px) !important;
     max-width: 86vw;
     z-index: 210;
+    background: var(--modal-bg) !important;
     box-shadow: 12px 0 32px rgba(15, 23, 42, 0.18);
   }
 
@@ -2751,7 +2753,7 @@ body.floating-scroll-dragging {
     display: flex !important;
     flex-direction: column;
     border-left: none;
-    background: var(--bg-panel);
+    background: var(--modal-bg) !important;
   }
 }
 
@@ -3371,6 +3373,7 @@ body.floating-scroll-dragging {
   bottom: 0;
   width: min(86vw, 280px) !important;
   z-index: 210;
+  background: var(--modal-bg) !important;
   box-shadow: 10px 0 28px rgba(15, 23, 42, 0.22);
 }
 
@@ -3383,7 +3386,7 @@ body.floating-scroll-dragging {
   display: flex !important;
   flex-direction: column;
   border-left: none;
-  background: var(--bg-panel);
+  background: var(--modal-bg) !important;
 }
 
 .vscode-env .mobile-close-bar,

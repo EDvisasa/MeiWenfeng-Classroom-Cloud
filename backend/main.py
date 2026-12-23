@@ -133,10 +133,41 @@ def health_check():
         "database": "classroom.db connected"
     }
 
+# 6. 托管已构建的前端静态产物 frontend/dist（供 VS Code 真插件与免 Vite 终端运行使用）
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_FRONTEND_DIST = os.path.join(_PROJECT_ROOT, "frontend", "dist")
+_FRONTEND_ASSETS = os.path.join(_FRONTEND_DIST, "assets")
+
+if os.path.isdir(_FRONTEND_ASSETS):
+    app.mount("/assets", StaticFiles(directory=_FRONTEND_ASSETS), name="frontend-assets")
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_frontend_spa(full_path: str = ""):
+    if full_path.startswith("api/") or full_path in ("api", "docs", "redoc", "openapi.json"):
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    if not os.path.isdir(_FRONTEND_DIST):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Frontend dist not built yet. Run `npm --prefix frontend run build`."},
+        )
+    if full_path:
+        candidate = os.path.abspath(os.path.join(_FRONTEND_DIST, full_path))
+        if candidate.startswith(os.path.abspath(_FRONTEND_DIST)) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+    index_html = os.path.join(_FRONTEND_DIST, "index.html")
+    if os.path.isfile(index_html):
+        return FileResponse(index_html)
+    return JSONResponse(status_code=404, content={"detail": "index.html not found"})
 
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 12701))
+    use_reload = os.getenv("RELOAD", "1").strip().lower() not in ("0", "false", "no")
     # 绑定 0.0.0.0 供局域网访问，并依靠上方的白名单中间件保障安全
-    print(f"Starting backend server on port {port}...")
-    uvicorn.run("backend.main:app", host="0.0.0.0", port=port, reload=True)
+    print(f"Starting backend server on port {port} (reload={use_reload})...")
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=port, reload=use_reload)

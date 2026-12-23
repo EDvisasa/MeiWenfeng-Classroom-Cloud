@@ -175,7 +175,7 @@ export default function StatusPanel({
         <div className="tutor-profile-card" aria-label="导师状态角色卡">
           <div className="tutor-profile-banner">
             <div className="tutor-profile-avatar-wrap">
-              {assistantAvatar ? (
+              {assistantAvatar && assistantAvatar !== 'default_tutor' ? (
                 <img src={assistantAvatar} alt="导师头像" className="tutor-profile-avatar" />
               ) : (
                 <div className="tutor-profile-avatar-fallback" aria-hidden="true">{(tutorDisplayName || '媚').slice(0, 1)}</div>

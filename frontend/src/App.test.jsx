@@ -104,12 +104,12 @@ describe('App Component Top-Level Integration (TDD)', () => {
   it('renders App cleanly without ReferenceError: statusSummary and opens KnowledgeLibraryModal', async () => {
     render(<App />);
 
-    // Verify header entry button exists
-    const archiveBtn = await screen.findByRole('button', { name: '知识与微课档案库' });
-    expect(archiveBtn).toBeInTheDocument();
-
-    // Click archive button
-    fireEvent.click(archiveBtn);
+    // Open 「开始」 launcher via LeftSidebar's single 「更多功能」 button, then launch 知识档案库
+    const moreBtn = await screen.findByRole('button', { name: '更多功能' });
+    expect(moreBtn).toBeInTheDocument();
+    fireEvent.click(moreBtn);
+    const archiveTile = await screen.findByRole('button', { name: '知识档案库' });
+    fireEvent.click(archiveTile);
 
     // Verify KnowledgeLibraryModal opens cleanly inside RightWorkbench tab
     await waitFor(() => {
@@ -333,7 +333,8 @@ describe('App Component Top-Level Integration (TDD)', () => {
     expect(statusState.active_course_id).toBe('default');
 
     // 未上课期间：即使右侧栏已预选 ditiansui_bazi，打开知识与微课档案库仍默认显示“全局日常记录文件（通用）”；弹窗内手动切课不影响外部状态
-    fireEvent.click(screen.getByRole('button', { name: '知识与微课档案库' }));
+    fireEvent.click(screen.getByRole('button', { name: '更多功能' }));
+    fireEvent.click(screen.getByRole('button', { name: '知识档案库' }));
     await waitFor(() => {
       expect(screen.getByText('0001-基础笔记')).toBeInTheDocument();
     });
@@ -363,7 +364,8 @@ describe('App Component Top-Level Integration (TDD)', () => {
     });
 
     // 上课期间：打开知识与微课档案库自动对应展示正在上课的 ditiansui_bazi
-    fireEvent.click(screen.getByRole('button', { name: '知识与微课档案库' }));
+    fireEvent.click(screen.getByRole('button', { name: '更多功能' }));
+    fireEvent.click(screen.getByRole('button', { name: '知识档案库' }));
     await waitFor(() => {
       expect(screen.getByText('0001-通神论')).toBeInTheDocument();
     });
@@ -383,7 +385,8 @@ describe('App Component Top-Level Integration (TDD)', () => {
     expect(statusState.active_course_id).toBe('default');
 
     // 下课回归：再次打开档案库重新默认显示“全局日常记录文件（通用）”
-    fireEvent.click(screen.getByRole('button', { name: '知识与微课档案库' }));
+    fireEvent.click(screen.getByRole('button', { name: '更多功能' }));
+    fireEvent.click(screen.getByRole('button', { name: '知识档案库' }));
     await waitFor(() => {
       expect(screen.getByText('0001-基础笔记')).toBeInTheDocument();
     });
@@ -541,7 +544,8 @@ describe('App Component Top-Level Integration (TDD)', () => {
     expect(container.querySelector('.progress-dot.pending')).toBeInTheDocument();
 
     // 2. API config tab has no RAGFlow option
-    fireEvent.click(screen.getByTitle('API 配置'));
+    fireEvent.click(screen.getByRole('button', { name: '更多功能' }));
+    fireEvent.click(screen.getByRole('button', { name: '模型与 API' }));
     expect(screen.queryByText(/RAGFlow/i)).not.toBeInTheDocument();
 
     // 3. /lesson with empty syllabus hint renders plan_suggestion button that triggers /plan

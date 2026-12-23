@@ -706,49 +706,49 @@ export default function ChatPanel(rawProps) {
           {(sessions?.find(s => s.id === activeSessionId)?.title || 'Mei Wenfeng').slice(0, 24)}
         </span>
 
-        {/* 历史对话(时钟) + 新建对话(圆圈加号)：仅在左侧栏折叠/移动端/独立渲染时展示，避免与 LeftSidebar 重复 */}
-        <div
-          className={`chat-header-session-fallback ${layoutCtrl.onToggleLeftSidebar && !layoutCtrl.leftSidebarCollapsed ? 'hide-on-desktop' : ''}`}
-          style={{ display: 'flex', alignItems: 'center', gap: '2px', marginLeft: '6px' }}
-        >
+        {/* 仅在无 LeftSidebar 的独立挂载场景（如单测）下保留旧版历史与新建兜底；主应用统一走左上角抽屉，顶栏极致留白 */}
+        {!layoutCtrl.onToggleLeftSidebar && (
+          <div
+            className="chat-header-session-fallback"
+            style={{ display: 'flex', alignItems: 'center', gap: '2px', marginLeft: '6px' }}
+          >
+            {/* 历史对话 - 时钟图标 */}
+            <div ref={sessionDropdownRef} style={{ position: 'relative' }}>
+              <button
+                className={`cc-icon-btn ${showSessionList ? 'active' : ''}`}
+                onClick={() => setShowSessionList?.(v => !v)}
+                title="历史对话"
+                style={{ width: '24px', height: '24px' }}
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-3.5a.75.75 0 0 1 .75.75v3h1.5a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1-.75-.75v-3.75A.75.75 0 0 1 8 4.5z" />
+                </svg>
+              </button>
+              {showSessionList && (
+                <SessionListPopover
+                  sessions={sessions}
+                  activeSessionId={activeSessionId}
+                  onSwitchSession={onSwitchSession}
+                  onDeleteSession={onDeleteSession}
+                  onClose={() => setShowSessionList?.(false)}
+                  anchorRef={sessionDropdownRef}
+                />
+              )}
+            </div>
 
-          {/* 历史对话 - 时钟图标 */}
-          <div ref={sessionDropdownRef} style={{ position: 'relative' }}>
+            {/* 新建对话 - 圆圈加号图标 */}
             <button
-              className={`cc-icon-btn ${showSessionList ? 'active' : ''}`}
-              onClick={() => setShowSessionList?.(v => !v)}
-              title="历史对话"
+              className="cc-icon-btn"
+              onClick={onNewSession}
+              title="新建对话"
               style={{ width: '24px', height: '24px' }}
             >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-3.5a.75.75 0 0 1 .75.75v3h1.5a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1-.75-.75v-3.75A.75.75 0 0 1 8 4.5z" />
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zm.75 2.25h-1.5v2.5h-2.5v1.5h2.5v2.5h1.5v-2.5h2.5v-1.5h-2.5v-2.5z" />
               </svg>
             </button>
-            {showSessionList && (
-              <SessionListPopover
-                sessions={sessions}
-                activeSessionId={activeSessionId}
-                onSwitchSession={onSwitchSession}
-                onDeleteSession={onDeleteSession}
-                onClose={() => setShowSessionList?.(false)}
-                anchorRef={sessionDropdownRef}
-              />
-            )}
           </div>
-
-          {/* 新建对话 - 圆圈加号图标 */}
-          <button
-            className="cc-icon-btn"
-            onClick={onNewSession}
-            title="新建对话"
-            style={{ width: '24px', height: '24px' }}
-          >
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zm.75 2.25h-1.5v2.5h-2.5v1.5h2.5v2.5h1.5v-2.5h2.5v-1.5h-2.5v-2.5z" />
-            </svg>
-          </button>
-
-        </div>
+        )}
 
         <span style={{ flex: 1 }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

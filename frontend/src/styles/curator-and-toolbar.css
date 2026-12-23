@@ -2807,6 +2807,23 @@
   flex-shrink: 0;
 }
 
+.curator-select-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.curator-select-chevron {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--text-secondary);
+}
+
 .curator-chat-course-select,
 .changes-course-select,
 .changes-commit-select {
@@ -2820,6 +2837,17 @@
   outline: none;
   min-width: 0;
   flex: 1;
+}
+
+.curator-chat-course-select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding: 0 26px 0 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .curator-chat-course-select:focus,

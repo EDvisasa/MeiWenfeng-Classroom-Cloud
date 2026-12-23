@@ -1,8 +1,9 @@
 {
   "name": "mei-wenfeng-classroom",
-  "displayName": "🌸 媚吻锋随身课堂",
-  "description": "沉浸式修仙私教与智能代码助手",
-  "version": "1.0.0",
+  "displayName": "随身课堂 (MeiWenfeng Classroom)",
+  "description": "沉浸式伴学与 AI 代码导师工作台 — 免终端自托管后端、右上角一键侧边分屏",
+  "publisher": "edvisasa",
+  "version": "2.2.0",
   "engines": {
     "vscode": "^1.80.0"
   },
@@ -11,15 +12,48 @@
     "Education"
   ],
   "activationEvents": [
+    "onCommand:mei-wenfeng.openClassroom",
+    "onCommand:mei-wenfeng.restartBackend",
     "onView:mei-wenfeng-sidebar"
   ],
-  "main": "./out/extension.js",
+  "main": "./dist/extension.js",
   "contributes": {
+    "commands": [
+      {
+        "command": "mei-wenfeng.openClassroom",
+        "title": "打开随身课堂",
+        "category": "随身课堂",
+        "icon": {
+          "light": "resources/icon.svg",
+          "dark": "resources/icon.svg"
+        }
+      },
+      {
+        "command": "mei-wenfeng.restartBackend",
+        "title": "重启随身课堂后端",
+        "category": "随身课堂"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "mei-wenfeng.openClassroom",
+          "group": "navigation@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mei-wenfeng.openClassroom",
+        "key": "ctrl+shift+m",
+        "mac": "cmd+shift+m"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "mei-wenfeng-container",
-          "title": "媚吻锋",
+          "title": "随身课堂",
           "icon": "resources/icon.svg"
         }
       ]
@@ -32,6 +66,26 @@
           "name": "随身课堂"
         }
       ]
+    },
+    "configuration": {
+      "title": "随身课堂 (MeiWenfeng Classroom)",
+      "properties": {
+        "meiWenfeng.projectRoot": {
+          "type": "string",
+          "default": "d:\\MeiWenfeng-Classroom",
+          "description": "随身课堂项目根目录路径（包含 backend/、frontend/dist/ 与 .venv/）。安装 .vsix 后插件据此静默启动后端。"
+        },
+        "meiWenfeng.backendPort": {
+          "type": "number",
+          "default": 12701,
+          "description": "本地 FastAPI 后端端口（默认 12701）。"
+        },
+        "meiWenfeng.devServerUrl": {
+          "type": "string",
+          "default": "",
+          "description": "可选：前端开发调试地址（如 http://localhost:12703）。留空则直接加载后端托管的静态构建产物，无需启动前端终端。"
+        }
+      }
     }
   },
   "scripts": {

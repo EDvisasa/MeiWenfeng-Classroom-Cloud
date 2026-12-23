@@ -2023,4 +2023,20 @@ domain: project-planning
 - **Blocked by**: [ISSUE-89]
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
+### <a id="issue-92"></a>[ISSUE-92] VS Code 真插件化改造（免 F5、免终端、右上角图标一键右侧分屏 & `.vsix` 正式安装）
+- **Status**: `DONE` (已完成 - 2026-12-23，已打包 `7.96 KB` `.vsix` 并通过 `code --install-extension` 正式安装至本机 VS Code)
+- **User Story**: 作为在 VS Code 中日常编程学习的用户，我希望随身课堂像 Claude Code 一样成为真正安装的 VS Code 插件：无需按 F5 启动调试窗口、无需手动开终端跑 Vite/后端，在任意代码编辑器右上角点击图标（或按 `Ctrl+Shift+M`）即可在右侧分屏（`ViewColumn.Beside`）直接打开随身课堂。
+- **Affected Files**:
+  - [`backend/main.py`](file:///d:/MeiWenfeng-Classroom/backend/main.py) *(新增 `frontend/dist` 静态产物托管与 `RELOAD=0` 静默启动支持)*
+  - [`vscode-extension/package.json`](file:///d:/MeiWenfeng-Classroom/vscode-extension/package.json) *(注册 `editor/title` 右上角图标、`Ctrl+Shift+M` 快捷键、`meiWenfeng.projectRoot` 等配置项)*
+  - [`vscode-extension/src/extension.ts`](file:///d:/MeiWenfeng-Classroom/vscode-extension/src/extension.ts) *(实现静默 `.venv` 后端自托管、`ViewColumn.Beside` 分屏 WebviewPanel 与双向编辑器上下文同步)*
+  - [`vscode-extension/.vscodeignore`](file:///d:/MeiWenfeng-Classroom/vscode-extension/.vscodeignore) *(新建)*
+- **Acceptance Criteria**:
+  - [x] FastAPI 后端在 `12701` 自动托管 `frontend/dist` 静态产物，彻底摆脱手动终端启动 Vite 开发服务器；
+  - [x] 编辑器标签栏右上角常驻随身课堂图标（`menus.editor/title`）且支持 `Ctrl+Shift+M` 快捷键，点击即在 `ViewColumn.Beside` 右侧分屏打开并保持状态；
+  - [x] 插件激活时自动探测 `12701`，未运行时静默调用 `.venv\Scripts\python.exe -m backend.main` 后台无窗启动，关闭 VS Code 时安全清理自启进程；
+  - [x] 成功打包 `mei-wenfeng-classroom.vsix` 并正式安装进本机 VS Code。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend run build && npm --prefix vscode-extension run package && .venv\Scripts\python.exe -m pytest backend/tests/test_routers_chat.py -q`
+
 
