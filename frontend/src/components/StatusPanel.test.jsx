@@ -185,14 +185,10 @@ describe('StatusPanel Behavior Tests (ISSUE-56 Phase 1)', () => {
     // 断言时间预算 Chip 胶囊正常展示
     expect(screen.getByText('每日1小时')).toBeInTheDocument();
 
-    // 点击展开约束与基础
-    const expandBtn = screen.getByText('查看约束与基准水平');
-    expect(expandBtn).toBeInTheDocument();
-    fireEvent.click(expandBtn);
-
-    // 展开后应能看到约束与基础
+    // 规划详情直接常驻展示（无冗余收起按钮）
     expect(screen.getByText('零预算、不看视频教程、以放松探索为主')).toBeInTheDocument();
     expect(screen.getByText(/大学高数\/线代基础/)).toBeInTheDocument();
+    expect(screen.queryByText('收起规划详情')).not.toBeInTheDocument();
   });
 
   it('行为11 [Bug #55]：右侧栏隐藏全局日常记录文件，仅展开专属课程列表并支持切换，上课锁定态与草稿态禁止展开切换', () => {
@@ -320,8 +316,8 @@ describe('StatusPanel Behavior Tests (ISSUE-56 Phase 1)', () => {
     expect(screen.getByText(/课时 1 · 阴阳五行基础/)).toBeInTheDocument();
     expect(container.querySelectorAll('.progress-dot.completed')).toHaveLength(2);
 
-    // 点击 /plan 调整按钮
-    fireEvent.click(screen.getByText('/plan 调整'));
+    // 点击 /plan 调整图标按钮
+    fireEvent.click(screen.getByRole('button', { name: '/plan 调整' }));
     expect(onRunSlashCommand).toHaveBeenCalledWith('/plan');
 
     // 零 Emoji 验证

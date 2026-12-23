@@ -557,6 +557,15 @@ export default function App() {
 
   // 头像大小设置
   const [avatarSize, setAvatarSize] = useState(parseInt(localStorage.getItem('avatar_size')) || 36);
+  const [avatarShape, setAvatarShape] = useState(() => {
+    const saved = localStorage.getItem('avatar_shape');
+    return ['circle', 'rounded', 'square'].includes(saved) ? saved : 'rounded';
+  });
+  const handleAvatarShapeChange = (shape) => {
+    const next = ['circle', 'rounded', 'square'].includes(shape) ? shape : 'rounded';
+    setAvatarShape(next);
+    localStorage.setItem('avatar_shape', next);
+  };
 
   // 名字大小设置
   const [nameFontSize, setNameFontSize] = useState(parseInt(localStorage.getItem('name_font_size')) || 12);
@@ -582,6 +591,9 @@ export default function App() {
   const [assignmentBacklogBlocked, setAssignmentBacklogBlocked] = useState(false);
   const [libraryInitialTarget, setLibraryInitialTarget] = useState({ filePath: null, mode: 'preview', assignment: null });
   const [affection, setAffection] = useState(100);
+  const [socialStatus, setSocialStatus] = useState(50);
+  const [socialSkills, setSocialSkills] = useState(50);
+  const [refractoryPeriod, setRefractoryPeriod] = useState(0);
   const [personaType, setPersonaType] = useState(localStorage.getItem('persona_type') || 'simplified');
   const [atmosphereMode, setAtmosphereMode] = useState(localStorage.getItem('atmosphere_mode') || 'daily');
 
@@ -850,6 +862,9 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setAffection(data.affection);
+        if (typeof data.social_status === 'number') setSocialStatus(data.social_status);
+        if (typeof data.social_skills === 'number') setSocialSkills(data.social_skills);
+        if (typeof data.refractory_period === 'number') setRefractoryPeriod(data.refractory_period);
         setActiveModel(data.active_model);
         setActiveSubModel(data.active_sub_model || '');
         setCourseProgress(data.course_progress || []);
@@ -1894,6 +1909,7 @@ export default function App() {
         style={{
           '--chat-font-size': `${fontSize}px`,
           '--avatar-size': `${avatarSize}px`,
+          '--avatar-radius': avatarShape === 'circle' ? '50%' : (avatarShape === 'square' ? '4px' : '24%'),
           '--name-font-size': `${nameFontSize}px`,
           backgroundImage: bgImage ? `url(${bgImage})` : undefined
         }}
@@ -2064,9 +2080,13 @@ export default function App() {
               <StatusPanel
                 viewMode={currentTab === 'outline' ? 'outline' : (currentTab === 'memory' ? 'memory' : 'status')}
                 assistantAvatar={assistantAvatar}
+                onChangeTutorAvatar={() => { setCropTarget('assistant'); fileInputRef.current?.click(); }}
                 tutorDisplayName={tutorDisplayName.trim() || '媚吻锋'}
                 currentThought={currentThought}
                 affection={affection}
+                socialStatus={socialStatus}
+                socialSkills={socialSkills}
+                refractoryPeriod={refractoryPeriod}
                 personaType={personaType}
                 handlePersonaTypeChange={handlePersonaTypeChange}
                 atmosphereMode={atmosphereMode}
@@ -2262,6 +2282,37 @@ export default function App() {
                         className="settings-range"
                       />
                     </div>
+                  </div>
+
+                  {/* 区块 3: 个性化称呼与头像 (ISSUE-84 & ISSUE-87) */}
+                  <div className="settings-card">
+                    <div className="settings-card-title">称呼与头像</div>
+                    <div className="settings-two-col">
+                      <div className="settings-field">
+                        <label htmlFor="ui-user-name">我的显示名称</label>
+                        <input
+                          id="ui-user-name"
+                          type="text"
+                          className="settings-input"
+                          placeholder="默认：你"
+                          value={userDisplayName}
+                          onChange={(e) => handleUserDisplayNameChange(e.target.value)}
+                          maxLength={20}
+                        />
+                      </div>
+                      <div className="settings-field">
+                        <label htmlFor="ui-tutor-name">导师显示名称</label>
+                        <input
+                          id="ui-tutor-name"
+                          type="text"
+                          className="settings-input"
+                          placeholder="默认：媚吻锋"
+                          value={tutorDisplayName}
+                          onChange={(e) => handleTutorDisplayNameChange(e.target.value)}
+                          maxLength={20}
+                        />
+                      </div>
+                    </div>
 
                     <div className="settings-slider-group">
                       <div className="settings-slider-row">
@@ -2298,37 +2349,34 @@ export default function App() {
                         className="settings-range"
                       />
                     </div>
-                  </div>
 
-                  {/* 区块 3: 个性化称呼与头像 (ISSUE-84 & ISSUE-87) */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">称呼与头像</div>
-                    <div className="settings-two-col">
-                      <div className="settings-field">
-                        <label htmlFor="ui-user-name">我的显示名称</label>
-                        <input
-                          id="ui-user-name"
-                          type="text"
-                          className="settings-input"
-                          placeholder="默认：你"
-                          value={userDisplayName}
-                          onChange={(e) => handleUserDisplayNameChange(e.target.value)}
-                          maxLength={20}
-                        />
-                      </div>
-                      <div className="settings-field">
-                        <label htmlFor="ui-tutor-name">导师显示名称</label>
-                        <input
-                          id="ui-tutor-name"
-                          type="text"
-                          className="settings-input"
-                          placeholder="默认：媚吻锋"
-                          value={tutorDisplayName}
-                          onChange={(e) => handleTutorDisplayNameChange(e.target.value)}
-                          maxLength={20}
-                        />
+                    <div className="settings-field">
+                      <label>头像框形状</label>
+                      <div className="avatar-shape-grid" role="radiogroup" aria-label="头像框形状">
+                        {[
+                          { id: 'circle', label: '圆形', radius: '50%' },
+                          { id: 'rounded', label: '圆角方', radius: '4px' },
+                          { id: 'square', label: '方正', radius: '1px' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={avatarShape === opt.id}
+                            className={`avatar-shape-card${avatarShape === opt.id ? ' active' : ''}`}
+                            onClick={() => handleAvatarShapeChange(opt.id)}
+                          >
+                            <span
+                              className="avatar-shape-preview"
+                              style={{ borderRadius: opt.radius }}
+                              aria-hidden="true"
+                            />
+                            <span className="avatar-shape-label">{opt.label}</span>
+                          </button>
+                        ))}
                       </div>
                     </div>
+
                     <div className="settings-btn-row">
                       <button
                         type="button"

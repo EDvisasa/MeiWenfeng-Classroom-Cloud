@@ -179,12 +179,14 @@ describe('App Component Top-Level Integration (TDD)', () => {
 
     render(<App />);
 
-    const modeBtn = await screen.findByTitle('点击切换氛围模式（粉色为研学，透明为生活）');
-    expect(modeBtn).toHaveTextContent('生活');
+    const dailyRadio = await screen.findByRole('radio', { name: '生活模式' });
+    const studyRadio = screen.getByRole('radio', { name: '研学模式' });
+    expect(dailyRadio).toHaveAttribute('aria-checked', 'true');
+    expect(studyRadio).toHaveAttribute('aria-checked', 'false');
 
     // Toggle to 研学 -> triggers system_context refetch with atmosphere_mode='study'
-    fireEvent.click(modeBtn);
-    expect(modeBtn).toHaveTextContent('研学');
+    fireEvent.click(studyRadio);
+    expect(studyRadio).toHaveAttribute('aria-checked', 'true');
 
     await waitFor(() => {
       expect(systemContextBodies.some((b) => b.atmosphere_mode === 'study')).toBe(true);
@@ -196,7 +198,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
     fireEvent.click(screen.getByTitle('发送消息'));
 
     await waitFor(() => {
-      expect(modeBtn).toHaveTextContent('生活');
+      expect(dailyRadio).toHaveAttribute('aria-checked', 'true');
     });
     expect(localStorage.getItem('atmosphere_mode')).toBe('daily');
     expect(screen.getAllByText(/已切换氛围模式为：研学模式/)).toHaveLength(1);
@@ -418,8 +420,8 @@ describe('App Component Top-Level Integration (TDD)', () => {
     });
 
     render(<App />);
-    const modeBtn = await screen.findByTitle('点击切换氛围模式（粉色为研学，透明为生活）');
-    expect(modeBtn).toHaveTextContent('生活');
+    const dailyRadio = await screen.findByRole('radio', { name: '生活模式' });
+    expect(dailyRadio).toHaveAttribute('aria-checked', 'true');
 
     // 1. 输入 /end 弹出联想补全包含 /end_lesson 并支持点击填充
     const textarea = screen.getByPlaceholderText(/Chat with tutor/i);
@@ -448,7 +450,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
       expect(sendPayloads).toHaveLength(1);
     });
     expect(sendPayloads[0].atmosphere_mode).toBe('daily');
-    expect(modeBtn).toHaveTextContent('生活');
+    expect(screen.getByRole('radio', { name: '生活模式' })).toHaveAttribute('aria-checked', 'true');
 
     // 4. 发送 /set_mission 同样先阻断提示
     fireEvent.change(textarea, { target: { value: '/set_mission 微积分' } });
@@ -472,7 +474,7 @@ describe('App Component Top-Level Integration (TDD)', () => {
 
     await waitFor(() => {
       expect(sendPayloads).toHaveLength(3);
-      expect(modeBtn).toHaveTextContent('研学');
+      expect(screen.getByRole('radio', { name: '研学模式' })).toHaveAttribute('aria-checked', 'true');
     });
     expect(sendPayloads[2].atmosphere_mode).toBe('study');
     expect(localStorage.getItem('atmosphere_mode')).toBe('study');

@@ -1122,7 +1122,7 @@ export default function ChatPanel(rawProps) {
                       style={{ cursor: 'pointer' }}
                     >
                       {userAvatar && userAvatar !== 'default_student' ? (
-                        <img src={userAvatar} alt="用户头像" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                        <img src={userAvatar} alt="用户头像" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'var(--avatar-radius, 24%)' }} />
                       ) : (
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ width: '65%', height: '65%', color: 'var(--text-primary)' }}>
                           <circle cx="12" cy="6" r="3" />
@@ -1142,7 +1142,7 @@ export default function ChatPanel(rawProps) {
                       style={{ cursor: 'pointer' }}
                     >
                       {assistantAvatar && assistantAvatar !== 'default_tutor' ? (
-                        <img src={assistantAvatar} alt="导师头像" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                        <img src={assistantAvatar} alt="导师头像" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'var(--avatar-radius, 24%)' }} />
                       ) : (
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ width: '65%', height: '65%', color: 'var(--accent-pink)' }}>
                           <path d="M22 10v6M2 10l10-5 10 5-10 5z" />

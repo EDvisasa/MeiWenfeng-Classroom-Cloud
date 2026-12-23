@@ -232,7 +232,7 @@
   width: var(--avatar-size, 36px) !important;
   height: var(--avatar-size, 36px) !important;
   font-size: calc(var(--avatar-size, 36px) * 0.45) !important;
-  border-radius: 50% !important;
+  border-radius: var(--avatar-radius, 24%) !important;
   box-shadow: none !important;
   display: flex !important;
   align-items: center !important;
@@ -323,9 +323,9 @@
 }
 
 .vscode-env .input-area {
-  background: var(--bg-primary) !important;
-  border-top: 1px solid var(--border-color) !important;
-  padding: 6px 10px 10px !important;
+  background: transparent !important;
+  border-top: none !important;
+  padding: 4px 10px 10px !important;
 }
 
 .vscode-env .input-wrapper {

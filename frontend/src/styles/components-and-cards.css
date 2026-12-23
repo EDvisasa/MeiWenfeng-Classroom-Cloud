@@ -508,7 +508,7 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.katex-display > .katex {
+.katex-display>.katex {
   white-space: nowrap;
 }
 
@@ -526,17 +526,60 @@
    [ISSUE-56] 右侧栏心智与记忆中枢 (Memory & Persona Cognition Panel)
    ========================================================================== */
 .mission-card {
-  background: var(--bg-primary);
+  position: relative;
+  background: var(--bg-panel);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 10px 12px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
-  transition: all 0.2s ease;
+  border-radius: 10px;
+  padding: 14px 14px 12px;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
 }
 
 .mission-card-drafting {
   border-color: rgba(234, 179, 8, 0.4);
   background: rgba(234, 179, 8, 0.03);
+}
+
+.mission-card-top-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.mission-card-section-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mission-select-field {
+  padding: 2px 0;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  transition: opacity 0.15s ease;
+}
+
+.mission-select-field.clickable:hover,
+.mission-select-field.open {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.mission-meta-footer-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
 }
 
 .mission-card-header {
@@ -556,30 +599,65 @@
 
 .mission-status-badge.active {
   color: var(--accent-pink);
-  background: rgba(236, 72, 153, 0.1);
+  background: color-mix(in srgb, var(--accent-pink) 11%, transparent);
 }
 
 .mission-status-badge.drafting {
-  color: #ca8a04;
-  background: rgba(234, 179, 8, 0.15);
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.12);
 }
 
 .mission-status-badge.locked {
-  color: #0284c7;
-  background: rgba(2, 132, 199, 0.12);
+  color: var(--accent-pink);
+  background: color-mix(in srgb, var(--accent-pink) 13%, transparent);
 }
 
 .mission-card-interactive {
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.15s ease;
 }
 
 .mission-card-interactive:hover {
-  border-color: rgba(236, 72, 153, 0.45);
-  box-shadow: 0 3px 10px rgba(236, 72, 153, 0.08);
+  border-color: color-mix(in srgb, var(--accent-pink) 42%, var(--border-color));
+  box-shadow: none;
 }
 
 .mission-card-expanded {
-  border-color: rgba(236, 72, 153, 0.5);
+  border-color: color-mix(in srgb, var(--accent-pink) 52%, var(--border-color));
+}
+
+.mission-goal-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+
+.mission-goal-chevron-btn {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.mission-goal-chevron {
+  flex-shrink: 0;
+  opacity: 0.78;
+  transition: transform 0.2s ease, opacity 0.15s ease;
+}
+
+.mission-card-trigger.clickable:hover .mission-goal-chevron-btn {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-primary);
+}
+
+.mission-card-trigger.clickable:hover .mission-goal-chevron {
+  opacity: 1;
 }
 
 .mission-card-trigger {
@@ -594,10 +672,20 @@
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
+.mission-card-header-right .mission-status-badge,
 .mission-card-header-right .mission-time-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  line-height: 1;
+  border-radius: 999px;
+  white-space: nowrap;
   margin-left: 0;
 }
 
@@ -621,43 +709,56 @@
   white-space: nowrap;
 }
 
+.mission-picker-anchor {
+  position: relative;
+}
+
 .mission-course-drawer {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 40;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
+  gap: 2px;
   padding: 6px;
-  background: var(--bg-secondary);
+  background: var(--modal-bg);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: 11px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
+  animation: toolbarMenuFadeIn 0.14s ease-out;
+}
+
+.theme-dark .mission-course-drawer {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
 
 .mission-course-option {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
-  border-radius: 5px;
-  border: 1px solid transparent;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 12.5px;
+  line-height: 1.4;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.14s ease;
 }
 
 .mission-course-option:hover {
-  background: var(--bg-tertiary);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
 .mission-course-option.selected {
-  background: rgba(236, 72, 153, 0.1);
-  border-color: rgba(236, 72, 153, 0.35);
-  color: var(--accent-pink);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
@@ -669,17 +770,19 @@
 
 .mission-course-option-check {
   flex-shrink: 0;
+  color: var(--text-primary);
+  margin-right: 2px;
 }
 
 .mission-time-chip {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   font-size: 11px;
   color: var(--text-secondary);
   background: var(--bg-tertiary);
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 10px;
-  margin-left: auto;
 }
 
 .mission-title,
@@ -695,7 +798,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-top: 2px;
+  margin-top: 12px;
 }
 
 .mission-expand-toggle {
@@ -718,30 +821,31 @@
 .mission-meta-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
-  background: var(--bg-secondary);
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
+  gap: 6px;
+  margin-top: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
   font-size: 11.5px;
-  margin-top: 2px;
 }
 
 .mission-meta-item {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  line-height: 1.4;
+  gap: 8px;
+  line-height: 1.5;
 }
 
 .mission-meta-label {
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .mission-meta-val {
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  opacity: 0.85;
   word-break: break-word;
 }
 
@@ -1541,7 +1645,7 @@
 .kl-seg-btn.active {
   background: var(--bg-panel);
   color: var(--text-primary);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .kl-seg-btn:disabled {
@@ -1643,7 +1747,8 @@
   margin: 0 0 14px;
 }
 
-.kl-md-ul, .kl-md-ol {
+.kl-md-ul,
+.kl-md-ol {
   padding-left: 22px;
   margin: 0 0 14px;
 }
@@ -1684,7 +1789,8 @@
   font-size: 13.5px;
 }
 
-.kl-markdown-table th, .kl-markdown-table td {
+.kl-markdown-table th,
+.kl-markdown-table td {
   border: 1px solid var(--border-color);
   padding: 8px 12px;
   text-align: left;
@@ -1883,5 +1989,3 @@
   border-radius: 4px;
   margin-left: 2px;
 }
-
-

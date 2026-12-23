@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    Knowledge Library Mobile Responsive Drill-Down & Header Layout (ISSUE-59)
    ========================================================================== */
 .kl-toolbar-left-group {
@@ -522,15 +522,15 @@
   opacity: 0.9;
 }
 
-/* ── 右侧栏灰/蓝/绿课程大纲进度时间线 ───────────────────────────── */
+/* ── 右侧栏课程大纲进度时间线（统一复用 .settings-card 与 var(--accent-pink) 主题色） ── */
 .course-progress-card {
-  background: var(--bg-primary);
+  background: var(--bg-panel);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: 10px;
+  padding: 12px 13px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .course-progress-header {
@@ -548,9 +548,10 @@
 }
 
 .course-progress-title {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
@@ -565,20 +566,39 @@
 
 .course-progress-plan-btn {
   font-size: 11px;
-  font-weight: 600;
-  color: #0284c7;
-  background: rgba(2, 132, 199, 0.1);
-  border: 1px solid rgba(2, 132, 199, 0.25);
+  font-weight: 500;
+  color: var(--accent-pink);
+  background: color-mix(in srgb, var(--accent-pink) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-pink) 24%, transparent);
   border-radius: 6px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .course-progress-plan-btn:hover:not(:disabled) {
-  background: rgba(2, 132, 199, 0.18);
+  background: color-mix(in srgb, var(--accent-pink) 16%, transparent);
+}
+
+.course-progress-plan-btn.icon-only {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 7px;
+}
+
+.course-progress-plan-btn.icon-only:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-pink) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent-pink) 24%, transparent);
+  color: var(--accent-pink);
 }
 
 .course-progress-plan-btn:disabled {
@@ -597,7 +617,7 @@
 .course-progress-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #10b981 0%, #0284c7 100%);
+  background: var(--accent-pink);
   transition: width 0.25s ease;
 }
 
@@ -647,8 +667,8 @@
 }
 
 .progress-timeline-item.active {
-  background: rgba(2, 132, 199, 0.08);
-  border-color: rgba(2, 132, 199, 0.28);
+  background: color-mix(in srgb, var(--accent-pink) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent-pink) 30%, transparent);
 }
 
 .progress-timeline-item.completed .progress-item-topic {
@@ -656,31 +676,32 @@
 }
 
 .progress-timeline-item.pending .progress-item-topic {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  opacity: 0.72;
 }
 
 .progress-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
   box-sizing: border-box;
 }
 
 .progress-dot.completed {
-  background: #10b981;
-  border: 1.5px solid #10b981;
+  background: color-mix(in srgb, var(--accent-pink) 42%, var(--text-secondary));
+  border: 1.5px solid color-mix(in srgb, var(--accent-pink) 42%, var(--text-secondary));
 }
 
 .progress-dot.active {
-  background: #0284c7;
-  border: 1.5px solid #0284c7;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.2);
+  background: var(--accent-pink);
+  border: 1.5px solid var(--accent-pink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-pink) 18%, transparent);
 }
 
 .progress-dot.pending {
   background: transparent;
-  border: 1.5px solid #94a3b8;
+  border: 1.5px solid color-mix(in srgb, var(--text-secondary) 48%, transparent);
 }
 
 .progress-item-topic {
@@ -704,11 +725,12 @@
 }
 
 .progress-item-status.completed {
-  color: #10b981;
+  color: var(--text-secondary);
+  opacity: 0.78;
 }
 
 .progress-item-status.active {
-  color: #0284c7;
+  color: var(--accent-pink);
   font-weight: 600;
 }
 
