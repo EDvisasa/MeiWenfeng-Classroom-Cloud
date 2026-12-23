@@ -383,6 +383,21 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                     />
                     {embedded && (
                       <div className="db-inline-search-actions">
+                        {Boolean(filters.keyword) && (
+                          <button
+                            type="button"
+                            className="db-inline-svg-btn"
+                            onClick={handleResetFilters}
+                            disabled={loading}
+                            title="清空并重置筛选"
+                            aria-label="重置"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <line x1="18" y1="6" x2="6" y2="18" />
+                              <line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
+                          </button>
+                        )}
                         <button
                           type="submit"
                           className="db-inline-svg-btn"
@@ -395,19 +410,6 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                             <line x1="21" y1="21" x2="16.65" y2="16.65" />
                           </svg>
                         </button>
-                        <button
-                          type="button"
-                          className="db-inline-svg-btn"
-                          onClick={handleResetFilters}
-                          disabled={loading}
-                          title="重置筛选"
-                          aria-label="重置"
-                        >
-                          <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <polyline points="1 4 1 10 7 10" />
-                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-                          </svg>
-                        </button>
                       </div>
                     )}
                   </div>
@@ -415,56 +417,92 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
 
                 {filterCaps.date_col && (
                   <div className="db-filter-date-group">
-                    <input
-                      type="date"
-                      className="db-filter-input db-filter-date"
-                      aria-label="开始日期"
-                      title={`起始日期 (${filterCaps.date_col})`}
-                      value={filters.dateFrom}
-                      onChange={(e) => setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))}
-                    />
+                    <div className={`db-date-input-wrap${filters.dateFrom ? ' has-value' : ''}`}>
+                      <input
+                        type="date"
+                        className="db-filter-input db-filter-date"
+                        aria-label="开始日期"
+                        title={`起始日期 (${filterCaps.date_col})`}
+                        value={filters.dateFrom}
+                        onChange={(e) => setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))}
+                      />
+                      {Boolean(filters.dateFrom) && (
+                        <button
+                          type="button"
+                          className="db-date-clear-btn"
+                          onClick={() => setFilters((prev) => ({ ...prev, dateFrom: '' }))}
+                          title="清除开始日期"
+                          aria-label="清除开始日期"
+                        >
+                          <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
                     <span className="db-filter-date-sep">至</span>
-                    <input
-                      type="date"
-                      className="db-filter-input db-filter-date"
-                      aria-label="结束日期"
-                      title={`结束日期 (${filterCaps.date_col})`}
-                      value={filters.dateTo}
-                      onChange={(e) => setFilters((prev) => ({ ...prev, dateTo: e.target.value }))}
-                    />
+                    <div className={`db-date-input-wrap${filters.dateTo ? ' has-value' : ''}`}>
+                      <input
+                        type="date"
+                        className="db-filter-input db-filter-date"
+                        aria-label="结束日期"
+                        title={`结束日期 (${filterCaps.date_col})`}
+                        value={filters.dateTo}
+                        onChange={(e) => setFilters((prev) => ({ ...prev, dateTo: e.target.value }))}
+                      />
+                      {Boolean(filters.dateTo) && (
+                        <button
+                          type="button"
+                          className="db-date-clear-btn"
+                          onClick={() => setFilters((prev) => ({ ...prev, dateTo: '' }))}
+                          title="清除结束日期"
+                          aria-label="清除结束日期"
+                        >
+                          <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
 
-                {filterCaps.has_status && (
-                  <select
-                    className="db-filter-select"
-                    aria-label="状态筛选"
-                    value={filters.status}
-                    onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
-                  >
-                    <option value="all">全部状态</option>
-                    <option value="active">激活 (active)</option>
-                    <option value="rolled_back">已撤回 (rolled_back)</option>
-                    <option value="compressed">已压缩 (compressed)</option>
-                    <option value="archived">已归档 (archived)</option>
-                    <option value="dismissed">已取消 (dismissed)</option>
-                    <option value="assigned">待完成 (assigned)</option>
-                    <option value="submitted">已提交 (submitted)</option>
-                    <option value="completed">已完成 (completed)</option>
-                  </select>
-                )}
+                {(filterCaps.has_status || filterCaps.has_liked) && (
+                  <div className="db-filter-select-group">
+                    {filterCaps.has_status && (
+                      <select
+                        className="db-filter-select"
+                        aria-label="状态筛选"
+                        value={filters.status}
+                        onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
+                      >
+                        <option value="all">全部状态</option>
+                        <option value="active">激活 (active)</option>
+                        <option value="rolled_back">已撤回 (rolled_back)</option>
+                        <option value="compressed">已压缩 (compressed)</option>
+                        <option value="archived">已归档 (archived)</option>
+                        <option value="dismissed">已取消 (dismissed)</option>
+                        <option value="assigned">待完成 (assigned)</option>
+                        <option value="submitted">已提交 (submitted)</option>
+                        <option value="completed">已完成 (completed)</option>
+                      </select>
+                    )}
 
-                {filterCaps.has_liked && (
-                  <select
-                    className="db-filter-select"
-                    aria-label="点赞收藏筛选"
-                    value={filters.liked}
-                    onChange={(e) => setFilters((prev) => ({ ...prev, liked: e.target.value }))}
-                  >
-                    <option value="">全部收藏</option>
-                    <option value="1">仅已点赞收藏</option>
-                    <option value="0">未收藏</option>
-                  </select>
+                    {filterCaps.has_liked && (
+                      <select
+                        className="db-filter-select"
+                        aria-label="点赞收藏筛选"
+                        value={filters.liked}
+                        onChange={(e) => setFilters((prev) => ({ ...prev, liked: e.target.value }))}
+                      >
+                        <option value="">全部收藏</option>
+                        <option value="1">仅已点赞收藏</option>
+                        <option value="0">未收藏</option>
+                      </select>
+                    )}
+                  </div>
                 )}
 
                 {(!embedded || !filterCaps.has_keyword) && (

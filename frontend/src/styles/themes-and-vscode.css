@@ -1,4 +1,4 @@
-﻿/* ================== 主题定义 ================== */
+/* ================== 主题定义 ================== */
 
 /* 1. VS Code 白底黑与多彩字 (theme-light) */
 .vscode-env.theme-light {
@@ -843,9 +843,9 @@
    ========================================== */
 .text-block {
   white-space: pre-wrap;
-  font-family: "Georgia", "Times New Roman", "STSong", "Songti SC", serif;
-  line-height: 1.7;
-  font-size: 15.5px;
+  font-family: var(--font-reading, var(--font-sans));
+  line-height: 1.8;
+  font-size: var(--chat-font-size, 16px);
   padding: 0 8px;
   color: var(--text-primary);
   letter-spacing: 0.01em;
@@ -869,7 +869,7 @@
   margin: 1.6rem 0;
   padding: 12px 20px;
   border-left: 3px solid var(--accent-pink);
-  background: rgba(244, 114, 182, 0.04);
+  background: color-mix(in srgb, var(--accent-pink) 6%, transparent);
   font-style: italic;
   color: var(--text-secondary);
 }
@@ -878,7 +878,7 @@
 .text-block h2,
 .text-block h3,
 .text-block h4 {
-  font-family: var(--font-sans);
+  font-family: var(--font-reading, var(--font-sans));
   margin-top: 2rem;
   margin-bottom: 1rem;
   line-height: 1.4;
@@ -915,13 +915,12 @@
    Tufte Academic Typography Refinements for Explainer Cards
    ========================================== */
 .explainer-content-wrapper.text-block {
-  line-height: 1.7 !important;
-  font-size: 15px !important;
+  line-height: 1.75 !important;
+  font-size: max(13px, calc(var(--chat-font-size, 16px) - 1px)) !important;
   color: var(--text-primary);
   /* CRITICAL: Overriding pre-wrap to fix mysterious gaps. ReactMarkdown outputs \n between blocks, pre-wrap renders them as huge gaps! */
   white-space: normal !important;
-  /* Modern sans-serif for body to ensure legibility */
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-family: var(--font-reading, var(--font-ui)) !important;
 }
 
 /* Prevent the first heading from pushing down the top of the card */
