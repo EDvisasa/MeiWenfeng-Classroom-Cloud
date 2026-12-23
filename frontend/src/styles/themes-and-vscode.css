@@ -42,11 +42,10 @@
   font-weight: 500 !important;
 }
 
-.vscode-env.theme-light .system-info-msg {
-  color: #0969da !important;
-  /* 系统提示: 蓝色 */
-  background-color: rgba(9, 105, 218, 0.1) !important;
-  border: 1px solid rgba(9, 105, 218, 0.2) !important;
+.vscode-env.theme-light .system-info-msg.system-info-inline-log {
+  background: transparent !important;
+  border: none !important;
+  color: var(--text-secondary) !important;
 }
 
 .vscode-env.theme-light .send-button:not(:disabled) {
@@ -143,11 +142,10 @@
   font-weight: 500 !important;
 }
 
-.vscode-env.theme-dark .system-info-msg {
-  color: #58a6ff !important;
-  /* 系统提示: 蓝色 */
-  background-color: rgba(88, 166, 255, 0.1) !important;
-  border: 1px solid rgba(88, 166, 255, 0.2) !important;
+.vscode-env.theme-dark .system-info-msg.system-info-inline-log {
+  background: transparent !important;
+  border: none !important;
+  color: var(--text-secondary) !important;
 }
 
 .vscode-env.theme-dark .send-button:not(:disabled) {
@@ -331,9 +329,10 @@
 }
 
 .vscode-env .input-wrapper {
-  background: var(--bg-secondary) !important;
+  background: var(--modal-bg) !important;
   border: 1px solid var(--border-color) !important;
-  border-radius: 8px !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04) !important;
   overflow: visible !important;
 }
 

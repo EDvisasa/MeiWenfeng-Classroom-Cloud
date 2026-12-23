@@ -384,8 +384,9 @@ export default function RightWorkbench({
               aria-label="收起右侧工作台"
               title="收起右侧工作台"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
+                <rect x="15" y="3" width="6" height="18" rx="1.5" fill="currentColor" stroke="none" opacity="0.88" />
                 <line x1="15" y1="3" x2="15" y2="21" />
               </svg>
             </button>

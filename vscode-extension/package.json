@@ -24,8 +24,8 @@
         "title": "打开随身课堂",
         "category": "随身课堂",
         "icon": {
-          "light": "resources/icon.svg",
-          "dark": "resources/icon.svg"
+          "light": "resources/icon-light.svg",
+          "dark": "resources/icon-dark.svg"
         }
       },
       {

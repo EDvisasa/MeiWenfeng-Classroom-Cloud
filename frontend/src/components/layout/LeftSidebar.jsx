@@ -158,8 +158,21 @@ export default function LeftSidebar({
       aria-label="历史会话与导航"
       style={{ width: `${width}px`, minWidth: `${width}px` }}
     >
-      {/* 超薄顶栏 */}
+      {/* 超薄顶栏：收起按钮锁定在最左侧（与收起态 ChatPanel 展开按钮严格同位，原地开关免移鼠） */}
       <div className="left-sidebar-header">
+        <button
+          type="button"
+          className="panel-icon-btn left-sidebar-collapse-btn"
+          onClick={onToggleCollapse}
+          aria-label="收起左侧边栏"
+          title="收起左侧边栏"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <rect x="3" y="3" width="6" height="18" rx="1.5" fill="currentColor" stroke="none" opacity="0.88" />
+            <line x1="9" y1="3" x2="9" y2="21" />
+          </svg>
+        </button>
         <div className="left-sidebar-brand">
           <div className="left-sidebar-logo-wrap">
             <img
@@ -175,18 +188,6 @@ export default function LeftSidebar({
             title={isStreaming ? '导师思考中...' : '课堂连通正常'}
           />
         </div>
-        <button
-          type="button"
-          className="panel-icon-btn"
-          onClick={onToggleCollapse}
-          aria-label="收起左侧边栏"
-          title="收起左侧边栏"
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2" />
-            <line x1="9" y1="3" x2="9" y2="21" />
-          </svg>
-        </button>
       </div>
 
       {/* 新建对话 + 搜索 */}

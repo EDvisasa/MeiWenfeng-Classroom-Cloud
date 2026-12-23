@@ -212,6 +212,7 @@ export default function ChatPanel(rawProps) {
     };
   }, [openToolbarMenu]);
   const [showShortcuts, setShowShortcuts] = React.useState(false);
+  const [dismissedFilePath, setDismissedFilePath] = React.useState(null);
   const [editingIndex, setEditingIndex] = React.useState(null);
   const [editContent, setEditContent] = React.useState('');
   const [showSystemPromptModal, setShowSystemPromptModal] = React.useState(false);
@@ -689,13 +690,13 @@ export default function ChatPanel(rawProps) {
         {layoutCtrl.leftSidebarCollapsed && layoutCtrl.onToggleLeftSidebar && (
           <button
             type="button"
-            className="cc-icon-btn"
+            className="panel-icon-btn"
             onClick={layoutCtrl.onToggleLeftSidebar}
             aria-label="展开左侧边栏"
             title="展开左侧边栏"
-            style={{ width: '24px', height: '24px', marginRight: '6px' }}
+            style={{ marginRight: '6px', flexShrink: 0 }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="2" />
               <line x1="9" y1="3" x2="9" y2="21" />
             </svg>
@@ -771,16 +772,16 @@ export default function ChatPanel(rawProps) {
               </svg>
             </button>
           )}
-          {layoutCtrl.onToggleRightPanel && (
+          {layoutCtrl.rightPanelCollapsed && layoutCtrl.onToggleRightPanel && (
             <button
               type="button"
-              className="cc-icon-btn"
+              className="panel-icon-btn"
               onClick={layoutCtrl.onToggleRightPanel}
-              aria-label={layoutCtrl.rightPanelCollapsed ? '展开右侧工作台' : '收起右侧工作台'}
-              title={layoutCtrl.rightPanelCollapsed ? '展开右侧工作台' : '收起右侧工作台'}
-              style={{ width: '24px', height: '24px' }}
+              aria-label="展开右侧工作台"
+              title="展开右侧工作台"
+              style={{ flexShrink: 0 }}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
                 <line x1="15" y1="3" x2="15" y2="21" />
               </svg>
@@ -1016,34 +1017,18 @@ export default function ChatPanel(rawProps) {
             return (
               <div
                 key={index}
-                className="system-info-msg"
-                style={{
-                  alignSelf: 'center',
-                  backgroundColor: 'var(--bg-tertiary)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: '6px',
-                  padding: '6px 14px',
-                  fontSize: '11px',
-                  color: 'var(--text-secondary)',
-                  margin: '8px 0',
-                  maxWidth: '90%',
-                  textAlign: 'center',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px'
-                }}
+                className="system-info-msg system-info-inline-log"
               >
                 {msg.icon === 'books' && (
-                  <svg style={{ animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite', color: 'var(--accent-pink)' }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+                  <svg style={{ animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite', color: 'var(--accent-pink)', flexShrink: 0 }} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
                 )}
                 {msg.icon === 'check' && (
-                  <svg style={{ color: '#10b981' }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <svg style={{ color: '#10b981', flexShrink: 0 }} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 )}
                 {msg.icon === 'draft' && (
-                  <svg style={{ color: '#f59e0b' }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                  <svg style={{ color: '#f59e0b', flexShrink: 0 }} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
                 )}
-                {typeof msg.content === 'string' ? msg.content : (typeof msg.text === 'string' ? msg.text : (msg.content?.text || msg.text?.text || ''))}
+                <span>{typeof msg.content === 'string' ? msg.content : (typeof msg.text === 'string' ? msg.text : (msg.content?.text || msg.text?.text || ''))}</span>
               </div>
             );
           }
@@ -1493,28 +1478,6 @@ export default function ChatPanel(rawProps) {
             </div>
           )}
 
-          {/* 显示当前跟踪的激活文件 (给用户的视觉反馈) */}
-          {isVsCode && selectedFilePath && (
-            <div style={{
-              padding: '4px 10px',
-              fontSize: '10px',
-              color: 'var(--text-secondary)',
-              backgroundColor: 'var(--bg-secondary)',
-              borderTopLeftRadius: '8px',
-              borderTopRightRadius: '8px',
-              borderBottom: '1px solid var(--border-color)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis'
-            }}>
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M13.85 4.44l-3.28-3.3a.5.5 0 0 0-.35-.14H2.5a.5.5 0 0 0-.5.5v13a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5V4.8a.5.5 0 0 0-.15-.36zM10.5 2.21L12.79 4.5H10.5V2.21zM13 14H3V2h6.5v3a.5.5 0 0 0 .5.5h3v8.5z" /></svg>
-              Tracking (@current_file): {selectedFilePath.split('\\').pop().split('/').pop()}
-            </div>
-          )}
-
           {/* 视觉不支持轻量警告 Toast */}
           {visionToast && (
             <div
@@ -1583,7 +1546,7 @@ export default function ChatPanel(rawProps) {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            style={{ borderTopLeftRadius: isVsCode && selectedFilePath ? '0' : '8px', borderTopRightRadius: isVsCode && selectedFilePath ? '0' : '8px', position: 'relative' }}
+            style={{ position: 'relative' }}
           >
             {isDragging && (
               <div className="drag-drop-overlay">
@@ -1625,8 +1588,8 @@ export default function ChatPanel(rawProps) {
 
             {/* 行2：工具栏 */}
             <div className="input-toolbar">
-              {/* 左侧：快捷指令按钮 与 图片上传 */}
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {/* 左侧：快捷指令按钮、图片上传、Token 环与内联文件胶囊 */}
+              <div className="input-toolbar-left" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, flexShrink: 1 }}>
                 <button
                   className="shortcuts-trigger-btn"
                   onClick={() => setShowShortcuts(!showShortcuts)}
@@ -1697,6 +1660,31 @@ export default function ChatPanel(rawProps) {
                     />
                   </svg>
                 </div>
+
+                {/* 内联当前跟踪文件胶囊（VS Code 端，点击 × 可取消当前文件展示） */}
+                {isVsCode && selectedFilePath && selectedFilePath !== dismissedFilePath && (
+                  <span
+                    className="composer-file-chip"
+                    title={selectedFilePath}
+                  >
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                    <span className="composer-file-chip-name">
+                      {selectedFilePath.split('\\').pop().split('/').pop()}
+                    </span>
+                    <button
+                      type="button"
+                      className="composer-file-chip-remove"
+                      aria-label="取消跟踪当前文件"
+                      title="取消跟踪当前文件"
+                      onClick={() => setDismissedFilePath(selectedFilePath)}
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                )}
 
                 {showShortcuts && (
                   <div className="shortcuts-popover" role="menu" aria-label="快捷指令菜单">
@@ -1826,7 +1814,7 @@ export default function ChatPanel(rawProps) {
                               >
                                 ‹ Model
                               </button>
-                              <span>Thinking effort</span>
+                              <span style={{ whiteSpace: 'nowrap' }}>Thinking effort</span>
                             </div>
                             <div className="toolbar-effort-list">
                               {REASONING_EFFORT_OPTIONS.map((opt) => {
@@ -1876,6 +1864,7 @@ export default function ChatPanel(rawProps) {
                                     type="button"
                                     className={`toolbar-unified-model-item${isCurrent ? ' active' : ''}${isHovered ? ' hovered' : ''}`}
                                     onMouseEnter={(e) => {
+                                      if (typeof window !== 'undefined' && window.innerWidth <= 640) return;
                                       setHoveredModelId(m.id);
                                       const rowEl = e.currentTarget;
                                       const wrapEl = rowEl.closest('.toolbar-dual-drawer-wrap');

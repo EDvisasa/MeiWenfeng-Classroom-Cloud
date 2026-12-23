@@ -762,8 +762,11 @@
 .input-toolbar-right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 6px;
   margin-left: auto;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .toolbar-selector-anchor {
@@ -771,6 +774,8 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .toolbar-permission-popover {
@@ -861,7 +866,10 @@
   cursor: pointer;
   outline: none;
   transition: background-color 0.15s ease;
-  max-width: 230px;
+  max-width: 210px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
 }
 
 .toolbar-model-trigger:focus-visible,
@@ -880,6 +888,8 @@
 .toolbar-model-name {
   font-weight: 500;
   color: var(--text-primary);
+  min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1003,6 +1013,8 @@
   font-weight: 500;
   padding: 0;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .toolbar-drawer-header {
@@ -1130,35 +1142,127 @@
   text-overflow: ellipsis;
 }
 
-/* 移动端窄屏响应式适配（375px ~ 640px） */
+/* 移动端 / VS Code 窄屏响应式适配（<= 640px）：
+   1. 保证发送键永远锚定在卡片最右侧，绝不被模型名挤出
+   2. 窄屏下展开 Thinking effort 时原地替换 Model 视图，杜绝双抽屉重叠遮挡 */
 @media (max-width: 640px) {
   .input-toolbar-right {
-    gap: 4px;
+    gap: 3px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .toolbar-selector-anchor {
+    flex: 0 1 auto;
     min-width: 0;
   }
 
   .toolbar-model-trigger {
-    padding: 0 6px;
+    padding: 0 5px;
     font-size: 12px;
-    max-width: 155px;
+    max-width: 156px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .toolbar-model-trigger:not(.toolbar-permission-trigger) .toolbar-effort-tag {
+    display: none;
   }
 
   .toolbar-permission-trigger {
-    max-width: 72px;
+    max-width: 68px;
+    padding: 0 4px;
+    flex-shrink: 0;
+  }
+
+  .toolbar-permission-trigger .toolbar-effort-tag {
+    display: inline;
+    white-space: nowrap;
+  }
+
+  .send-button,
+  .stop-button {
+    flex: 0 0 auto !important;
+  }
+
+  .composer-file-chip {
+    max-width: 108px;
   }
 
   .toolbar-dual-drawer-wrap {
     gap: 0;
   }
 
+  .toolbar-dual-drawer-wrap.has-subdrawer .toolbar-unified-popover {
+    display: none;
+  }
+
+  .toolbar-dual-drawer-wrap.has-subdrawer .toolbar-effort-subdrawer {
+    position: static;
+    width: min(264px, calc(100vw - 24px));
+    right: auto;
+    top: auto;
+  }
+
+  .toolbar-dual-drawer-wrap.has-subdrawer .toolbar-effort-subdrawer::after {
+    display: none;
+  }
+
   .toolbar-mobile-back-btn {
     display: inline-flex;
     align-items: center;
+    gap: 2px;
+    white-space: nowrap;
   }
 
   .shortcuts-popover-item {
     grid-template-columns: 102px 1fr;
     padding: 7px 8px;
+  }
+}
+
+/* 紧凑侧栏（401px ~ 460px）：收束文件胶囊与模型名，保留 Auto 权限按钮 */
+@media (max-width: 460px) {
+  .toolbar-model-trigger {
+    max-width: 132px;
+  }
+
+  .composer-file-chip {
+    max-width: 82px;
+  }
+}
+
+/* 极窄侧栏（<= 400px）：隐藏被挤扁的文件胶囊，权限按钮收束为紧凑的 ∨（仍可点击切换），保障模型名与发送键舒展 */
+@media (max-width: 400px) {
+  .composer-file-chip {
+    display: none;
+  }
+
+  .input-toolbar-right {
+    margin-left: 6px;
+    gap: 2px;
+  }
+
+  .toolbar-permission-trigger .toolbar-effort-tag {
+    display: none;
+  }
+
+  .toolbar-permission-trigger {
+    padding: 0 4px;
+    min-width: 20px;
+    justify-content: center;
+  }
+
+  .toolbar-model-trigger {
+    max-width: 112px;
+  }
+}
+
+/* 超窄侧栏（<= 320px）：再收束 1~2 个字符，给 Token 环与权限 ∨ 留足呼吸感 */
+@media (max-width: 320px) {
+  .toolbar-model-trigger {
+    max-width: 78px;
+    padding: 0 4px;
   }
 }
 
@@ -1278,7 +1382,7 @@
   height: 44px;
   min-height: 44px;
   box-sizing: border-box;
-  padding: 0 8px 0 10px;
+  padding: 0 12px 0 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;

@@ -337,7 +337,10 @@ var ClassroomPanelManager = class {
         localResourceRoots: [context.extensionUri]
       }
     );
-    panel.iconPath = vscode.Uri.joinPath(context.extensionUri, "resources", "icon.svg");
+    panel.iconPath = {
+      light: vscode.Uri.joinPath(context.extensionUri, "resources", "icon-light.svg"),
+      dark: vscode.Uri.joinPath(context.extensionUri, "resources", "icon-dark.svg")
+    };
     this.currentPanel = panel;
     panel.onDidDispose(() => {
       this.currentPanel = void 0;
