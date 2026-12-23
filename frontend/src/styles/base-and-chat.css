@@ -3422,3 +3422,17 @@ body.floating-scroll-dragging {
     gap: 6px;
   }
 }
+
+/* 工作台顶栏标签 VS Code 式轨道锁定水平拖拽排序 */
+.workbench-tab {
+  position: relative;
+  user-select: none;
+}
+
+.workbench-tab.dragging-rail {
+  z-index: 15;
+  cursor: grabbing;
+  background: var(--bg-panel);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14);
+  transition: none !important;
+}

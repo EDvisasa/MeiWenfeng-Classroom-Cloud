@@ -62,13 +62,26 @@ const LAUNCHER_GROUPS = [
       },
       {
         id: 'curator',
-        label: '教务整理',
-        desc: '白提子流式归档与回滚',
+        label: '教务助手',
+        desc: '白提子独立多轮 Agent 对话窗',
         icon: (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="4" rx="1" />
             <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
             <line x1="10" y1="13" x2="14" y2="13" />
+          </svg>
+        ),
+      },
+      {
+        id: 'changes',
+        label: '变更记录',
+        desc: '课题 Git 提交时间线、可视化 Diff 与回滚',
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="18" cy="18" r="3" />
+            <circle cx="6" cy="6" r="3" />
+            <path d="M13 6h3a2 2 0 0 1 2 2v7" />
+            <line x1="6" y1="9" x2="6" y2="21" />
           </svg>
         ),
       },

@@ -7,6 +7,8 @@ import StatusPanel from './components/StatusPanel';
 import LeftSidebar from './components/layout/LeftSidebar';
 import RightWorkbench, { DEFAULT_WORKBENCH_TABS } from './components/workbench/RightWorkbench';
 import PayloadTabPanel from './components/workbench/PayloadTabPanel';
+import CuratorChatPanel from './components/workbench/CuratorChatPanel';
+import ChangesTabPanel from './components/workbench/ChangesTabPanel';
 import CropModal from './components/CropModal';
 import PreviewEditModal from './components/PreviewEditModal';
 
@@ -84,6 +86,7 @@ export default function App() {
   });
   const [openRightTabs, setOpenRightTabs] = useState(DEFAULT_WORKBENCH_TABS);
   const [workbenchFullscreen, setWorkbenchFullscreen] = useState(false);
+  const [changesTarget, setChangesTarget] = useState(null);
 
   const openOrFocusRightTab = (tabId) => {
     setOpenRightTabs((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
@@ -131,8 +134,20 @@ export default function App() {
     });
   };
 
+  const reorderRightTabs = (fromTabId, toTabId) => {
+    setOpenRightTabs((prev) => {
+      const fromIdx = prev.indexOf(fromTabId);
+      const toIdx = prev.indexOf(toTabId);
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
   const handleLaunchWorkbenchModule = (moduleId) => {
-    if (['status', 'outline', 'memory', 'ui', 'api', 'start', 'knowledge', 'curator', 'ldr', 'database', 'payload'].includes(moduleId)) {
+    if (['status', 'outline', 'memory', 'ui', 'api', 'start', 'knowledge', 'curator', 'changes', 'ldr', 'database', 'payload'].includes(moduleId)) {
       openOrFocusRightTab(moduleId);
       return;
     }
@@ -2030,6 +2045,7 @@ export default function App() {
               isFullscreen={workbenchFullscreen}
               onSelectTab={(tab) => setActiveRightTab(tab)}
               onCloseTab={closeRightTab}
+              onReorderTabs={reorderRightTabs}
               onOpenStartTab={() => openOrFocusRightTab('start')}
               onLaunchModule={handleLaunchWorkbenchModule}
               onToggleFullscreen={() => setWorkbenchFullscreen((v) => !v)}
@@ -2098,14 +2114,14 @@ export default function App() {
               />
             )}
 
-            {(currentTab === 'knowledge' || currentTab === 'curator' || currentTab === 'ldr') && (
+            {(currentTab === 'knowledge' || currentTab === 'ldr') && (
               <React.Suspense fallback={<div style={{ padding: '20px', fontSize: '12.5px', color: 'var(--text-secondary)' }}>加载工作台中...</div>}>
                 <KnowledgeLibraryModal
                   key={currentTab}
                   isOpen={true}
                   embedded={true}
-                  standaloneSection={currentTab === 'curator' ? 'curator' : (currentTab === 'ldr' ? 'ldr' : 'file')}
-                  initialWorkbenchView={currentTab === 'curator' ? 'curator' : (currentTab === 'ldr' ? 'ldr' : 'file')}
+                  standaloneSection={currentTab === 'ldr' ? 'ldr' : 'file'}
+                  initialWorkbenchView={currentTab === 'ldr' ? 'ldr' : 'file'}
                   onClose={() => closeRightTab(currentTab)}
                   isDrafting={Boolean(mission?.is_drafting)}
                   initialCourseId={isInLesson ? (activeCourseId || 'default') : 'default'}
@@ -2121,6 +2137,35 @@ export default function App() {
                   }}
                 />
               </React.Suspense>
+            )}
+
+            {currentTab === 'curator' && (
+              <CuratorChatPanel
+                courses={courses}
+                models={models}
+                activeModel={activeModel}
+                initialCourseId={isInLesson ? (activeCourseId || 'default') : (selectedCourseId || 'default')}
+                isDrafting={Boolean(mission?.is_drafting)}
+                onWorkspaceMutated={() => fetchStatus()}
+                onOpenChanges={({ courseId: cid, commitHash, filePath }) => {
+                  setChangesTarget({
+                    courseId: cid || 'default',
+                    commitHash: commitHash || '',
+                    filePath: filePath || '',
+                    ts: Date.now(),
+                  });
+                  openOrFocusRightTab('changes');
+                }}
+              />
+            )}
+
+            {currentTab === 'changes' && (
+              <ChangesTabPanel
+                courses={courses}
+                initialCourseId={isInLesson ? (activeCourseId || 'default') : (selectedCourseId || 'default')}
+                initialTarget={changesTarget}
+                onWorkspaceMutated={() => fetchStatus()}
+              />
             )}
 
             {currentTab === 'database' && (

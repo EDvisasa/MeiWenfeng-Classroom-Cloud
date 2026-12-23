@@ -309,4 +309,81 @@ def test_curator_git_commits_and_diff_endpoints(mock_db_path, tmp_path, monkeypa
     assert r_bad.status_code == 400
 
 
+def test_issue_89_file_diff_dual_rollback_and_curator_chat_persistence(mock_db_path, tmp_path, monkeypatch):
+    """
+    TDD [ISSUE-89]:
+    1. GET /api/curator/git/file_diff returns unified diff + old_content + new_content.
+    2. POST /api/curator/git/rollback_file restores a single file linearly without touching sibling files.
+    3. POST /api/curator/git/rollback_commit restores entire workspace linearly.
+    4. GET/DELETE /api/curator/chat persists and clears isolated curator_messages per course.
+    """
+    from fastapi.testclient import TestClient
+    from backend.main import app
+    from backend.curator.git_tracker import WorkspaceGitTracker
+    from backend.curator.router import _append_curator_chat
+
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: str(tmp_path)))
+    cid = "issue_89_course"
+    create_course(cid, "变更可视化测试课")
+    MaterialsManager.create_course(cid, "变更可视化测试课")
+    root = MaterialsManager._get_materials_dir(cid)
+    tracker = WorkspaceGitTracker(root)
+
+    f1 = os.path.join(root, "References", "a.md")
+    f2 = os.path.join(root, "References", "b.md")
+    with open(f1, "w", encoding="utf-8") as f:
+        f.write("line1\nline2\n")
+    with open(f2, "w", encoding="utf-8") as f:
+        f.write("b_v1\n")
+    sha1 = tracker.commit_changes("Save issue_89_course/References/a.md")
+    assert sha1
+
+    with open(f1, "w", encoding="utf-8") as f:
+        f.write("line1\nline2_changed\nline3_added\n")
+    with open(f2, "w", encoding="utf-8") as f:
+        f.write("b_v2\n")
+    sha2 = tracker.commit_changes("Curator organize refs")
+    assert sha2
+
+    client = TestClient(app)
+    r_commits = client.get(f"/api/curator/git/commits?course_id={cid}&limit=10")
+    assert r_commits.status_code == 200
+    commits = r_commits.json()["commits"]
+    assert commits[0]["source"] == "curator"
+    assert commits[1]["source"] == "manual"
+    assert commits[0]["total_additions"] >= 2
+
+    r_fdiff = client.get(f"/api/curator/git/file_diff?course_id={cid}&commit_hash={sha2}&path=References/a.md")
+    assert r_fdiff.status_code == 200
+    fdiff = r_fdiff.json()
+    assert "line2" in fdiff["old_content"]
+    assert "line2_changed" in fdiff["new_content"]
+    assert "+line3_added" in fdiff["diff"]
+
+    # Single-file rollback only restores a.md to sha1, leaving b.md at b_v2
+    r_rf = client.post("/api/curator/git/rollback_file", json={"course_id": cid, "commit_hash": sha1, "path": "References/a.md"})
+    assert r_rf.status_code == 200
+    assert open(f1, encoding="utf-8").read() == "line1\nline2\n"
+    assert open(f2, encoding="utf-8").read() == "b_v2\n"
+
+    # Full commit rollback restores b.md back to b_v1 as well
+    r_rc = client.post("/api/curator/git/rollback_commit", json={"course_id": cid, "commit_hash": sha1})
+    assert r_rc.status_code == 200
+    assert open(f2, encoding="utf-8").read() == "b_v1\n"
+
+    # Isolated curator chat persistence
+    _append_curator_chat(cid, "user", "帮我整理笔记", {"mode": "custom"})
+    _append_curator_chat(cid, "assistant", "已整理完成", {"git_commit_after": sha2, "affected_files": ["References/a.md"]})
+    r_chat = client.get(f"/api/curator/chat?course_id={cid}")
+    assert r_chat.status_code == 200
+    msgs = r_chat.json()["messages"]
+    assert len(msgs) == 2
+    assert msgs[1]["metadata"]["git_commit_after"] == sha2
+
+    r_del = client.delete(f"/api/curator/chat?course_id={cid}")
+    assert r_del.status_code == 200
+    assert client.get(f"/api/curator/chat?course_id={cid}").json()["messages"] == []
+
+
+
 

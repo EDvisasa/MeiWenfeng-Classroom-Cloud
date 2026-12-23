@@ -1966,4 +1966,61 @@ domain: project-planning
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
 
+---
+
+## [第六阶段 · UI 2.2] 教务整理独立 Agent 对话窗与 Git 变更记录可视化
+
+> 定案方式：2026-12-23 经 `/grill-me` 三轮对齐定案；遵循 [`frontend/AGENTS.md`](file:///d:/MeiWenfeng-Classroom/frontend/AGENTS.md) 审美与交互铁律。
+
+### <a id="issue-89"></a>[ISSUE-89] 后端全量工作区 Git 自动提交、文件级 Diff/双粒度回滚 API 与白提子多轮对话持久化
+- **Status**: `DONE` (已完成 - 2026-12-23，后端 `test_curator_engine.py` + `test_curator_agent.py` 10/10 全绿)
+- **User Story**: 作为教务整理与版本追溯用户，我希望知识档案库的每次手动保存/删除也自动记入课题独立 `.git` 仓库；「变更记录」能获取单次提交内每个文件的独立增删行数与文件级前后对比内容（支撑 Unified / Side-by-Side Diff），支持「整次提交线性回滚」与「单文件还原到此版本」（联动同步 SQLite 与 ChromaDB）；同时白提子教务对话按课题轻量持久化（物理隔离主导师记忆）并支持多轮上下文追问。
+- **Affected Files**:
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py)
+  - [`backend/curator/git_tracker.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/git_tracker.py)
+  - [`backend/curator/agent.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py)
+  - [`backend/curator/router.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py)
+  - [`backend/tests/test_curator_engine.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_engine.py)
+- **Acceptance Criteria**:
+  - [x] 知识档案库手动保存/删除文件自动提交至课题独立 `.git` 仓库并在提交列表中区分来源（`curator` / `manual` / `rollback`）；
+  - [x] `GET /api/curator/git/commits` 返回提交来源、文件状态（`A/M/D`）与增删行数统计；`GET /api/curator/git/file_diff` 返回单文件 Unified Diff 及 `old_content` / `new_content`；
+  - [x] `POST /api/curator/git/rollback_commit` 与 `POST /api/curator/git/rollback_file` 支持整次/单文件线性回滚并重刷 ChromaDB；
+  - [x] `curator_messages` 独立表按课题持久化白提子对话，提供 `GET /api/curator/chat` 与 `DELETE /api/curator/chat`，`/api/curator/run/stream` 支持携带近期教务对话上下文；
+  - [x] 后端 `pytest backend/tests/test_curator_engine.py backend/tests/test_curator_agent.py` 100% 绿灯。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_curator_engine.py backend/tests/test_curator_agent.py -q`
+
+### <a id="issue-90"></a>[ISSUE-90] 前端独立「教务整理」多轮 Agent 对话窗与极简变更摘要卡
+- **Status**: `DONE` (已完成 - 2026-12-23，前端 16/16 套件 141 项单测与 Vite 构建全绿)
+- **User Story**: 作为教务整理用户，我希望「教务整理」彻底剥离厚重的历史日志和 Git 列表，升级为独立的白提子多轮 Agent 对话窗：底部可发指令或一键整理，支持按课题持续追问与一键清空对话，每次执行后仅在回复底部附一张极简「本次变更摘要卡」，点击任意变更文件即可一键跳转到「变更记录」查看对应 Diff。
+- **Affected Files**:
+  - [`frontend/src/components/workbench/CuratorChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CuratorChatPanel.jsx) *(新建)*
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+- **Acceptance Criteria**:
+  - [x] 「教务整理」Tab 呈现独立多轮对话流，顶部支持课题切换与「清空对话」，底部支持多行指令输入、「一键整理教案」与「停止」按钮；
+  - [x] 实时流式展示折叠思考、批量工具折叠卡片、最终总结，以及每轮末尾紧凑的「本次变更摘要卡」（展示 `A/M/D` 文件与点击跳转「变更记录」）；
+  - [x] 切换 Tab 或刷新后自动恢复该课题历史教务对话；
+  - [x] 全程纯 SVG、零 Emoji、零占位悬浮滚动条，前端单测与构建全绿。
+- **Blocked by**: [ISSUE-89]
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-91"></a>[ISSUE-91] 前端独立「变更记录」自适应双态 Git 可视化工作台
+- **Status**: `DONE` (已完成 - 2026-12-23，含 `ChangesTabPanel.test.jsx` 专项单测与全量 Vite 构建通过)
+- **User Story**: 作为需要清晰回看每次教务或手动改动的用户，我希望在启动台「知识与教务」下拥有独立的「变更记录」工作台模块：窄栏（`< 760px`）采用 Cursor / GitHub PR 风格（顶部提交下拉选择 + 横向文件胶囊条，85%+ 面积留给 Unified Diff）；点击全屏或宽栏（`>= 760px`）自动升格为 VS Code 风格左栏（提交列表 + 变更文件树）+ 右栏 Side-by-Side 左右分栏 Diff，并支持整次提交与单文件双粒度线性回滚。
+- **Affected Files**:
+  - [`frontend/src/components/workbench/ChangesTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/ChangesTabPanel.jsx) *(新建)*
+  - [`frontend/src/components/workbench/ChangesTabPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/ChangesTabPanel.test.jsx) *(新建)*
+  - [`frontend/src/components/workbench/LauncherGrid.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/LauncherGrid.jsx)
+  - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx)
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx)
+  - [`frontend/src/styles/curator-and-toolbar.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/curator-and-toolbar.css)
+- **Acceptance Criteria**:
+  - [x] 启动台「知识与教务」与 `RightWorkbench` 注册独立「变更记录」Tab，支持从「教务整理」变更摘要卡一键联动跳转并定位目标 Commit + 文件；
+  - [x] 窄栏自动使用顶部下拉选提交 + 文件胶囊 + Unified Diff，宽栏/全屏自动切换左侧提交/文件树 + 右侧 Side-by-Side Diff，且随时支持手动切换 Diff 模式；
+  - [x] 支持「回滚整次提交」与「还原此文件到该版本」二次内联确认，回滚后自动刷新提交历史并通知知识库同步；
+  - [x] 全程纯 SVG、零 Emoji、零占位悬浮滚动条，前端单测与构建全绿。
+- **Blocked by**: [ISSUE-89]
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
 

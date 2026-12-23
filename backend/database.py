@@ -285,6 +285,22 @@ def init_db():
     );
     """)
 
+    # 独立教务整理多轮对话历史表 (ISSUE-89，与主导师会话物理隔离)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS curator_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        course_id TEXT NOT NULL DEFAULT 'default',
+        role TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_curator_messages_course
+    ON curator_messages(course_id, id);
+    """)
+
     # 单轮副作用回执与可逆撤回状态表 (PLAN-05 / ISSUE-75)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS turn_side_effects (

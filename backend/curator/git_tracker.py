@@ -99,20 +99,50 @@ class WorkspaceGitTracker:
                 commits.append({"hash": parts[0], "timestamp": parts[1], "message": parts[2]})
         return commits
 
+    @staticmethod
+    def _classify_commit_source(message: str) -> str:
+        msg = (message or "").strip().lower()
+        if msg.startswith("rollback"):
+            return "rollback"
+        if msg.startswith("save ") or msg.startswith("delete ") or msg.startswith("manual ") or msg.startswith("lesson:"):
+            return "manual"
+        return "curator"
+
     def list_commits_with_files(self, limit: int = 20) -> List[Dict[str, object]]:
-        """Read-only commit timeline with per-file change status (A/M/D/R); never initializes a missing repo."""
+        """Read-only commit timeline with source tag, file change status (A/M/D/R), and line stats."""
         if not os.path.isdir(self.git_dir):
             return []
         head_ok = self._run_git(["rev-parse", "--verify", "HEAD"], check=False).returncode == 0
         if not head_ok:
             return []
+        lim = max(1, min(int(limit), 50))
         fmt = "__COMMIT__%x1f%H%x1f%aI%x1f%s"
-        res = self._run_git(
-            ["log", f"-n{max(1, min(int(limit), 50))}", f"--format={fmt}", "--name-status"],
-            check=False,
-        )
+        res = self._run_git(["log", f"-n{lim}", f"--format={fmt}", "--name-status"], check=False)
         if res.returncode != 0:
             return []
+
+        # Also collect per-commit per-file additions/deletions via --numstat
+        num_res = self._run_git(["log", f"-n{lim}", f"--format={fmt}", "--numstat"], check=False)
+        stats_by_commit: Dict[str, Dict[str, Dict[str, int]]] = {}
+        cur_sha = ""
+        if num_res.returncode == 0:
+            for raw_line in (num_res.stdout or "").splitlines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                if line.startswith("__COMMIT__\x1f"):
+                    parts = line.split("\x1f", 3)
+                    cur_sha = parts[1] if len(parts) >= 2 else ""
+                    if cur_sha:
+                        stats_by_commit.setdefault(cur_sha, {})
+                elif cur_sha and "\t" in raw_line:
+                    cols = raw_line.split("\t")
+                    if len(cols) >= 3:
+                        add_s, del_s, fpath = cols[0].strip(), cols[1].strip(), cols[-1].strip()
+                        adds = int(add_s) if add_s.isdigit() else 0
+                        dels = int(del_s) if del_s.isdigit() else 0
+                        stats_by_commit[cur_sha][fpath] = {"additions": adds, "deletions": dels}
+
         commits: List[Dict[str, object]] = []
         current: Optional[Dict[str, object]] = None
         for raw_line in (res.stdout or "").splitlines():
@@ -127,6 +157,9 @@ class WorkspaceGitTracker:
                         "short_hash": parts[1][:7],
                         "timestamp": parts[2],
                         "message": parts[3],
+                        "source": self._classify_commit_source(parts[3]),
+                        "total_additions": 0,
+                        "total_deletions": 0,
                         "files": [],
                     }
                     commits.append(current)
@@ -135,7 +168,17 @@ class WorkspaceGitTracker:
                 status = (cols[0] or "M").strip()[:1].upper()
                 path = cols[-1].strip()
                 if path:
-                    current["files"].append({"status": status, "path": path})
+                    st = stats_by_commit.get(str(current["hash"]), {}).get(path, {})
+                    adds = int(st.get("additions", 0))
+                    dels = int(st.get("deletions", 0))
+                    current["total_additions"] = int(current["total_additions"]) + adds
+                    current["total_deletions"] = int(current["total_deletions"]) + dels
+                    current["files"].append({
+                        "status": status,
+                        "path": path,
+                        "additions": adds,
+                        "deletions": dels,
+                    })
         return commits
 
     def get_diff_readonly(self, commit_hash: str) -> str:
@@ -144,6 +187,50 @@ class WorkspaceGitTracker:
             return ""
         res = self._run_git(["show", "--format=", "--stat", "--patch", commit_hash], check=False)
         return res.stdout or "" if res.returncode == 0 else ""
+
+    def get_file_diff_readonly(self, commit_hash: str, rel_path: str) -> Dict[str, str]:
+        """Returns single-file unified diff + old_content + new_content for Side-by-Side / Unified visualization."""
+        clean_path = (rel_path or "").replace("\\", "/").lstrip("/")
+        if not clean_path or not os.path.isdir(self.git_dir):
+            return {"path": clean_path, "diff": "", "old_content": "", "new_content": ""}
+
+        diff_res = self._run_git(["show", "--format=", "--patch", commit_hash, "--", clean_path], check=False)
+        diff_text = diff_res.stdout or "" if diff_res.returncode == 0 else ""
+
+        old_res = self._run_git(["show", f"{commit_hash}^:{clean_path}"], check=False)
+        old_content = old_res.stdout if old_res.returncode == 0 else ""
+
+        new_res = self._run_git(["show", f"{commit_hash}:{clean_path}"], check=False)
+        new_content = new_res.stdout if new_res.returncode == 0 else ""
+
+        return {
+            "path": clean_path,
+            "diff": diff_text,
+            "old_content": old_content or "",
+            "new_content": new_content or "",
+        }
+
+    def rollback_file_to(self, commit_hash: str, rel_path: str) -> Optional[str]:
+        """Restores a single file to its snapshot in commit_hash (or deletes if absent there) via linear commit."""
+        self.ensure_repo()
+        clean_path = (rel_path or "").replace("\\", "/").lstrip("/")
+        if not clean_path or ".." in clean_path.split("/"):
+            raise WorkspaceGitError(f"Invalid relative path: {rel_path}")
+        target_sha = self._run_git(["rev-parse", "--verify", f"{commit_hash}^{{commit}}"]).stdout.strip()
+        abs_path = os.path.abspath(os.path.join(self.workspace_dir, clean_path))
+        if not abs_path.startswith(self.workspace_dir):
+            raise WorkspaceGitError("Path escapes workspace")
+
+        show_res = self._run_git(["show", f"{target_sha}:{clean_path}"], check=False)
+        if show_res.returncode == 0:
+            os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+            with open(abs_path, "w", encoding="utf-8") as f:
+                f.write(show_res.stdout or "")
+        else:
+            if os.path.exists(abs_path):
+                os.remove(abs_path)
+
+        return self.commit_changes(f"Rollback file {clean_path} to {target_sha[:8]}", paths=[clean_path])
 
     def get_diff(self, commit_hash: str) -> str:
         """Returns unified diff for a specific commit."""

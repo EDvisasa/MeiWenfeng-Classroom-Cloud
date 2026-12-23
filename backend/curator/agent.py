@@ -119,17 +119,38 @@ def _extract_inline_think_chunks(raw_text: str, state: Dict[str, bool]) -> List[
     return out
 
 
+def _resolve_curator_model_info(model_config_id: Optional[int] = None) -> Dict[str, Any]:
+    """Resolves either an explicitly bound curator model_config row or falls back to the global active model."""
+    from backend.services.model_router import get_active_model
+    if model_config_id is not None:
+        try:
+            from backend.database import get_db_connection
+            conn = get_db_connection()
+            try:
+                row = conn.execute(
+                    "SELECT * FROM model_config WHERE id = ?",
+                    (int(model_config_id),),
+                ).fetchone()
+                if row:
+                    return dict(row)
+            finally:
+                conn.close()
+        except Exception as exc:
+            logger.warning(f"Failed to load explicit curator model_config_id={model_config_id}, falling back: {exc}")
+    return get_active_model()
+
+
 def _default_stream_caller(
     messages: List[Dict[str, Any]],
     tools: List[Dict[str, Any]],
     stop_event: threading.Event,
+    model_config_id: Optional[int] = None,
 ) -> Generator[Dict[str, Any], None, None]:
-    """Streams one turn from the active model via create_openai_client (120s timeout, Sparkle-safe)."""
+    """Streams one turn from the bound curator model (or active model) via create_openai_client."""
     from openai import OpenAI
     from backend.services.http_client import create_openai_client
-    from backend.services.model_router import get_active_model
 
-    model_info = get_active_model()
+    model_info = _resolve_curator_model_info(model_config_id)
     base_url = model_info.get("base_url")
     api_key = model_info.get("api_key") or "sk-local-gateway"
     model_id = model_info.get("selected_model_id") or "deepseek-chat"
@@ -248,6 +269,9 @@ class CuratorAgentRunner:
         max_iterations: int = 12,
         stream_caller: Optional[StreamCaller] = None,
         stop_event: Optional[threading.Event] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+        model_config_id: Optional[int] = None,
+        images: Optional[List[str]] = None,
     ) -> Generator[Dict[str, Any], None, None]:
         cid = course_id or "default"
         run_token = f"cur_{uuid.uuid4().hex[:12]}"
@@ -272,10 +296,32 @@ class CuratorAgentRunner:
 
         messages: List[Dict[str, Any]] = [
             {"role": "system", "content": CURATOR_AGENT_SYSTEM_PROMPT},
-            {"role": "user", "content": f"[Course ID: {cid}]\n{user_task}"},
         ]
+        # 注入近期独立教务对话上下文（仅限 curator_messages，物理隔离主导师记忆）
+        if history:
+            for item in history[-10:]:
+                h_role = str(item.get("role") or "").strip().lower()
+                h_content = str(item.get("content") or "").strip()
+                if h_role in ("user", "assistant") and h_content:
+                    messages.append({"role": h_role, "content": h_content[:2000]})
 
-        caller = stream_caller or _default_stream_caller
+        user_text = f"[Course ID: {cid}]\n{user_task}"
+        valid_images = [img for img in (images or []) if isinstance(img, str) and img.strip()]
+        if valid_images:
+            user_content: Any = [
+                *[{"type": "image_url", "image_url": {"url": img}} for img in valid_images[:4]],
+                {"type": "text", "text": user_text},
+            ]
+        else:
+            user_content = user_text
+        messages.append({"role": "user", "content": user_content})
+
+        if stream_caller is not None:
+            caller = stream_caller
+        elif model_config_id is not None:
+            caller = lambda msgs, tls, se: _default_stream_caller(msgs, tls, se, model_config_id=model_config_id)
+        else:
+            caller = _default_stream_caller
         final_text_parts: List[str] = []
         error_detail: Optional[str] = None
         aborted = False

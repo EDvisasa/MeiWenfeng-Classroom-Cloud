@@ -59,12 +59,23 @@ export const WORKBENCH_TAB_META = {
     ),
   },
   curator: {
-    label: '教务整理',
+    label: '教务助手',
     icon: (
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="3" y="4" width="18" height="4" rx="1" />
         <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
         <line x1="10" y1="13" x2="14" y2="13" />
+      </svg>
+    ),
+  },
+  changes: {
+    label: '变更记录',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="18" cy="18" r="3" />
+        <circle cx="6" cy="6" r="3" />
+        <path d="M13 6h3a2 2 0 0 1 2 2v7" />
+        <line x1="6" y1="9" x2="6" y2="21" />
       </svg>
     ),
   },
@@ -123,6 +134,7 @@ export default function RightWorkbench({
   isFullscreen = false,
   onSelectTab,
   onCloseTab,
+  onReorderTabs,
   onOpenStartTab,
   onLaunchModule,
   onToggleFullscreen,
@@ -130,23 +142,170 @@ export default function RightWorkbench({
   renderTabContent,
 }) {
   const canClose = openTabs.length > 1;
+  const tabsScrollRef = React.useRef(null);
+  const tabRefs = React.useRef({});
+  const [dragVisual, setDragVisual] = React.useState(null); // { tabId, offsetX }
+  const suppressNextClickRef = React.useRef(false);
+  const openTabsRef = React.useRef(openTabs);
+  openTabsRef.current = openTabs;
+  const onReorderRef = React.useRef(onReorderTabs);
+  onReorderRef.current = onReorderTabs;
+
+  // 切换标签时自动将当前标签平滑滚动至可视区域
+  React.useEffect(() => {
+    const container = tabsScrollRef.current;
+    if (!container || dragVisual) return;
+    const activeEl = container.querySelector('.workbench-tab.active');
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
+  }, [activeTab, openTabs.length, dragVisual]);
+
+  // 鼠标滚轮在标签栏上直接左右滑动
+  const handleTabsWheel = (e) => {
+    const el = tabsScrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    }
+  };
+
+  // VS Code / Chrome 式：锁定在顶栏内的纯水平拖拽排序（绝不脱离顶栏漂浮）
+  const handleTabMouseDown = (e, tabId) => {
+    if (e.button !== 0 || !onReorderRef.current || openTabsRef.current.length <= 1) return;
+    if (e.target.closest('.workbench-tab-close')) return;
+
+    const startClientX = e.clientX;
+    let anchorX = startClientX;
+    let started = false;
+
+    const onMove = (mv) => {
+      const totalDelta = mv.clientX - startClientX;
+      if (!started) {
+        if (Math.abs(totalDelta) < 5) return;
+        started = true;
+        suppressNextClickRef.current = true;
+        document.body.style.userSelect = 'none';
+      }
+
+      const dx = mv.clientX - anchorX;
+      const tabs = openTabsRef.current;
+      const curIdx = tabs.indexOf(tabId);
+      const curEl = tabRefs.current[tabId];
+
+      if (curEl && curIdx !== -1) {
+        const curRect = curEl.getBoundingClientRect();
+        const curCenter = curRect.left + curRect.width / 2;
+
+        // 向右跨过相邻标签中线 -> 实时原位换位
+        if (dx > 0 && curIdx < tabs.length - 1) {
+          const nextId = tabs[curIdx + 1];
+          const nextEl = tabRefs.current[nextId];
+          if (nextEl) {
+            const nextRect = nextEl.getBoundingClientRect();
+            if (curCenter > nextRect.left + nextRect.width / 2) {
+              onReorderRef.current(tabId, nextId);
+              anchorX += nextRect.width + 4;
+              setDragVisual({ tabId, offsetX: mv.clientX - anchorX });
+              return;
+            }
+          }
+        }
+
+        // 向左跨过相邻标签中线 -> 实时原位换位
+        if (dx < 0 && curIdx > 0) {
+          const prevId = tabs[curIdx - 1];
+          const prevEl = tabRefs.current[prevId];
+          if (prevEl) {
+            const prevRect = prevEl.getBoundingClientRect();
+            if (curCenter < prevRect.left + prevRect.width / 2) {
+              onReorderRef.current(tabId, prevId);
+              anchorX -= prevRect.width + 4;
+              setDragVisual({ tabId, offsetX: mv.clientX - anchorX });
+              return;
+            }
+          }
+        }
+      }
+
+      // 限制在顶栏可视边界附近，确保始终贴合顶栏轨道
+      const clampedDx = Math.max(-240, Math.min(240, mv.clientX - anchorX));
+      setDragVisual({ tabId, offsetX: clampedDx });
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      if (started) {
+        document.body.style.userSelect = '';
+        setDragVisual(null);
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  // 在标签栏空白区按住鼠标左右拖移滚动
+  const handleBarMouseDown = (e) => {
+    if (e.button !== 0 || e.target !== tabsScrollRef.current) return;
+    const el = tabsScrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const startX = e.clientX;
+    const startScrollLeft = el.scrollLeft;
+    const onMove = (mv) => {
+      if (!tabsScrollRef.current) return;
+      tabsScrollRef.current.scrollLeft = startScrollLeft - (mv.clientX - startX);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   return (
     <div className={`right-workbench${isFullscreen ? ' fullscreen' : ''}`} aria-label="右侧动态多标签工作台">
-      {/* 44px 动态多标签顶栏 */}
+      {/* 44px 动态多标签顶栏（VS Code 式轨道锁定水平拖拽排序 + 滚轮/空白拖移） */}
       <div className="workbench-tabbar">
-        <div className="workbench-tabs-scroll" role="tablist" aria-label="工作台标签页">
+        <div
+          ref={tabsScrollRef}
+          className="workbench-tabs-scroll"
+          role="tablist"
+          aria-label="工作台标签页"
+          onWheel={handleTabsWheel}
+          onMouseDown={handleBarMouseDown}
+        >
           {openTabs.map((tabId) => {
             const meta = WORKBENCH_TAB_META[tabId] || { label: tabId, icon: null };
             const isActive = tabId === activeTab;
+            const isDragging = dragVisual?.tabId === tabId;
             return (
               <div
                 key={tabId}
+                ref={(el) => {
+                  if (el) tabRefs.current[tabId] = el;
+                  else delete tabRefs.current[tabId];
+                }}
                 role="tab"
                 tabIndex={0}
                 aria-selected={isActive}
-                className={`workbench-tab${isActive ? ' active' : ''}`}
-                onClick={() => onSelectTab && onSelectTab(tabId)}
+                className={`workbench-tab${isActive ? ' active' : ''}${isDragging ? ' dragging-rail' : ''}`}
+                style={
+                  isDragging
+                    ? { transform: `translate3d(${Math.round(dragVisual.offsetX)}px, 0, 0)` }
+                    : undefined
+                }
+                onMouseDown={(e) => handleTabMouseDown(e, tabId)}
+                onClick={() => {
+                  if (suppressNextClickRef.current) return;
+                  onSelectTab && onSelectTab(tabId);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
