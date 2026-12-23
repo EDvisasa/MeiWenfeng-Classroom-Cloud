@@ -272,6 +272,7 @@ class CuratorAgentRunner:
         history: Optional[List[Dict[str, str]]] = None,
         model_config_id: Optional[int] = None,
         images: Optional[List[str]] = None,
+        attachments: Optional[List[Dict[str, Any]]] = None,
     ) -> Generator[Dict[str, Any], None, None]:
         cid = course_id or "default"
         run_token = f"cur_{uuid.uuid4().hex[:12]}"
@@ -306,14 +307,53 @@ class CuratorAgentRunner:
                     messages.append({"role": h_role, "content": h_content[:2000]})
 
         user_text = f"[Course ID: {cid}]\n{user_task}"
-        valid_images = [img for img in (images or []) if isinstance(img, str) and img.strip()]
-        if valid_images:
-            user_content: Any = [
-                *[{"type": "image_url", "image_url": {"url": img}} for img in valid_images[:4]],
-                {"type": "text", "text": user_text},
-            ]
-        else:
-            user_content = user_text
+        valid_images = [img for img in (images or []) if isinstance(img, str) and img.strip()][:4]
+        valid_attachments = [a for a in (attachments or []) if isinstance(a, dict)][:6]
+
+        from backend.services.attachment_service import (
+            build_multimodal_message_content,
+            is_video_capable_model_name,
+        )
+        from backend.services.model_router import get_active_model
+
+        target_model_info: Dict[str, Any] = {}
+        if model_config_id is not None:
+            try:
+                conn = get_db_connection()
+                row = conn.execute(
+                    "SELECT name, selected_model_id, COALESCE(supports_video, 0) AS supports_video FROM model_config WHERE id = ?",
+                    (model_config_id,),
+                ).fetchone()
+                conn.close()
+                if row:
+                    target_model_info = dict(row)
+            except Exception:
+                target_model_info = {}
+        if not target_model_info:
+            target_model_info = get_active_model() or {}
+
+        supports_video = bool(
+            target_model_info.get("supports_video")
+            or is_video_capable_model_name(
+                target_model_info.get("name", ""),
+                target_model_info.get("selected_model_id") or "",
+            )
+        )
+
+        try:
+            user_content: Any = build_multimodal_message_content(
+                user_text,
+                images=valid_images,
+                attachments=valid_attachments,
+                is_latest_user_turn=True,
+                supports_video=supports_video,
+            )
+        except ValueError as ve:
+            yield {"type": "error", "text": str(ve)}
+            yield {"type": "run_done", "run": None, "error": str(ve)}
+            unregister_curator_stop_event(run_token)
+            return
+
         messages.append({"role": "user", "content": user_content})
 
         if stream_caller is not None:

@@ -22,6 +22,8 @@ def resolve_max_tokens(model_name: str, target_model: str, base_url: str, api_va
         max_tokens = 1000000
     elif "deepseek" in name_lower:
         max_tokens = 1000000
+    elif "qwen4" in name_lower or "qwen-4" in name_lower:
+        max_tokens = 1048576
     elif "qwen" in name_lower and not is_local:
         max_tokens = 1000000
     elif "qwen" in name_lower:
@@ -89,7 +91,7 @@ def detect_and_update_max_tokens(model_id: int):
     except Exception as e:
         print(f"Error updating max_tokens: {e}")
 
-VALID_REASONING_EFFORTS = {"auto", "off", "low", "medium", "high"}
+VALID_REASONING_EFFORTS = {"auto", "off", "low", "medium", "high", "xhigh"}
 
 class ModelUpdateRequest(BaseModel):
     id: int
@@ -100,6 +102,7 @@ class ModelUpdateRequest(BaseModel):
     selected_model_id: str = ""
     max_context_tokens: Optional[int] = None
     supports_vision: Optional[int] = None
+    supports_video: Optional[int] = None
     reasoning_effort: Optional[str] = None
 
 class ModelCreateRequest(BaseModel):
@@ -109,6 +112,7 @@ class ModelCreateRequest(BaseModel):
     api_key: str = ""
     max_context_tokens: Optional[int] = None
     supports_vision: Optional[int] = 1
+    supports_video: Optional[int] = None
     reasoning_effort: Optional[str] = "auto"
 
 class ReasoningEffortRequest(BaseModel):
@@ -124,11 +128,19 @@ def list_models():
         cursor.execute(
             "SELECT id, name, protocol, base_url, api_key, is_active, selected_model_id, "
             "max_context_tokens, is_custom_tokens, supports_vision, "
+            "COALESCE(supports_video, 0) AS supports_video, "
             "COALESCE(reasoning_effort, 'auto') AS reasoning_effort FROM model_config"
         )
         rows = cursor.fetchall()
         conn.close()
-        return [dict(r) for r in rows]
+        from backend.services.attachment_service import is_video_capable_model_name
+        out = []
+        for r in rows:
+            item = dict(r)
+            if not item.get("supports_video") and is_video_capable_model_name(item.get("name", ""), item.get("selected_model_id") or ""):
+                item["supports_video"] = 1
+            out.append(item)
+        return out
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -147,26 +159,32 @@ def update_model_config(payload: ModelUpdateRequest, background_tasks: Backgroun
 
         is_custom = 1 if payload.max_context_tokens else 0
         
-        # Fetch current supports_vision if not specified
+        # Fetch current supports_vision / supports_video if not specified
         vision_val = payload.supports_vision
-        if vision_val is None:
-            cursor.execute("SELECT supports_vision FROM model_config WHERE id = ?", (payload.id,))
+        video_val = payload.supports_video
+        if vision_val is None or video_val is None:
+            cursor.execute("SELECT supports_vision, COALESCE(supports_video, 0) AS supports_video FROM model_config WHERE id = ?", (payload.id,))
             vrow = cursor.fetchone()
-            vision_val = vrow["supports_vision"] if vrow and vrow["supports_vision"] is not None else 1
+            if vision_val is None:
+                vision_val = vrow["supports_vision"] if vrow and vrow["supports_vision"] is not None else 1
+            if video_val is None:
+                from backend.services.attachment_service import is_video_capable_model_name
+                auto_video = 1 if is_video_capable_model_name(payload.name, payload.selected_model_id) else 0
+                video_val = vrow["supports_video"] if vrow and vrow["supports_video"] is not None else auto_video
 
         if is_custom:
             cursor.execute(
                 """UPDATE model_config 
-                   SET name = ?, base_url = ?, api_key = ?, protocol = ?, selected_model_id = ?, max_context_tokens = ?, is_custom_tokens = ?, supports_vision = ? 
+                   SET name = ?, base_url = ?, api_key = ?, protocol = ?, selected_model_id = ?, max_context_tokens = ?, is_custom_tokens = ?, supports_vision = ?, supports_video = ? 
                    WHERE id = ?""",
-                (payload.name, payload.base_url, payload.api_key, payload.protocol, payload.selected_model_id, payload.max_context_tokens, is_custom, vision_val, payload.id)
+                (payload.name, payload.base_url, payload.api_key, payload.protocol, payload.selected_model_id, payload.max_context_tokens, is_custom, vision_val, video_val, payload.id)
             )
         else:
             cursor.execute(
                 """UPDATE model_config 
-                   SET name = ?, base_url = ?, api_key = ?, protocol = ?, selected_model_id = ?, is_custom_tokens = 0, supports_vision = ? 
+                   SET name = ?, base_url = ?, api_key = ?, protocol = ?, selected_model_id = ?, is_custom_tokens = 0, supports_vision = ?, supports_video = ? 
                    WHERE id = ?""",
-                (payload.name, payload.base_url, payload.api_key, payload.protocol, payload.selected_model_id, vision_val, payload.id)
+                (payload.name, payload.base_url, payload.api_key, payload.protocol, payload.selected_model_id, vision_val, video_val, payload.id)
             )
         conn.commit()
         conn.close()
@@ -193,11 +211,17 @@ def create_model_config(payload: ModelCreateRequest, background_tasks: Backgroun
         is_custom = 1 if payload.max_context_tokens else 0
         max_tokens = payload.max_context_tokens if payload.max_context_tokens else 8192
         vision_val = 1 if payload.supports_vision is None or payload.supports_vision == 1 else 0
+        from backend.services.attachment_service import is_video_capable_model_name
+        video_val = (
+            (1 if payload.supports_video == 1 else 0)
+            if payload.supports_video is not None
+            else (1 if is_video_capable_model_name(payload.name, "") else 0)
+        )
         
         cursor.execute(
-            """INSERT INTO model_config (name, base_url, api_key, protocol, max_context_tokens, is_custom_tokens, supports_vision) 
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (payload.name, payload.base_url, payload.api_key, payload.protocol, max_tokens, is_custom, vision_val)
+            """INSERT INTO model_config (name, base_url, api_key, protocol, max_context_tokens, is_custom_tokens, supports_vision, supports_video) 
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (payload.name, payload.base_url, payload.api_key, payload.protocol, max_tokens, is_custom, vision_val, video_val)
         )
         model_id = cursor.lastrowid
         conn.commit()
@@ -299,12 +323,12 @@ def switch_model(payload: Dict[str, Any] = Body(...)):
 
 @router.post("/models/reasoning_effort")
 def update_model_reasoning_effort(payload: ReasoningEffortRequest):
-    """按模型持久化主对话思考强度（auto / off / low / medium / high）"""
+    """按模型持久化主对话思考强度（auto / off / low / medium / high / xhigh）"""
     effort = (payload.reasoning_effort or "").strip().lower()
     if effort not in VALID_REASONING_EFFORTS:
         raise HTTPException(
             status_code=400,
-            detail=f"Invalid reasoning_effort '{payload.reasoning_effort}'. Must be one of: auto, off, low, medium, high",
+            detail=f"Invalid reasoning_effort '{payload.reasoning_effort}'. Must be one of: auto, off, low, medium, high, xhigh",
         )
 
     try:

@@ -406,7 +406,7 @@ describe('ChatPanel Editing Behavior Tests', () => {
     });
   });
 
-  it('TDD 12 [ISSUE-31]: image upload button is disabled and shows tooltip when active model does not support vision', () => {
+  it('TDD 12 [ISSUE-93]: universal attachment button stays enabled for documents even when model does not support vision', () => {
     const props = {
       ...getBaseProps(),
       models: [
@@ -418,11 +418,13 @@ describe('ChatPanel Editing Behavior Tests', () => {
     const { container } = render(<ChatPanel {...props} />);
     const uploadBtn = container.querySelector('.image-upload-btn');
     expect(uploadBtn).toBeInTheDocument();
-    expect(uploadBtn).toHaveStyle({ cursor: 'not-allowed' });
-    expect(uploadBtn).toHaveAttribute('title', '当前模型未开启识图能力');
+    expect(uploadBtn.getAttribute('title')).toContain('添加附件');
 
     const fileInput = uploadBtn.querySelector('input[type="file"]');
-    expect(fileInput).toBeDisabled();
+    expect(fileInput).not.toBeDisabled();
+    expect(fileInput.getAttribute('accept')).toContain('.pdf');
+    expect(fileInput.getAttribute('accept')).toContain('.xlsx');
+    expect(fileInput.getAttribute('accept')).toContain('video/mp4');
   });
 
   it('TDD 13 [ISSUE-31]: shows warning toast and intercepts paste when active model does not support vision', async () => {

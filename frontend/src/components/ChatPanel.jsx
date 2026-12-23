@@ -1,6 +1,16 @@
 import React from 'react';
 import { encode } from 'gpt-tokenizer';
 import { API_BASE } from '../config';
+import {
+  ATTACHMENT_ACCEPT,
+  isImageFile,
+  isVideoFile,
+  isVideoCapableModel,
+  formatTokenCount,
+  formatFileSize,
+  getAttachmentBadge,
+  uploadAttachmentFile,
+} from '../utils/attachments';
 import { parseAndMergeBlocks } from '../utils/blockParser';
 import { remarkPlugins, userRemarkPlugins, rehypePlugins } from '../utils/markdownPlugins';
 import { X, Image as ImageIcon } from 'lucide-react';
@@ -184,6 +194,7 @@ export default function ChatPanel(rawProps) {
     { value: 'low', label: 'Low' },
     { value: 'medium', label: 'Medium' },
     { value: 'high', label: 'High' },
+    { value: 'xhigh', label: 'Extra High' },
   ];
 
   const PERMISSION_MODE_OPTIONS = [
@@ -265,6 +276,16 @@ export default function ChatPanel(rawProps) {
   const [internalSelectedImages, setInternalSelectedImages] = React.useState([]);
   const selectedImages = propSelectedImages !== undefined ? propSelectedImages : internalSelectedImages;
   const setSelectedImages = propSetSelectedImages !== undefined ? propSetSelectedImages : setInternalSelectedImages;
+  const [selectedAttachments, setSelectedAttachments] = React.useState([]);
+  const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false);
+  const [attachmentNotice, setAttachmentNotice] = React.useState('');
+  const attachmentNoticeTimerRef = React.useRef(null);
+
+  const showAttachmentNotice = (msg) => {
+    setAttachmentNotice(msg);
+    if (attachmentNoticeTimerRef.current) clearTimeout(attachmentNoticeTimerRef.current);
+    attachmentNoticeTimerRef.current = setTimeout(() => setAttachmentNotice(''), 3800);
+  };
   const [previewImageModal, setPreviewImageModal] = React.useState(null);
   const [isDragging, setIsDragging] = React.useState(false);
   const [visionToast, setVisionToast] = React.useState(null);
@@ -377,15 +398,63 @@ export default function ChatPanel(rawProps) {
     }
   };
 
+  const handleAddFiles = async (fileList) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const imgFiles = files.filter((f) => isImageFile(f));
+    const otherFiles = files.filter((f) => !isImageFile(f));
+
+    if (imgFiles.length > 0) {
+      if (!supportsVision) {
+        showVisionWarningToast();
+      } else {
+        await addFilesAsImages(imgFiles);
+      }
+    }
+
+    if (otherFiles.length > 0) {
+      const remaining = Math.max(0, 6 - selectedAttachments.length);
+      if (remaining <= 0) {
+        showAttachmentNotice('最多同时附加 6 个文档或视频附件');
+        return;
+      }
+      setIsUploadingAttachment(true);
+      try {
+        for (const file of otherFiles.slice(0, remaining)) {
+          if (isVideoFile(file) && !supportsVideo) {
+            showAttachmentNotice(`当前模型未开启视频输入，请切换 Qwen4 / Gemini 或在模型设置中开启「支持视频输入」`);
+            continue;
+          }
+          try {
+            const uploaded = await uploadAttachmentFile(file, API_BASE);
+            if (uploaded) {
+              setSelectedAttachments((prev) =>
+                prev.length >= 6 ? prev : [...prev, uploaded]
+              );
+            }
+          } catch (err) {
+            showAttachmentNotice(err.message || `上传 ${file.name} 失败`);
+          }
+        }
+      } finally {
+        setIsUploadingAttachment(false);
+      }
+    }
+  };
+
   const handleImageSelect = (e) => {
     if (e.target.files) {
-      addFilesAsImages(e.target.files);
+      handleAddFiles(e.target.files);
       e.target.value = '';
     }
   };
 
   const handleRemoveImage = (id) => {
     setSelectedImages(prev => prev.filter(img => img.id !== id));
+  };
+
+  const handleRemoveAttachment = (id) => {
+    setSelectedAttachments(prev => prev.filter(att => att.id !== id));
   };
 
   const handlePaste = (e) => {
@@ -432,26 +501,21 @@ export default function ChatPanel(rawProps) {
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer && e.dataTransfer.files) {
-      const files = Array.from(e.dataTransfer.files).filter(f => f.type && f.type.startsWith('image/'));
-      if (files.length > 0) {
-        if (!supportsVision) {
-          showVisionWarningToast();
-          return;
-        }
-        addFilesAsImages(files);
-      }
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleAddFiles(e.dataTransfer.files);
     }
   };
 
   const handleSend = () => {
-    if ((!inputText.trim() && selectedImages.length === 0) || isStreaming) return;
+    if ((!inputText.trim() && selectedImages.length === 0 && selectedAttachments.length === 0) || isStreaming || isUploadingAttachment) return;
     if (sendMessage) {
       sendMessage({
         text: inputText.trim(),
-        images: selectedImages.map(img => img.dataUrl)
+        images: selectedImages.map(img => img.dataUrl),
+        ...(selectedAttachments.length > 0 ? { attachments: selectedAttachments } : {}),
       });
       setSelectedImages([]);
+      setSelectedAttachments([]);
       if (setInputText) {
         setInputText('');
       }
@@ -511,10 +575,11 @@ export default function ChatPanel(rawProps) {
   const [dynamicTokens, setDynamicTokens] = React.useState(0);
   const [decayStates, setDecayStates] = React.useState({});
 
-  // 获取当前激活模型的 max_context_tokens 与 supports_vision
+  // 获取当前激活模型的 max_context_tokens 与 supports_vision / supports_video
   const activeModelConfig = models?.find(m => m.name === activeModel) || models?.find(m => m.is_active === 1);
   const maxTokens = activeModelConfig?.max_context_tokens || 8192;
   const supportsVision = activeModelConfig ? (activeModelConfig.supports_vision !== 0) : true;
+  const supportsVideo = isVideoCapableModel(activeModelConfig);
   const activeReasoningEffort = (activeModelConfig?.reasoning_effort || 'auto').toLowerCase();
   const activeEffortOption = REASONING_EFFORT_OPTIONS.find(o => o.value === activeReasoningEffort) || REASONING_EFFORT_OPTIONS[0];
 
@@ -1555,8 +1620,14 @@ export default function ChatPanel(rawProps) {
               </div>
             )}
 
-            {/* 待发送图片缩略图横排 */}
-            {selectedImages.length > 0 && (
+            {attachmentNotice && (
+              <div className="vision-warning-toast" role="status">
+                {attachmentNotice}
+              </div>
+            )}
+
+            {/* 待发送图片与文档/视频附件预览条 */}
+            {(selectedImages.length > 0 || selectedAttachments.length > 0) && (
               <div className="input-image-previews">
                 {selectedImages.map((img) => (
                   <div key={img.id} className="input-image-chip" title={img.name}>
@@ -1571,6 +1642,21 @@ export default function ChatPanel(rawProps) {
                     </button>
                   </div>
                 ))}
+                {selectedAttachments.map((att) => (
+                  <div key={att.id} className="input-attachment-chip" title={`${att.name} (${formatFileSize(att.size_bytes)})`}>
+                    <span className={`input-attachment-badge kind-${att.kind}`}>{getAttachmentBadge(att)}</span>
+                    <span className="input-attachment-name">{att.name}</span>
+                    <button
+                      type="button"
+                      className="input-attachment-remove"
+                      onClick={() => handleRemoveAttachment(att.id)}
+                      title="移除附件"
+                      aria-label={`移除附件 ${att.name}`}
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -1578,7 +1664,13 @@ export default function ChatPanel(rawProps) {
             <textarea
               ref={inputRef}
               className="chat-input"
-              placeholder={selectedImages.length > 0 ? "输入对图片的疑问或直接发送..." : "Chat with tutor..."}
+              placeholder={
+                selectedAttachments.length > 0
+                  ? '输入对附件的疑问或直接发送...'
+                  : selectedImages.length > 0
+                  ? '输入对图片的疑问或直接发送...'
+                  : 'Chat with tutor...'
+              }
               value={inputText}
               onChange={handleInputChange}
               onKeyDown={onInputKeyDown}
@@ -1588,45 +1680,45 @@ export default function ChatPanel(rawProps) {
 
             {/* 行2：工具栏 */}
             <div className="input-toolbar">
-              {/* 左侧：快捷指令按钮、图片上传、Token 环与内联文件胶囊 */}
+              {/* 左侧：通用附件上传、快捷指令按钮、Token 环与内联文件胶囊 */}
               <div className="input-toolbar-left" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, flexShrink: 1 }}>
-                <button
-                  className="shortcuts-trigger-btn"
-                  onClick={() => setShowShortcuts(!showShortcuts)}
-                  title="快捷工具"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                    <line x1="15" y1="8" x2="9" y2="16" />
-                  </svg>
-                </button>
-
-                {/* 图片上传按钮 */}
+                {/* 通用附件上传按钮（图片 / 视频 / PDF / Word / Excel / 文本） */}
                 <label
                   className="image-upload-btn"
                   title={
-                    !supportsVision
-                      ? '当前模型未开启识图能力'
-                      : selectedImages.length >= 4
-                      ? '最多同时上传 4 张图片'
-                      : '上传图片 (支持点击选择、拖拽或截图 Ctrl+V)'
+                    isUploadingAttachment
+                      ? '正在解析上传附件...'
+                      : '添加附件（图片、视频、PDF、Word、Excel、文本，支持拖拽或粘贴）'
                   }
                   style={{
-                    cursor: (!supportsVision || selectedImages.length >= 4) ? 'not-allowed' : 'pointer',
-                    opacity: !supportsVision ? 0.35 : selectedImages.length >= 4 ? 0.5 : 1
+                    cursor: isUploadingAttachment ? 'wait' : 'pointer',
+                    opacity: isUploadingAttachment ? 0.55 : 1
                   }}
                 >
                   <input
                     type="file"
                     ref={chatFileInputRef}
-                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    accept={ATTACHMENT_ACCEPT}
                     multiple
                     style={{ display: 'none' }}
                     onChange={handleImageSelect}
-                    disabled={!supportsVision || selectedImages.length >= 4}
+                    disabled={isUploadingAttachment}
                   />
-                  <ImageIcon size={18} strokeWidth={1.8} />
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                  </svg>
                 </label>
+
+                <button
+                  className="shortcuts-trigger-btn"
+                  onClick={() => setShowShortcuts(!showShortcuts)}
+                  title="快捷工具"
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <line x1="15" y1="8" x2="9" y2="16" />
+                  </svg>
+                </button>
 
                 {/* 环形 Token 指示器 */}
                 <div
@@ -1943,7 +2035,7 @@ export default function ChatPanel(rawProps) {
                   <button
                     className="send-button"
                     onClick={handleSend}
-                    disabled={!inputText.trim() && selectedImages.length === 0}
+                    disabled={(!inputText.trim() && selectedImages.length === 0 && selectedAttachments.length === 0) || isUploadingAttachment}
                     title="发送消息"
                   >
                     <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
@@ -1960,7 +2052,7 @@ export default function ChatPanel(rawProps) {
             const turnCount = (messages || []).filter((m) => m && m.role === 'user').length;
             const pctVal = maxTokens > 0 ? Math.min(100, (totalTokens / maxTokens) * 100) : 0;
             const pctText = pctVal < 1 && pctVal > 0 ? pctVal.toFixed(1) : Math.round(pctVal).toString();
-            const fmtTok = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+            const fmtTok = formatTokenCount;
             return (
               <div className="composer-telemetry-bar" aria-label="实时会话遥测">
                 <span className="telemetry-item">{turnCount} 轮</span>

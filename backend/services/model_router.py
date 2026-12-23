@@ -17,13 +17,19 @@ def get_active_model() -> Dict:
     cursor = conn.cursor()
     cursor.execute(
         "SELECT id, name, protocol, base_url, api_key, selected_model_id, max_context_tokens, "
+        "COALESCE(supports_vision, 1) AS supports_vision, "
+        "COALESCE(supports_video, 0) AS supports_video, "
         "COALESCE(reasoning_effort, 'auto') AS reasoning_effort FROM model_config WHERE is_active = 1 LIMIT 1"
     )
     row = cursor.fetchone()
     conn.close()
 
     if row:
-        return dict(row)
+        item = dict(row)
+        from backend.services.attachment_service import is_video_capable_model_name
+        if not item.get("supports_video") and is_video_capable_model_name(item.get("name", ""), item.get("selected_model_id") or ""):
+            item["supports_video"] = 1
+        return item
 
     # 如果没有激活的，则默认使用 DeepSeek (在线)
     return {

@@ -613,6 +613,7 @@ export default function App() {
   const [tempApiKey, setTempApiKey] = useState('');
   const [tempMaxContextTokens, setTempMaxContextTokens] = useState('');
   const [tempSupportsVision, setTempSupportsVision] = useState(true);
+  const [tempSupportsVideo, setTempSupportsVideo] = useState(false);
   const [chatSelectedImages, setChatSelectedImages] = useState([]);
   const [tempSelectedSubModel, setTempSelectedSubModel] = useState('');
   const [availableModels, setAvailableModels] = useState([]);
@@ -825,6 +826,7 @@ export default function App() {
       setTempSelectedSubModel(active.selected_model_id || '');
       setTempMaxContextTokens(active.max_context_tokens || '');
       setTempSupportsVision(active.supports_vision !== 0);
+      setTempSupportsVideo(active.supports_video === 1);
     }
   }, [models]);
 
@@ -1033,6 +1035,7 @@ export default function App() {
       setTempMaxContextTokens(selected.max_context_tokens || '');
       setTempSelectedSubModel(selected.selected_model_id || '');
       setTempSupportsVision(selected.supports_vision !== 0);
+      setTempSupportsVideo(selected.supports_video === 1);
       setAvailableModels([]);
     }
   };
@@ -1054,7 +1057,8 @@ export default function App() {
           max_context_tokens: tempMaxContextTokens ? parseInt(tempMaxContextTokens, 10) : null,
           protocol: selected.protocol,
           selected_model_id: tempSelectedSubModel,
-          supports_vision: tempSupportsVision ? 1 : 0
+          supports_vision: tempSupportsVision ? 1 : 0,
+          supports_video: tempSupportsVideo ? 1 : 0
         })
       });
       if (res.ok) {
@@ -1088,7 +1092,8 @@ export default function App() {
           max_context_tokens: tempMaxContextTokens ? parseInt(tempMaxContextTokens, 10) : null,
           protocol: selected.protocol,
           selected_model_id: tempSelectedSubModel,
-          supports_vision: tempSupportsVision ? 1 : 0
+          supports_vision: tempSupportsVision ? 1 : 0,
+          supports_video: tempSupportsVideo ? 1 : 0
         })
       });
 
@@ -1322,6 +1327,7 @@ export default function App() {
           setTempMaxContextTokens(switchedObj.max_context_tokens || '');
           setTempSelectedSubModel(switchedObj.selected_model_id || '');
           setTempSupportsVision(switchedObj.supports_vision !== 0);
+          setTempSupportsVideo(switchedObj.supports_video === 1);
         }
 
         setMessages(prev => [
@@ -1377,8 +1383,11 @@ export default function App() {
     const imagesToSend = isCustomObject && Array.isArray(customMessage.images)
       ? customMessage.images
       : [];
+    const attachmentsToSend = isCustomObject && Array.isArray(customMessage.attachments)
+      ? customMessage.attachments
+      : [];
 
-    if ((!textToSend && imagesToSend.length === 0) || isStreaming) return;
+    if ((!textToSend && imagesToSend.length === 0 && attachmentsToSend.length === 0) || isStreaming) return;
 
     if (!isCustomString && !sendOptions.keepInput) {
       setInputText('');
@@ -1391,12 +1400,13 @@ export default function App() {
       setPendingAtmospherePrompt({
         text: textToSend,
         images: imagesToSend,
+        attachments: attachmentsToSend,
         cmdToken,
       });
       return;
     }
 
-    if (textToSend && imagesToSend.length === 0) {
+    if (textToSend && imagesToSend.length === 0 && attachmentsToSend.length === 0) {
       const handled = await dispatchSystemCommand(textToSend, {
           setMessages,
           API_BASE,
@@ -1415,6 +1425,9 @@ export default function App() {
     };
     if (imagesToSend.length > 0) {
       userMsg.images = imagesToSend;
+    }
+    if (attachmentsToSend.length > 0) {
+      userMsg.attachments = attachmentsToSend;
     }
 
     const nextMessages = Array.isArray(sendOptions.preludeMessages)
@@ -1440,7 +1453,7 @@ export default function App() {
     }
 
     await sendMessage(
-      { text: queued.text, images: queued.images },
+      { text: queued.text, images: queued.images, attachments: queued.attachments },
       {
         skipAtmosphereCheck: true,
         atmosphereMode: targetMode,
@@ -2636,6 +2649,24 @@ export default function App() {
                         <span>支持多模态图片输入</span>
                       </span>
                       <span className={`settings-switch-pill ${tempSupportsVision ? 'on' : ''}`}>
+                        <span className="settings-switch-thumb" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`settings-toggle-row ${tempSupportsVideo ? 'active' : ''}`}
+                      onClick={() => setTempSupportsVideo((v) => !v)}
+                      aria-pressed={tempSupportsVideo}
+                    >
+                      <span className="settings-toggle-label">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="2" y="5" width="14" height="14" rx="2" ry="2" />
+                          <polygon points="22 7 16 12 22 17 22 7" />
+                        </svg>
+                        <span>支持原生视频输入（如 Qwen4 / Gemini）</span>
+                      </span>
+                      <span className={`settings-switch-pill ${tempSupportsVideo ? 'on' : ''}`}>
                         <span className="settings-switch-thumb" />
                       </span>
                     </button>

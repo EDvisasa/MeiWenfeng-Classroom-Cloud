@@ -180,6 +180,11 @@ def init_db():
         pass
 
     try:
+        cursor.execute("ALTER TABLE model_config ADD COLUMN supports_video INTEGER DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
         cursor.execute("ALTER TABLE model_config ADD COLUMN reasoning_effort TEXT DEFAULT 'auto'")
     except sqlite3.OperationalError:
         pass

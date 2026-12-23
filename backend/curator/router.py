@@ -110,12 +110,31 @@ def stream_curator_agent(payload: Dict[str, Any] = Body(default={})):
     model_config_id = int(raw_model_id) if raw_model_id is not None and str(raw_model_id).strip().isdigit() else None
     raw_images = payload.get("images")
     images = [str(x) for x in raw_images if isinstance(x, str) and x.strip()][:4] if isinstance(raw_images, list) else []
+    raw_attachments = payload.get("attachments")
+    attachments = [x for x in raw_attachments if isinstance(x, dict)][:6] if isinstance(raw_attachments, list) else []
 
     recent_history = _load_curator_chat(course_id, limit=10) if persist_chat else []
-    user_display = instruction or ("请分析并整理这些图片内容" if images else ("一键整理当前课题教案、术语表与目录索引" if mode == "organize" else mode))
+    attachment_names = [str(a.get("name") or "").strip() for a in attachments if a.get("name")]
+    if instruction:
+        user_display = instruction
+    elif attachment_names:
+        user_display = f"请分析并整理以下附件：{', '.join(attachment_names)}"
+    elif images:
+        user_display = "请分析并整理这些图片内容"
+    else:
+        user_display = "一键整理当前课题教案、术语表与目录索引" if mode == "organize" else mode
     if persist_chat:
         try:
-            _append_curator_chat(course_id, "user", user_display, {"mode": mode, "image_count": len(images)})
+            _append_curator_chat(
+                course_id,
+                "user",
+                user_display,
+                {
+                    "mode": mode,
+                    "image_count": len(images),
+                    "attachment_names": attachment_names,
+                },
+            )
         except Exception:
             pass
 
@@ -132,6 +151,7 @@ def stream_curator_agent(payload: Dict[str, Any] = Body(default={})):
                 history=recent_history,
                 model_config_id=model_config_id,
                 images=images,
+                attachments=attachments,
             ):
                 if event.get("type") == "text" and event.get("text"):
                     text_chunks.append(str(event["text"]))

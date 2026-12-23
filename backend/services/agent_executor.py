@@ -19,13 +19,13 @@ def build_reasoning_request_params(reasoning_effort: str, base_url: str = "", mo
     """
     将统一的思考强度档位映射为上游兼容的 OpenAI / 本地推理参数：
     - auto: 不传额外参数，遵循上游默认
-    - low / medium / high: 传标准 reasoning_effort
+    - low / medium / high / xhigh: 传标准 reasoning_effort
     - off: 本地/Qwen 端点传 extra_body={"enable_thinking": False}，云端非 Qwen 传 reasoning_effort="none"
     """
     effort = (reasoning_effort or "auto").strip().lower()
-    if effort == "auto" or effort not in ("off", "low", "medium", "high"):
+    if effort == "auto" or effort not in ("off", "low", "medium", "high", "xhigh"):
         return {}
-    if effort in ("low", "medium", "high"):
+    if effort in ("low", "medium", "high", "xhigh"):
         return {"reasoning_effort": effort}
 
     # effort == "off"

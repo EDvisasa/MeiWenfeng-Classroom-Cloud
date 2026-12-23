@@ -708,14 +708,16 @@ def build_base_system_prompt(
     return bundle, kb_count, mem_count
 
 
-_FILE_CONTENT_RE = re.compile(r'\s*(<file_content\b[^>]*>[\s\S]*?</file_content>)\s*')
+_FILE_CONTENT_RE = re.compile(
+    r'\s*(<(?:file_content|attached_document)\b[^>]*>[\s\S]*?</(?:file_content|attached_document)>)\s*'
+)
 
 
 def _order_images_first(items: List[Any]) -> List[Any]:
-    """确保多模态 content 数组中 image_url 块排在最前面，text 文本块排在后面"""
-    images = [it for it in items if isinstance(it, dict) and it.get("type") == "image_url"]
-    others = [it for it in items if not (isinstance(it, dict) and it.get("type") == "image_url")]
-    return images + others
+    """确保多模态 content 数组中 image_url / video_url 块排在最前面，text 文本块排在后面"""
+    media = [it for it in items if isinstance(it, dict) and it.get("type") in ("image_url", "video_url")]
+    others = [it for it in items if not (isinstance(it, dict) and it.get("type") in ("image_url", "video_url"))]
+    return media + others
 
 
 def _merge_message_contents(prev_c: Any, curr_c: Any) -> Any:
@@ -732,7 +734,7 @@ def _extract_file_contents(text: str) -> Tuple[str, str]:
     将用户消息中的 <file_content>...</file_content> 块抽离前置，
     使大文件落在 </current_session_history> 之前，避免尾部动态注入段突破 --kvmem-query-max-tokens (8192) 上限。
     """
-    if not text or "<file_content" not in text:
+    if not text or ("<file_content" not in text and "<attached_document" not in text):
         return "", text
     matches = _FILE_CONTENT_RE.findall(text)
     if not matches:

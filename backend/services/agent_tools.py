@@ -232,6 +232,15 @@ class ReadFileTool(AgentTool):
         if ext == 'docx':
             return self._read_docx(path, params)
 
+        # 原生支持 Excel (.xlsx) 文档阅读
+        if ext == 'xlsx':
+            try:
+                from backend.services.attachment_service import parse_xlsx_file
+                text, _ = parse_xlsx_file(path)
+                return f"[Excel: {os.path.basename(path)}]\n{text}"
+            except Exception as e:
+                return f"[Error reading Excel {os.path.basename(path)}]: {str(e)}"
+
         if ext == 'doc':
             return f"[Error] Legacy binary .doc format is not directly supported. Please convert '{path}' to .docx or .pdf."
 

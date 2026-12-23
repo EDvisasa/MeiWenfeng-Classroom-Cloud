@@ -1,6 +1,6 @@
 import logging
 import json
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
@@ -8,6 +8,12 @@ from typing import List, Dict, Any, Optional
 from backend.database import get_db_connection
 from backend.services.character_state import CharacterStateManager, CharacterStateError
 from backend.services.model_router import stream_chat, get_active_model
+from backend.services.attachment_service import (
+    save_uploaded_attachment,
+    build_multimodal_message_content,
+    order_multimodal_media_first,
+    is_video_capable_model_name,
+)
 from backend.services.memory_decay import check_decay_needed, process_memory_decay
 from backend.services.prompts import get_system_prompt
 from backend.services.rag_factory import get_rag_client
@@ -25,6 +31,7 @@ class Message(BaseModel):
     content: Optional[Any] = ""
     timestamp: Optional[str] = None
     images: Optional[List[str]] = None
+    attachments: Optional[List[Dict[str, Any]]] = None
 
 class ChatRequest(BaseModel):
     session_id: Optional[str] = None
@@ -85,11 +92,27 @@ def get_system_context(payload: ChatRequest):
         
     return {"status": "success", "baseSystemTokens": tokens, "system_prompt": full_preview_prompt}
 
+@router.post("/attachments/upload")
+async def upload_chat_attachment(file: UploadFile = File(...)):
+    """统一附件上传与解析端点（支持图片、视频、PDF、Word、Excel、文本/代码）"""
+    try:
+        raw_bytes = await file.read()
+        info = save_uploaded_attachment(
+            filename=file.filename or "attachment",
+            raw_bytes=raw_bytes,
+            content_type=file.content_type or "",
+        )
+        return {"status": "success", "attachment": info}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Attachment upload failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"附件处理失败: {str(e)}")
+
+
 def _order_multimodal_images_first(items: List[Any]) -> List[Any]:
-    """确保多模态 content 数组中所有 image_url 块排在最前面，text 等文本块排在最后面"""
-    images = [it for it in items if isinstance(it, dict) and it.get("type") == "image_url"]
-    others = [it for it in items if not (isinstance(it, dict) and it.get("type") == "image_url")]
-    return images + others
+    """确保多模态 content 数组中所有 image_url / video_url 块排在最前面，text 等文本块排在最后面"""
+    return order_multimodal_media_first(items)
 
 
 def _attach_file_into_last_user_msg(
@@ -164,39 +187,44 @@ def send_message(payload: ChatRequest):
         last_user_msg = str(raw_last or "")
     original_last_user_msg = last_user_msg
 
-    # 1. 转换消息格式并注入用户上传的图片 (视觉多模态格式转换)
-    formatted_messages = [{"role": msg.role, "role_original": msg.role, "content": msg.content, "timestamp": msg.timestamp, "images": msg.images} for msg in payload.messages]
+    # 1. 转换消息格式并注入用户上传的图片 / 视频 / 文档附件 (统一多模态管线)
+    active_model_info = get_active_model() or {}
+    supports_video = bool(
+        active_model_info.get("supports_video")
+        or is_video_capable_model_name(
+            active_model_info.get("name", ""),
+            active_model_info.get("selected_model_id") or "",
+        )
+    )
+    formatted_messages = [
+        {
+            "role": msg.role,
+            "role_original": msg.role,
+            "content": msg.content,
+            "timestamp": msg.timestamp,
+            "images": msg.images,
+            "attachments": msg.attachments,
+        }
+        for msg in payload.messages
+    ]
+    last_user_idx = -1
+    for idx in range(len(formatted_messages) - 1, -1, -1):
+        if formatted_messages[idx]["role"] == "user":
+            last_user_idx = idx
+            break
+
     cleaned_messages = []
-    for m in formatted_messages:
-        item_content = m["content"]
-        msg_images = m.get("images")
-        if msg_images and isinstance(msg_images, list) and len(msg_images) > 0:
-            text_str = ""
-            existing_images = []
-            if isinstance(item_content, str):
-                text_str = item_content
-            elif isinstance(item_content, list):
-                for sub in item_content:
-                    if isinstance(sub, dict):
-                        if sub.get("type") == "text":
-                            text_str += sub.get("text", "")
-                        elif sub.get("type") == "image_url":
-                            existing_images.append(sub)
-            
-            # 图片组必须位于 text 之前，确保 kvmem Query 锚点包裹完整视觉 Token
-            new_content = list(existing_images)
-            for img_url in msg_images:
-                new_content.append({
-                    "type": "image_url",
-                    "image_url": {"url": img_url}
-                })
-            new_content.append({
-                "type": "text",
-                "text": text_str if text_str else "请看这张图片"
-            })
-            item_content = new_content
-        elif isinstance(item_content, list):
-            item_content = _order_multimodal_images_first(item_content)
+    for idx, m in enumerate(formatted_messages):
+        try:
+            item_content = build_multimodal_message_content(
+                m["content"],
+                images=m.get("images"),
+                attachments=m.get("attachments"),
+                is_latest_user_turn=(idx == last_user_idx),
+                supports_video=supports_video,
+            )
+        except ValueError as ve:
+            raise HTTPException(status_code=400, detail=str(ve))
 
         cleaned_messages.append({"role": m["role"], "content": item_content, "timestamp": m.get("timestamp")})
 

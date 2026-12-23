@@ -2040,3 +2040,71 @@ domain: project-planning
 - **Verification Command**: `npm --prefix frontend run build && npm --prefix vscode-extension run package && .venv\Scripts\python.exe -m pytest backend/tests/test_routers_chat.py -q`
 
 
+## [第七阶段 · 多模态与 Qwen4 增强] 通用附件管线、原生视频传输与 Qwen4-35B 深度适配
+
+> **阶段定位**：将对话上传能力从「纯图片 base64」升级为支持图片、PDF、Word、Excel、纯文本与原生视频（`video_url`）的统一附件管线，并针对 **Qwen4-35B-A3B** 的原生视频理解、`xhigh` 思考强度与 1M 超长上下文完成端到端后端与前端适配。
+
+### <a id="issue-93"></a>[ISSUE-93] 统一附件入口（回形针 SVG）与文档附件（PDF / Word / Excel / 文本）端到端解析链路
+- **Status**: `DONE` (已完成 - 2026-12-24，后端 38/38 pytest + 前端 141/141 Vitest & Vite 构建全绿)
+- **User Story**: 作为在课堂中需要随时丢入讲义、表格或笔记与导师讨论的学习者，我希望把对话栏的「图片」按钮升级为通用的「附件」回形针图标，支持一键选择、粘贴或拖拽上传图片、PDF、Word（`.docx`）、Excel（`.xlsx`/`.csv`）及纯文本/代码文件，后端自动解析文本或落盘暂存供按需翻页，让模型直接看懂文档内容而不会撑爆上下文。
+- **Affected Files**:
+  - [`backend/services/attachment_service.py`](file:///d:/MeiWenfeng-Classroom/backend/services/attachment_service.py) *(新建：统一附件校验、临时落盘暂存、PDF/DOCX 复用抽离、Excel `.xlsx`/`.csv` 转 Markdown 表格与超长截断/分页提示)*
+  - [`backend/services/agent_tools.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_tools.py) *(复用统一文档解析器，补齐 `read_file` 对 `.xlsx` 表格阅读支持)*
+  - [`backend/routers/chat.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py) *(扩展请求 Schema 接收 `attachments` 元数据/上传接口，组装多模态与文档上下文块，保持向后兼容 `images`)*
+  - [`backend/requirements.txt`](file:///d:/MeiWenfeng-Classroom/backend/requirements.txt) *(补充 `openpyxl` 依赖)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) *(将图片 SVG 升级为通用附件回形针线框 SVG，支持多类型文件选择/粘贴/拖拽与紧凑附件胶囊预览)*
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(附件胶囊预览条与窄屏自适应样式)*
+- **Acceptance Criteria**:
+  - [ ] 对话框工具栏图片按钮升级为统一比例的回形针线框 SVG（`title="添加附件（图片、视频、PDF、Word、Excel 等）"`），点击可多选支持格式，输入框上方展示紧凑附件胶囊（文件名、类型角标、单条移除），同时继续支持图片剪贴板粘贴；
+  - [ ] 后端提供统一附件上传与解析端点（或内联解析服务），支持 `.pdf`（`pypdf`）、`.docx`（标准库 XML）、`.xlsx`/`.csv`（转 Markdown 表格）与常见文本/代码文件；超大文档自动截断并附带暂存路径提示供 AI 按需分页读取；
+  - [ ] SQLite 历史消息仅存储轻量附件元数据（名称、类型、路径/摘要），不把大文档原始内容重复冗余写入数据库；
+  - [ ] 新增后端单测覆盖 PDF/DOCX/XLSX/CSV 解析与超长保护，前端单测覆盖附件胶囊渲染与移除，回归全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_attachment_service.py backend/tests/test_routers_chat.py -q && npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-94"></a>[ISSUE-94] 原生视频多模态传输（`video_url`）与历史载荷防膨胀机制（适配 Qwen4-35B）
+- **Status**: `DONE` (已完成 - 2026-12-24，支持 `supports_video` 模型能力标记、`video_url` 注入与历史轮次防膨胀裁剪)
+- **User Story**: 作为使用 Qwen4-35B-A3B 等原生视频多模态模型的用户，我希望直接通过附件入口上传 `.mp4` / `.webm` / `.mov` 教学或实验视频让导师分析时间轴与画面细节；同时后端要智能识别模型是否支持视频、防止几十 MB 的视频 base64 撑爆数据库或在多轮历史中反复重传。
+- **Affected Files**:
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py) *(为 `model_config` 表热迁移新增 `supports_video` 列)*
+  - [`backend/routers/models.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/models.py) *(自动识别 `qwen4` / `gemini` / `omni` 等视频能力模型并支持手动配置 `supports_video`)*
+  - [`backend/services/attachment_service.py`](file:///d:/MeiWenfeng-Classroom/backend/services/attachment_service.py) *(视频文件体积/格式校验、本地落盘暂存与 OpenAI 兼容 `video_url` data URI 构造)*
+  - [`backend/routers/chat.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py) *(支持 `video_url` 块排序与当前轮次注入，对历史轮次旧视频载荷自动裁剪为轻量占位文本防膨胀)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) & [`frontend/src/components/ModelSettingsModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ModelSettingsModal.jsx) *(视频附件胶囊预览、非视频模型友好拦截提示与模型配置「支持视频」开关)*
+- **Acceptance Criteria**:
+  - [ ] `model_config` 支持 `supports_video` 能力标记，且「模型与 API」工作台支持查看与手动开关；
+  - [ ] 上传 `.mp4` / `.webm` / `.mov` 后前端展示视频胶囊（含文件名与大小校验），发往启用 `supports_video` 的模型时按标准 OpenAI `{"type": "video_url", "video_url": {"url": "data:video/...;base64,..."}}` 格式组装并排在 `text` 之前；
+  - [ ] 历史消息中不再重复携带已发送轮次的原始视频 base64（自动降级为 `[已发送视频附件: xxx.mp4]` 占位），数据库仅存附件元数据；
+  - [ ] 当当前激活模型不支持视频时，前端与后端均给出清晰提示并阻止无效大请求发往上游导致 400 报错；单测与构建全绿。
+- **Blocked by**: [ISSUE-93]
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_attachment_service.py backend/tests/test_routers_chat.py -q && npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-95"></a>[ISSUE-95] Qwen4-35B 推理增强——`xhigh` 思考强度档位、1M 上下文适配与前缀缓存友好化
+- **Status**: `DONE` (已完成 - 2026-12-24，支持 `xhigh` 思考强度、`1.0M` 上下文遥测与 `<attached_document>` 前缀抽取)
+- **User Story**: 作为在本地或云端运行 Qwen4-35B-A3B（支持 `xhigh` 深度思考、1M 上下文与 Prompt Caching）的用户，我希望在思考强度菜单中可以选择 `Extra High (xhigh)`，底部上下文遥测能优雅展示 1M 级窗口（如 `1.0M`），并且后端系统提示词前缀保持稳定，让长文档与长视频多轮追问充分命中推理引擎前缀缓存。
+- **Affected Files**:
+  - [`backend/routers/models.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/models.py) *(扩展 `VALID_REASONING_EFFORTS` 支持 `xhigh`；优化大上下文窗口探测上限)*
+  - [`backend/services/agent_executor.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) *(`build_reasoning_request_params` 完整透传 `xhigh` 等档位并兼容 Qwen4 参数规范)*
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py) *(保持静态系统提示词前缀稳定、将动态时间戳/状态块后置以提升 Prompt Caching 命中率)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) *(思考强度子菜单新增 `Extra High` 选项；底部遥测条优化 `>= 1000K` 显示为 `1.0M`)*
+- **Acceptance Criteria**:
+  - [ ] 后端 `/api/models/reasoning_effort` 与参数构建器支持 `xhigh` 持久化与透传，前端思考强度抽屉完整展示 `Auto / Off / Low / Medium / High / Extra High`；
+  - [ ] 1M 上下文模型（如 `1048576` tokens）在底部遥测条优雅格式化展示（如 `1.0M`），不出现拥挤长数字；
+  - [ ] 系统提示词组装将静态人设/工具规范置于最前、动态每轮变化信息（当前时间、实时状态、检索片段）后置，确保连续追问最大化命中 Prefix / Prompt Caching；
+  - [ ] 相关后端与前端单测补充完善且全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_routers_chat.py backend/tests/test_context_manager.py -q && npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+### <a id="issue-96"></a>[ISSUE-96] 教务助手（白提子）通用多模态附件联动与一键入库
+- **Status**: `DONE` (已完成 - 2026-12-24，白提子独立对话窗复用统一附件管线与回形针 UI)
+- **User Story**: 作为经常收集外部 PDF 讲义、Word 笔记、Excel 题库或教学短视频的学习者，我希望在「教务助手（白提子）」独立对话框中也能直接通过回形针附件入口甩入各类文档或视频，让白提子自动解析、去重整理并一键归档到当前课题的 `References/` 或 `Lessons/` 目录中。
+- **Affected Files**:
+  - [`backend/curator/router.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py) *(扩展接收统一 `attachments`，兼容旧 `images` 参数)*
+  - [`backend/curator/agent.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) *(复用 `attachment_service` 将文档文本/路径与图片/视频块注入白提子多轮 Agent 上下文)*
+  - [`frontend/src/components/workbench/CuratorChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CuratorChatPanel.jsx) *(复用主对话框同款通用附件回形针 SVG 与紧凑附件胶囊预览)*
+- **Acceptance Criteria**:
+  - [ ] 教务助手（白提子）底部工具栏图片按钮同步升级为通用附件回形针 SVG，与主对话栏保持完全一致的交互与视觉体验；
+  - [ ] 支持向白提子发送图片、PDF、DOCX、XLSX/CSV、文本或视频，白提子能读取内容并按指令整理写入当前课题知识档案库且触发 Git 快照；
+  - [ ] 全程纯线框 SVG、零 Emoji，后端与前端单测及构建全绿。
+- **Blocked by**: [ISSUE-93]
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_curator_agent.py -q && npm --prefix frontend test -- --run && npm --prefix frontend run build`
