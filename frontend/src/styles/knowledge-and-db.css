@@ -1,5 +1,6 @@
 /* ==========================================================================
-   Knowledge Library Mobile Responsive Drill-Down & Header Layout (ISSUE-59)
+   Knowledge Library Unified Responsive Drill-Down (@container kl-shell)
+   Unifies Mobile, VS Code Sidebar, and Narrow Web Right-Pane into ONE layout
    ========================================================================== */
 .kl-toolbar-left-group {
   display: flex;
@@ -13,29 +14,34 @@
 .kl-back-tree-btn {
   display: none;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 11.5px;
-  font-weight: 500;
+  border-radius: 7px;
   color: var(--text-secondary);
   cursor: pointer;
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .kl-back-tree-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
-  border-color: var(--accent-pink);
+  border-color: color-mix(in srgb, var(--text-secondary) 40%, var(--border-color));
+}
+
+.kl-create-course-btn {
+  flex-shrink: 0;
 }
 
 .kl-empty-back-btn {
   margin-bottom: 16px;
 }
 
+/* Viewport-level modal chrome on mobile */
 @media (max-width: 768px) {
   .kl-modal-overlay {
     padding: 8px;
@@ -48,8 +54,11 @@
     border-radius: 12px;
     margin: 0 auto;
   }
+}
 
-  .kl-modal-header {
+/* Container-level responsive drill-down: Mobile + VS Code + Narrow Right-Pane */
+@container kl-shell (max-width: 620px) {
+  .kl-modal-header:not(.kl-embedded-header) {
     display: grid !important;
     grid-template-columns: 1fr auto;
     grid-template-areas:
@@ -58,6 +67,11 @@
     row-gap: 10px;
     column-gap: 8px;
     padding: 12px 14px;
+  }
+
+  .kl-modal-header.kl-embedded-header {
+    padding: 8px 12px;
+    gap: 8px;
   }
 
   .kl-header-title {
@@ -93,22 +107,16 @@
   }
 
   .kl-course-select {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
-    max-width: 100%;
-    font-size: 12px;
+    max-width: none;
+    font-size: 12.5px;
     padding: 5px 8px;
   }
 
-  .kl-btn-subtle {
-    padding: 5px 10px;
-    font-size: 11px;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  /* 移动端彻底隐藏半圆折叠手柄（单栏下无需桌面折叠） */
-  .kl-sidebar-border-handle {
+  /* 窄容器单栏下隐藏桌面折叠手柄与拖拽分隔线 */
+  .kl-sidebar-border-handle,
+  .inner-sidebar-resizer {
     display: none !important;
   }
 
@@ -117,6 +125,7 @@
   .kl-modal-body.mobile-view-tree .kl-sidebar.collapsed {
     display: flex !important;
     width: 100% !important;
+    min-width: 0 !important;
     opacity: 1 !important;
     pointer-events: auto !important;
     border-right: none !important;
@@ -134,33 +143,46 @@
   .kl-modal-body.mobile-view-workbench .kl-workbench {
     display: flex !important;
     width: 100% !important;
+    min-width: 0 !important;
   }
 
   .kl-back-tree-btn {
     display: inline-flex !important;
   }
 
+  /* 单行收口工具栏：[←] 分类 / 文件名 [✎] */
   .kl-workbench-toolbar {
     padding: 8px 12px;
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     gap: 8px;
+    flex-wrap: nowrap;
   }
 
   .kl-toolbar-left-group {
-    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
     justify-content: flex-start;
+    gap: 6px;
   }
 
   .kl-toolbar-actions {
-    width: 100%;
-    justify-content: space-between;
-    gap: 8px;
+    flex: 0 0 auto;
+    width: auto;
+    justify-content: flex-end;
+    gap: 6px;
   }
 
+  /* 顶部下拉已展示当前课题名，窄容器面包屑隐去重复课题前缀 */
   .kl-breadcrumb {
-    font-size: 11.5px;
+    font-size: 12px;
     max-width: 100%;
+  }
+
+  .kl-breadcrumb .kl-bc-course,
+  .kl-breadcrumb .kl-bc-course + .kl-bc-sep {
+    display: none;
   }
 
   .kl-content-container {

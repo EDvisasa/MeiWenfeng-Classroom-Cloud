@@ -1812,6 +1812,8 @@
   flex-direction: column;
   background: transparent;
   overflow: hidden;
+  container-type: inline-size;
+  container-name: kl-shell;
 }
 
 .db-viewer-embedded {

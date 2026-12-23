@@ -47,9 +47,14 @@ const Icons = {
       <path fillRule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z" />
     </svg>
   ),
+  ArrowLeft: () => (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10.5 3.5L6 8l4.5 4.5" />
+    </svg>
+  ),
   Plus: () => (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-      <path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2z" />
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+      <path d="M8 3.25v9.5M3.25 8h9.5" />
     </svg>
   ),
   Save: () => (
@@ -1126,11 +1131,12 @@ const KnowledgeLibraryModal = ({
             {(!hideFileTreeSidebar) && (
               <button
                 type="button"
-                className="kl-btn-subtle"
+                className="kl-icon-action-btn kl-create-course-btn"
                 onClick={() => setShowCreateCourseModal(true)}
-                title="新建独立课程课题"
+                title="新建课题"
+                aria-label="新建课题"
               >
-                <Icons.Plus /> 新建课题
+                <Icons.Plus />
               </button>
             )}
           </div>
@@ -1367,8 +1373,7 @@ const KnowledgeLibraryModal = ({
                       title="返回目录大纲"
                       aria-label="返回目录大纲"
                     >
-                      <Icons.ChevronLeft />
-                      <span>返回大纲</span>
+                      <Icons.ArrowLeft />
                     </button>
                     <div className="kl-breadcrumb">
                       <span className="kl-bc-course">
@@ -1793,8 +1798,7 @@ const KnowledgeLibraryModal = ({
                       title="返回目录大纲"
                       aria-label="返回目录大纲"
                     >
-                      <Icons.ChevronLeft />
-                      <span>返回大纲</span>
+                      <Icons.ArrowLeft />
                     </button>
                     <div className="kl-breadcrumb">
                       <span className="kl-bc-course">
@@ -1920,8 +1924,7 @@ const KnowledgeLibraryModal = ({
                       title="返回目录大纲"
                       aria-label="返回目录大纲"
                     >
-                      <Icons.ChevronLeft />
-                      <span>返回大纲</span>
+                      <Icons.ArrowLeft />
                     </button>
                     <div className="kl-breadcrumb">
                       <span className="kl-bc-course">
@@ -2134,9 +2137,9 @@ const KnowledgeLibraryModal = ({
                   className="kl-back-tree-btn kl-empty-back-btn"
                   onClick={() => setMobileView('tree')}
                   title="返回目录大纲"
+                  aria-label="返回目录大纲"
                 >
-                  <Icons.ChevronLeft />
-                  <span>返回目录大纲</span>
+                  <Icons.ArrowLeft />
                 </button>
                 <div className="kl-empty-icon"><Icons.Library /></div>
                 <h3>知识与微课档案工作台</h3>

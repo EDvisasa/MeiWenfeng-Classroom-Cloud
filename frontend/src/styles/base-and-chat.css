@@ -3377,8 +3377,13 @@ body.floating-scroll-dragging {
   white-space: nowrap;
 }
 
-/* 记忆中枢容器统一对齐 .settings-card */
+/* 记忆中枢：去外层套娃框，平级单层 .settings-card + 柔和印章 + 克制归档按钮 */
 .memory-panel {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
   gap: 12px !important;
 }
 
@@ -3387,18 +3392,178 @@ body.floating-scroll-dragging {
   background: var(--bg-panel) !important;
   border: 1px solid var(--border-color) !important;
   border-radius: 10px !important;
-  padding: 12px 13px !important;
+  padding: 13px 14px !important;
   box-shadow: none !important;
+  gap: 10px !important;
+}
+
+.memory-progress-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.memory-progress-title,
+.memory-diaries-header > span:first-child {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
+.memory-progress-count {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: var(--text-secondary) !important;
+  background: var(--bg-tertiary) !important;
+  padding: 1px 7px !important;
+  border-radius: 999px !important;
+}
+
+.memory-progress-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.memory-mode-pill .tutor-segmented-opt {
+  min-width: 40px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.memory-progress-track {
+  height: 4px !important;
+  border-radius: 999px !important;
 }
 
 .memory-progress-fill {
   background: var(--accent-pink) !important;
+  border-radius: 999px !important;
 }
 
-.memory-archive-btn:not(:disabled) {
-  background: var(--accent-pink) !important;
+.memory-progress-hint {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  opacity: 0.85;
+  line-height: 1.45;
+  min-width: 0;
+  flex: 1;
+}
+
+.memory-archive-btn {
+  width: auto !important;
+  height: 28px;
+  padding: 0 12px !important;
+  border-radius: 7px !important;
+  border: 1px solid color-mix(in srgb, var(--accent-pink) 30%, var(--border-color)) !important;
+  background: color-mix(in srgb, var(--accent-pink) 8%, var(--bg-secondary)) !important;
+  color: var(--accent-pink) !important;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.memory-archive-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-pink) 15%, var(--bg-secondary)) !important;
   border-color: var(--accent-pink) !important;
-  color: #fff !important;
+}
+
+.memory-archive-btn:disabled {
+  background: var(--bg-secondary) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-secondary) !important;
+  opacity: 0.55;
+}
+
+.memory-diary-list {
+  gap: 0 !important;
+}
+
+.memory-diary-item {
+  border: none !important;
+  border-top: 1px solid var(--border-color) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 10px 4px !important;
+  transition: background-color 0.14s ease;
+}
+
+.memory-diary-item:first-child {
+  border-top: none !important;
+  padding-top: 4px !important;
+}
+
+.memory-diary-item:last-child {
+  padding-bottom: 4px !important;
+}
+
+.memory-diary-item:hover {
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent) !important;
+  border-radius: 7px !important;
+}
+
+.memory-diary-preview {
+  cursor: pointer;
+  margin-top: 6px !important;
+  font-size: 12.5px !important;
+  line-height: 1.6 !important;
+  color: var(--text-primary) !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.memory-diary-preview.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  color: var(--text-primary) !important;
+}
+
+.memory-diary-level-badge {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  color: #ffffff !important;
+  background: var(--accent-pink) !important;
+  border: none !important;
+}
+
+.memory-diary-time {
+  font-size: 11px !important;
+  color: var(--text-secondary) !important;
+  opacity: 0.78;
+}
+
+.memory-panel-footer {
+  border-top: 1px solid var(--border-color) !important;
+  padding-top: 8px !important;
+  margin-top: 2px;
+  text-align: center;
+}
+
+.memory-db-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border-radius: 7px;
+}
+
+.memory-db-link:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  color: var(--text-primary);
 }
 
 .course-assignments-card {

@@ -808,34 +808,60 @@ export default function StatusPanel({
       {/* 区块 2: 记忆与学情沉淀 */}
       {showMemorySection && (
         <>
-          <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: viewMode === 'memory' ? 'none' : '1px solid var(--border-color)', paddingTop: viewMode === 'memory' ? '0' : '12px', marginTop: viewMode === 'memory' ? '0' : '4px', flexShrink: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                <line x1="12" y1="22.08" x2="12" y2="12"></line>
-              </svg>
-              <span>记忆与学情沉淀</span>
+          {viewMode !== 'memory' && (
+            <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '12px', marginTop: '4px', flexShrink: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                  <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                </svg>
+                <span>记忆与学情沉淀</span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                <button
+                  onClick={() => onToggleAutoSummarize && onToggleAutoSummarize()}
+                  style={pillStyle({ active: autoSummarize })}
+                  title={autoSummarize ? `当前为自动整理模式（每满 ${threshold} 轮自动浓缩），点击切换为手动` : '当前为手动整理模式（静默累加），点击切回自动并立即追平'}
+                >
+                  {autoSummarize ? '自动整理' : '手动整理'}
+                </button>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-              <button
-                onClick={() => onToggleAutoSummarize && onToggleAutoSummarize()}
-                style={pillStyle({ active: autoSummarize })}
-                title={autoSummarize ? `当前为自动整理模式（每满 ${threshold} 轮自动浓缩），点击切换为手动` : '当前为手动整理模式（静默累加），点击切回自动并立即追平'}
-              >
-                {autoSummarize ? '自动整理' : '手动整理'}
-              </button>
-            </div>
-          </div>
+          )}
 
           <div className="right-content settings-workbench-body" style={{ flex: '1 0 auto' }}>
             <div className="memory-panel">
 
-              {/* 未归档对话进度卡片 */}
+              {/* 卡片 1：未归档对话（单层 .settings-card + 紧凑分段胶囊） */}
               <div className="memory-progress-card">
                 <div className="memory-progress-header">
-                  <span className="memory-progress-title">未归档对话</span>
-                  <span className="memory-progress-count">{uncompactedCount} / {threshold} 轮</span>
+                  <div className="memory-progress-title-group">
+                    <span className="memory-progress-title">未归档对话</span>
+                    <span className="memory-progress-count">{uncompactedCount} / {threshold} 轮</span>
+                  </div>
+                  {viewMode === 'memory' && (
+                    <div className="tutor-segmented-pill memory-mode-pill" role="radiogroup" aria-label="记忆归档模式">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!autoSummarize}
+                        className={`tutor-segmented-opt${!autoSummarize ? ' active' : ''}`}
+                        onClick={() => autoSummarize && onToggleAutoSummarize && onToggleAutoSummarize()}
+                      >
+                        手动
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={autoSummarize}
+                        className={`tutor-segmented-opt${autoSummarize ? ' active' : ''}`}
+                        onClick={() => !autoSummarize && onToggleAutoSummarize && onToggleAutoSummarize()}
+                      >
+                        自动
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="memory-progress-track">
                   <div
@@ -843,19 +869,22 @@ export default function StatusPanel({
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
-                <div className="memory-progress-hint">
-                  {autoSummarize
-                    ? `自动模式：满 ${threshold} 轮对话自动触发后台浓缩`
-                    : '手动模式：已暂停自动触发，对话静默累加中'}
+                <div className="memory-progress-footer-row">
+                  <div className="memory-progress-hint">
+                    {autoSummarize
+                      ? `自动模式：满 ${threshold} 轮对话自动触发后台浓缩`
+                      : '手动模式：已暂停自动触发，对话静默累加中'}
+                  </div>
+                  <button
+                    type="button"
+                    className="memory-archive-btn"
+                    onClick={() => onSummarizeMemory && onSummarizeMemory()}
+                    disabled={isSummarizingMemory || uncompactedCount === 0}
+                    title={uncompactedCount === 0 ? '暂无未归档对话' : '一键将当前未归档对话压缩为日记'}
+                  >
+                    {isSummarizingMemory ? '正在整理中...' : '立即归档'}
+                  </button>
                 </div>
-                <button
-                  className="memory-archive-btn"
-                  onClick={() => onSummarizeMemory && onSummarizeMemory()}
-                  disabled={isSummarizingMemory || uncompactedCount === 0}
-                  title={uncompactedCount === 0 ? '暂无未归档对话' : '一键将当前未归档对话压缩为日记'}
-                >
-                  {isSummarizingMemory ? '正在整理中...' : '立即归档'}
-                </button>
               </div>
 
               {/* 最近浓缩日记时间轴 */}
@@ -870,10 +899,17 @@ export default function StatusPanel({
                     {recentDiaries.map((diary) => {
                       const isExpanded = expandedDiaries[diary.id];
                       const timeDisplay = diary.timestamp ? diary.timestamp.replace('T', ' ').slice(0, 16) : '';
-                      const summaryText = diary.summary || '';
-                      const shortSummary = summaryText.length > 70 && !isExpanded
-                        ? summaryText.slice(0, 70) + '...'
-                        : summaryText;
+                      const summaryText = (diary.summary || '').trim();
+                      // 折叠态跳过【时间跨度】/【面向对象】/【详细纪要】前缀（兼容换行与单行拼接），直接呈现真正正文
+                      const cleanedPreview = summaryText
+                        .replace(/【(?:时间跨度|面向对象|对话对象|涉及对象)】\s*[:：]?\s*[^【\n]*/g, '')
+                        .replace(/^\s*【(?:详细纪要|核心纪要|纪要正文|摘要)】\s*[:：]?\s*/g, '')
+                        .replace(/\s*\n+\s*/g, ' ')
+                        .trim();
+                      const displayBase = cleanedPreview || summaryText;
+                      const shortSummary = isExpanded
+                        ? summaryText
+                        : (displayBase.length > 84 ? displayBase.slice(0, 84) + '...' : displayBase);
 
                       return (
                         <div key={diary.id} className="memory-diary-item">
@@ -881,7 +917,7 @@ export default function StatusPanel({
                             className="memory-diary-header"
                             onClick={() => toggleDiaryExpand(diary.id)}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
                               <span className="memory-diary-level-badge">L{diary.level || 1} 纪要</span>
                               <span className="memory-diary-time">{timeDisplay}</span>
                             </div>
@@ -898,7 +934,8 @@ export default function StatusPanel({
                                 flexShrink: 0,
                                 transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.2s',
-                                color: 'var(--text-muted)'
+                                color: 'var(--text-secondary)',
+                                opacity: 0.72
                               }}
                               aria-hidden="true"
                             >
@@ -906,9 +943,8 @@ export default function StatusPanel({
                             </svg>
                           </div>
                           <div
-                            className="memory-diary-preview"
+                            className={`memory-diary-preview${isExpanded ? ' expanded' : ''}`}
                             onClick={() => toggleDiaryExpand(diary.id)}
-                            style={{ cursor: 'pointer' }}
                           >
                             {shortSummary}
                           </div>
@@ -921,22 +957,23 @@ export default function StatusPanel({
                     暂无已归档日记<br />(累计 {threshold} 轮对话后自动生成)
                   </div>
                 )}
-              </div>
 
-              {/* 底部查看数据库快捷入口 */}
-              <div className="memory-panel-footer">
-                <button
-                  className="memory-db-link"
-                  onClick={() => onOpenDatabaseViewer && onOpenDatabaseViewer('memory_logs')}
-                  title="查看底层 memory_logs 数据表"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
-                    <ellipse cx="12" cy="5" rx="9" ry="3" />
-                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-                  </svg>
-                  <span>查看完整 memory_logs 数据表</span>
-                </button>
+                {/* 底部查看数据库快捷入口（收归卡片内，不再孤立外飘） */}
+                <div className="memory-panel-footer">
+                  <button
+                    type="button"
+                    className="memory-db-link"
+                    onClick={() => onOpenDatabaseViewer && onOpenDatabaseViewer('memory_logs')}
+                    title="查看底层 memory_logs 数据表"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                      <ellipse cx="12" cy="5" rx="9" ry="3" />
+                      <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                    </svg>
+                    <span>查看完整 memory_logs 数据表</span>
+                  </button>
+                </div>
               </div>
 
             </div>
