@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **统一多模态附件管线、原生视频传输（`video_url`）与 Qwen4-35B 深度适配 (ISSUE-93..ISSUE-96)**:
+  - **统一附件解析与暂存服务 (`ISSUE-93`)**：新增 [`backend/services/attachment_service.py`](file:///d:/MeiWenfeng-Classroom/backend/services/attachment_service.py) 与 `POST /api/chat/attachments/upload`，支持图片、视频、PDF（`pypdf`）、Word（`.docx` 标准库 XML）、Excel（`.xlsx` 支持 `openpyxl` 与零依赖标准库 XML 回退转 Markdown 表格）、CSV/TSV 及文本/代码文件，并在 `read_file` 补齐 `.xlsx` 阅读；主对话栏与教务助手图片按钮统一升级为极简回形针线框 SVG 与紧凑附件胶囊条。
+  - **原生视频传输与历史载荷防膨胀 (`ISSUE-94`)**：`model_config` 热迁移新增 `supports_video` 能力标记（自动识别 `qwen4` / `gemini` / `omni` 等模型并支持「模型与 API」面板手动开关）；支持按 OpenAI `video_url` 规范注入当前轮次并排在 `text` 之前，历史轮次自动裁剪视频流为轻量占位防膨胀。
+  - **Qwen4-35B 推理与 1M 上下文增强 (`ISSUE-95`)**：`reasoning_effort` 与前端思考强度抽屉新增 `xhigh`（Extra High）档位，支持 1M 上下文探测与 `1.0M` 遥测展示，`context_manager.py` 同步支持 `video_url` 排序与 `<attached_document>` 前缀抽取以提升 Prompt Caching 命中率。
+  - **教务助手（白提子）多模态联动 (`ISSUE-96`)**：[`backend/curator/router.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/router.py)、[`backend/curator/agent.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) 与 [`CuratorChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CuratorChatPanel.jsx) 完整复用统一附件管线。
 - **记忆工具家族原子化拆分、`calendar` 日程目录、渐进式日期引导与四类正交高信噪比路由 (PLAN-03 v1.1 / ISSUE-66, ISSUE-67, ISSUE-68)**:
   - **解除循环深度与步数上限 (`ISSUE-66`)**：移除 `AgentExecutor.MAX_MEMORY_SEARCH_STEPS = 3` 拦截及 `model_router.py` `max_iterations=5` 硬编码上限（改为默认 `max_iterations=None` 无上限探索，由 `_sanitize_tool_output` 与前端停止控制器保底）；
   - **四原子工具拆分与渐进日期导航 (`ISSUE-67`)**：将原单一复合 `search_memory(mode=...)` 拆分为 4 个零 `mode`、带显式 `required` 约束的单职责工具（按渐进漏斗顺序：`get_memory_calendar`、`get_memory_timeline`、`search_memory`、`expand_memory`）；在 `MemorySearchEngine` 补齐 `'YYYY'` / `'all'` 范围、`start_date`/`end_date` 闭区间、`order` (`newest`/`oldest`) 方向控制与截断时的 `earliest_active_day` 锚点、`calendar`（支持 `target`/`order`/`limit`）每日会话段/标题/日记汇总统计及空日期渐进活跃索引（查天为空返回同月活跃日期及条数 -> 整月空返回同年活跃月份 -> 全年空返回有记录年份）；同步更新 `StreamParser`、`ToolExecutionEngine._format_command_str` 及前端 `ChatPanel.jsx`（`MEMORY_TOOL_NAMES` 使跨子工具连续调用收敛折叠为单张 `Remembering...` 多步卡片）；

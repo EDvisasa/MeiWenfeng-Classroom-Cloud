@@ -1873,45 +1873,71 @@ export default function App() {
       {!isBackendReady && (
         <div className="startup-loading-overlay">
           <div className="loading-content-box">
-            {connectionStatus === 'connecting' ? (
+            {connectionStatus === 'connecting' || connectionStatus === 'restarting' ? (
               <>
-                <div className="bouncing-dots">
-                  <div></div><div></div><div></div>
+                <div className="startup-seal-emblem" aria-hidden="true">
+                  {/* 小篆「學」 */}
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10.2 3.6l3.6 3.1M13.8 3.6l-3.6 3.1" />
+                    <path d="M10.2 7.2l3.6 3.1M13.8 7.2l-3.6 3.1" />
+                    <path d="M7.8 3.4C5.2 3.9 4.5 6.3 4.7 10.1" />
+                    <path d="M4.9 6.3h2.7M5.0 8.9h2.6" />
+                    <path d="M16.2 3.4c2.6.5 3.3 2.9 3.1 6.7" />
+                    <path d="M19.1 6.3h-2.7M19.0 8.9h-2.6" />
+                    <path d="M3.6 13.7c.3-1.8 2.4-2.2 8.4-2.2s8.1.4 8.4 2.2" />
+                    <path d="M10.5 14.8c0-1.2 3.0-1.2 3.0 0 0 .9-1.5 1.4-1.5 1.4" />
+                    <path d="M7.8 16.9c1.6 1.2 6.8 1.2 8.4 0" />
+                    <path d="M12.0 16.2v4.1c0 .7-.8 1.0-1.6.7" />
+                  </svg>
                 </div>
-                <h3 style={{ marginTop: '20px', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                  {connectionStatus === 'restarting' ? '正在重启并重新连接中...' : (
-                    <>
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-                        <path d="M6 12v5c3 3 9 3 12 0v-5" />
-                      </svg>
-                      导师正在赶来的路上...
-                    </>
-                  )}
-                </h3>
+                <div className="startup-brand-row">
+                  <span className="startup-brand-title">随身课堂</span>
+                  <span className="startup-brand-seal" aria-hidden="true">
+                    <svg width="13" height="21" viewBox="0 0 16 26" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="1.0" y="1.0" width="14.0" height="24.0" rx="2.4" strokeWidth="1.1" />
+                      <path d="M6.5 4.8c0-1.2 3.0-1.2 3.0 0 0 .8-1.5 1.3-1.5 1.3" strokeWidth="1.1" />
+                      <path d="M4.1 7.2c1.5 1.2 6.3 1.2 7.8 0" strokeWidth="1.1" />
+                      <path d="M8.0 6.1v5.4c0 .7-.8 1.0-1.6.6" strokeWidth="1.1" />
+                      <rect x="3.9" y="14.8" width="8.2" height="7.4" rx="2.0" strokeWidth="1.1" />
+                      <path d="M5.9 18.2c1.3.8 2.9.8 4.2 0" strokeWidth="1.1" />
+                    </svg>
+                  </span>
+                </div>
+                <p className="startup-status-subtitle">
+                  {connectionStatus === 'restarting' ? '正在重启并重新连接…' : '导师正在赶来的路上…'}
+                </p>
+                <div className="startup-progress-track" aria-hidden="true">
+                  <span className="startup-progress-bar" />
+                </div>
               </>
             ) : (
               <>
-                <div className="crying-fox" style={{ marginBottom: '10px', color: 'var(--text-secondary)' }}>
-                  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" strokeWidth="2"></circle>
-                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
-                    <circle cx="12" cy="17" r="1.5" fill="currentColor" stroke="none"></circle>
+                <div className="startup-error-icon" aria-hidden="true">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9.5" />
+                    <line x1="12" y1="8" x2="12" y2="12.5" />
+                    <circle cx="12" cy="16" r="0.9" fill="currentColor" stroke="none" />
                   </svg>
                 </div>
-                <h3 style={{ color: 'var(--danger)', marginBottom: '16px' }}>
-                  后端服务连接超时
-                </h3>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '14px', lineHeight: '1.6', textAlign: 'left', background: 'var(--bg-hover)', padding: '15px', borderRadius: '8px' }}>
-                  <p style={{ margin: '0 0 8px 0', fontWeight: 'bold' }}>请按照以下步骤恢复连接：</p>
-                  <p style={{ margin: '4px 0' }}>1. 检查背后的黑色终端窗口是否有报错，或者是否已被关闭。</p>
-                  <p style={{ margin: '4px 0' }}>2. 请手动关闭黑色终端，然后重新双击运行 <b>start.bat</b>。</p>
-                  <p style={{ margin: '4px 0' }}>3. 等待终端内所有服务启动完毕后，按 <b>F5</b> 刷新本页面。</p>
+                <h3 className="startup-error-title">后端服务连接超时</h3>
+                <div className="startup-error-steps">
+                  <p className="startup-error-lead">请按以下步骤恢复连接：</p>
+                  <p>1. 检查后台终端窗口是否有报错或已关闭。</p>
+                  <p>2. 关闭旧终端后，重新双击运行 <strong>start.bat</strong>。</p>
+                  <p>3. 等待服务启动完毕后，按 <strong>F5</strong> 刷新页面。</p>
                 </div>
               </>
             )}
             <div className="loading-tip">
-              <span className="tips-badge">TIPS</span>
+              <span className="tips-badge" title="一灯点拨" aria-hidden="true">
+                {/* 古典案头灯盏线框 SVG */}
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3.2c1.6 2.2 2.2 3.8 2.2 5.0a2.2 2.2 0 1 1-4.4 0c0-1.2.6-2.8 2.2-5.0z" />
+                  <path d="M12 10.6v3.6" />
+                  <path d="M6.2 14.2h11.6c-.3 2.2-2.2 3.5-5.8 3.5s-5.5-1.3-5.8-3.5z" />
+                  <path d="M12 17.7v2.9M8.2 20.8h7.6" />
+                </svg>
+              </span>
               <span className="tips-text">{currentTip}</span>
             </div>
           </div>

@@ -173,20 +173,44 @@ export default function LeftSidebar({
             <line x1="9" y1="3" x2="9" y2="21" />
           </svg>
         </button>
-        <div className="left-sidebar-brand">
-          <div className="left-sidebar-logo-wrap">
-            <img
-              src="/brand_logo.png"
-              alt="随身课堂"
-              className="left-sidebar-logo"
-              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-            />
-          </div>
+        <div className="left-sidebar-brand" title={isStreaming ? '随身课堂 · 导师思考中...' : '随身课堂'}>
+          <span className="left-sidebar-logo-wrap" aria-hidden="true">
+            {/* 小篆「學」（双手拱抱双爻于屋下，下承子字） */}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              {/* 上部中爻 */}
+              <path d="M10.2 3.6l3.6 3.1M13.8 3.6l-3.6 3.1" />
+              <path d="M10.2 7.2l3.6 3.1M13.8 7.2l-3.6 3.1" />
+              {/* 左右双手拱抱 */}
+              <path d="M7.8 3.4C5.2 3.9 4.5 6.3 4.7 10.1" />
+              <path d="M4.9 6.3h2.7M5.0 8.9h2.6" />
+              <path d="M16.2 3.4c2.6.5 3.3 2.9 3.1 6.7" />
+              <path d="M19.1 6.3h-2.7M19.0 8.9h-2.6" />
+              {/* 中部屋宇「冖」 */}
+              <path d="M3.6 13.7c.3-1.8 2.4-2.2 8.4-2.2s8.1.4 8.4 2.2" />
+              {/* 下部小篆「子」 */}
+              <path d="M10.5 14.8c0-1.2 3.0-1.2 3.0 0 0 .9-1.5 1.4-1.5 1.4" />
+              <path d="M7.8 16.9c1.6 1.2 6.8 1.2 8.4 0" />
+              <path d="M12.0 16.2v4.1c0 .7-.8 1.0-1.6.7" />
+            </svg>
+          </span>
           <span className="left-sidebar-brand-title">随身课堂</span>
           <span
-            className={`left-sidebar-status-dot${isStreaming ? ' streaming' : ''}`}
-            title={isStreaming ? '导师思考中...' : '课堂连通正常'}
-          />
+            className={`left-sidebar-brand-seal${isStreaming ? ' streaming' : ''}`}
+            title={isStreaming ? '导师思考中...' : '子曰 · 书卷闲章'}
+            aria-label={isStreaming ? '导师思考中' : '子曰朱文印'}
+          >
+            {/* 竖排朱文阳刻细框闲章「子 / 曰」 */}
+            <svg width="13" height="21" viewBox="0 0 16 26" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="1.0" y="1.0" width="14.0" height="24.0" rx="2.4" strokeWidth="1.1" />
+              {/* 上：小篆「子」 */}
+              <path d="M6.5 4.8c0-1.2 3.0-1.2 3.0 0 0 .8-1.5 1.3-1.5 1.3" strokeWidth="1.1" />
+              <path d="M4.1 7.2c1.5 1.2 6.3 1.2 7.8 0" strokeWidth="1.1" />
+              <path d="M8.0 6.1v5.4c0 .7-.8 1.0-1.6.6" strokeWidth="1.1" />
+              {/* 下：小篆「曰」 */}
+              <rect x="3.9" y="14.8" width="8.2" height="7.4" rx="2.0" strokeWidth="1.1" />
+              <path d="M5.9 18.2c1.3.8 2.9.8 4.2 0" strokeWidth="1.1" />
+            </svg>
+          </span>
         </div>
       </div>
 
