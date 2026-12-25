@@ -978,6 +978,7 @@ body {
     opacity: 0;
     transform: translateY(3px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -1959,13 +1960,13 @@ body {
   background: rgba(100, 116, 139, 0.58);
 }
 
-.theme-dark ~ .floating-scroll-track .floating-scroll-thumb,
+.theme-dark~.floating-scroll-track .floating-scroll-thumb,
 body:has(.theme-dark) .floating-scroll-track .floating-scroll-thumb {
   background: rgba(148, 163, 184, 0.36);
 }
 
-.theme-dark ~ .floating-scroll-track:hover .floating-scroll-thumb,
-.theme-dark ~ .floating-scroll-track.dragging .floating-scroll-thumb,
+.theme-dark~.floating-scroll-track:hover .floating-scroll-thumb,
+.theme-dark~.floating-scroll-track.dragging .floating-scroll-thumb,
 body:has(.theme-dark) .floating-scroll-track:hover .floating-scroll-thumb,
 body:has(.theme-dark) .floating-scroll-track.dragging .floating-scroll-thumb {
   background: rgba(148, 163, 184, 0.62);
@@ -2488,6 +2489,7 @@ body.floating-scroll-dragging {
     opacity: 0;
     transform: translateX(4px) scale(0.95);
   }
+
   to {
     opacity: 1;
     transform: translateX(0) scale(1);
@@ -2796,20 +2798,16 @@ body.floating-scroll-dragging {
 
 .main-layout.three-col-shell .chat-history {
   padding: 24px 24px 32px;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000 22px,
-    #000 calc(100% - 28px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000 22px,
-    #000 calc(100% - 28px),
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to bottom,
+      transparent 0%,
+      #000 22px,
+      #000 calc(100% - 28px),
+      transparent 100%);
+  mask-image: linear-gradient(to bottom,
+      transparent 0%,
+      #000 22px,
+      #000 calc(100% - 28px),
+      transparent 100%);
 }
 
 .main-layout.three-col-shell .message-wrapper,
@@ -2958,7 +2956,7 @@ body.floating-scroll-dragging {
   padding: 4px 20px 10px;
 }
 
-.main-layout.three-col-shell .input-area > div {
+.main-layout.three-col-shell .input-area>div {
   max-width: 780px;
   width: 100%;
   margin: 0 auto;
@@ -3408,7 +3406,7 @@ body.floating-scroll-dragging {
 }
 
 .memory-progress-title,
-.memory-diaries-header > span:first-child {
+.memory-diaries-header>span:first-child {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
@@ -4111,8 +4109,41 @@ body.floating-scroll-dragging {
 .memory-diary-header-right {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex-shrink: 0;
+  margin-right: -5px;
+}
+
+.memory-diary-chevron-slot {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.memory-diary-hover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.memory-diary-item:hover .memory-diary-hover-actions,
+.memory-diary-item:focus-within .memory-diary-hover-actions,
+.memory-diary-hover-actions.always-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .memory-diary-hover-actions.is-expanded {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .memory-diary-icon-btn {

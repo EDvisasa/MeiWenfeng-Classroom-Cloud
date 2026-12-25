@@ -1023,65 +1023,66 @@ export default function StatusPanel({
                               <span className="memory-diary-time">{timeDisplay}</span>
                             </div>
                             <div className="memory-diary-header-right">
-                              {isExpanded && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className={`memory-diary-icon-btn${isRecompacting ? ' active' : ''}`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openRecompactBar(diary);
-                                    }}
-                                    title="重新压缩此条日记"
-                                    aria-label="重新压缩此条日记"
-                                  >
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                      <polyline points="23 4 23 10 17 10" />
-                                      <polyline points="1 20 1 14 7 14" />
-                                      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                                    </svg>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`memory-diary-icon-btn${isEditing ? ' active' : ''}`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (isEditing) {
-                                        setEditingDiaryId(null);
-                                      } else {
-                                        openInlineEdit(diary);
-                                      }
-                                    }}
-                                    title="编辑此条日记"
-                                    aria-label="编辑此条日记"
-                                  >
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                      <path d="M12 20h9" />
-                                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                                    </svg>
-                                  </button>
-                                </>
-                              )}
-                              <svg
-                                width="13"
-                                height="13"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.75"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                style={{
-                                  flexShrink: 0,
-                                  transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                                  transition: 'transform 0.2s',
-                                  color: 'var(--text-secondary)',
-                                  opacity: 0.72
-                                }}
-                                aria-hidden="true"
+                              <div
+                                className={`memory-diary-hover-actions${isRecompacting || hasPreview || isEditing ? ' always-visible' : ''}${isExpanded ? ' is-expanded' : ''}`}
                               >
-                                <polyline points="6 9 12 15 18 9"></polyline>
-                              </svg>
+                                <button
+                                  type="button"
+                                  className={`memory-diary-icon-btn${isRecompacting ? ' active' : ''}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openRecompactBar(diary);
+                                  }}
+                                  title="重新压缩此条日记"
+                                  aria-label="重新压缩此条日记"
+                                >
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <polyline points="23 4 23 10 17 10" />
+                                    <polyline points="1 20 1 14 7 14" />
+                                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                                  </svg>
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`memory-diary-icon-btn${isEditing ? ' active' : ''}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isEditing) {
+                                      setEditingDiaryId(null);
+                                    } else {
+                                      openInlineEdit(diary);
+                                    }
+                                  }}
+                                  title="编辑此条日记"
+                                  aria-label="编辑此条日记"
+                                >
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                  </svg>
+                                </button>
+                              </div>
+                              <span className="memory-diary-chevron-slot" aria-hidden="true">
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.75"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  style={{
+                                    flexShrink: 0,
+                                    transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                                    transition: 'transform 0.2s',
+                                    color: 'var(--text-secondary)',
+                                    opacity: 0.72
+                                  }}
+                                >
+                                  <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                              </span>
                             </div>
                           </div>
 

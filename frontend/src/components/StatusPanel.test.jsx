@@ -467,11 +467,8 @@ describe('StatusPanel Behavior Tests (ISSUE-56 Phase 1)', () => {
         />
       );
 
-      expect(screen.queryByRole('button', { name: '重新压缩此条日记' })).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getByText(/旧版摘要内容/));
       const recompactBtn = screen.getByRole('button', { name: '重新压缩此条日记' });
-      expect(recompactBtn).toBeInTheDocument();
+      expect(recompactBtn.closest('.memory-diary-hover-actions')).not.toHaveClass('always-visible');
       expect(screen.getByRole('button', { name: '编辑此条日记' })).toBeInTheDocument();
 
       fireEvent.click(recompactBtn);
