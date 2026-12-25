@@ -1,4 +1,5 @@
 import logging
+import re
 import sqlite3
 from typing import List, Dict, Any
 from backend.database import get_db_connection
@@ -11,6 +12,53 @@ import os
 import threading
 
 logger = logging.getLogger(__name__)
+
+# ISSUE-98: 工具调用英文名 -> 简洁中文纪要映射（用于过滤日记本中的英文工具长串）
+_TOOL_CN_LABELS = {
+    "read_file": "查阅工作区文档",
+    "replace_file_content": "修改沙盒代码",
+    "write_file": "写入沙盒文件",
+    "list_dir": "查看目录结构",
+    "grep_search": "检索代码内容",
+    "execute_bash": "执行终端命令",
+    "web_search": "联网检索资料",
+    "read_url_content": "阅读网页内容",
+    "get_memory_calendar": "查阅记忆日程",
+    "get_memory_timeline": "回溯记忆时间线",
+    "search_memory": "检索历史记忆",
+    "expand_memory": "展开历史记忆详情",
+    "call_openclaw_agent": "联络教务助手",
+}
+
+_CALL_TOOL_BLOCK_RE = re.compile(
+    r'<call_tool\b[^>]*\bname=["\']([^"\']+)["\'][^>]*>[\s\S]*?</call_tool>',
+    re.IGNORECASE,
+)
+_TOOL_OUTPUT_BLOCK_RE = re.compile(
+    r'<(?:tool_output|tool_result|tool_batch)\b[^>]*>[\s\S]*?</(?:tool_output|tool_result|tool_batch)>',
+    re.IGNORECASE,
+)
+_INLINE_TOOL_NAME_RE = re.compile(
+    r'\b(' + '|'.join(re.escape(k) for k in _TOOL_CN_LABELS.keys()) + r')\b'
+)
+
+
+def sanitize_diary_source_text(text: str) -> str:
+    """过滤聊天记录中的英文工具调用标签与长串，保留简洁中文行为梗概供日记浓缩使用。"""
+    if not text:
+        return ""
+    cleaned = _CALL_TOOL_BLOCK_RE.sub(
+        lambda m: f"（{_TOOL_CN_LABELS.get(m.group(1).strip(), '调用辅助工具')}）",
+        text,
+    )
+    cleaned = _TOOL_OUTPUT_BLOCK_RE.sub("", cleaned)
+    cleaned = strip_tool_xml_tags(cleaned)
+    cleaned = _INLINE_TOOL_NAME_RE.sub(
+        lambda m: _TOOL_CN_LABELS.get(m.group(1), m.group(1)),
+        cleaned,
+    )
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
+    return cleaned.strip()
 
 # Global lock to prevent concurrent decay processes
 _decay_lock = threading.Lock()
@@ -58,7 +106,11 @@ def generate_summary(text: str, prompt: str) -> str:
         logger.warning("No API Key configured, cannot summarize memory.")
         return ""
         
-    prompt += "\\n【重要指令】：请直接输出纯文本总结，绝对不要包含任何 Markdown 格式或多余的换行，并且整段文字必须严格以完整的中文句号“。”结尾。"
+    prompt += (
+        "\n【重要指令】：请直接输出纯文本总结，绝对不要包含任何 Markdown 格式或多余的换行，"
+        "严禁保留英文工具函数名、XML 标签或代码参数原串（涉及查阅文档、检索记忆、修改沙盒等一律用自然简洁的中文概括），"
+        "并且整段文字必须严格以完整的中文句号“。”结尾。"
+    )
 
     from backend.services.http_client import create_openai_client
 
@@ -168,17 +220,25 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
             level0_rows = cursor.fetchall()
 
         if level0_rows:
-            # 检查今天是否已经有 Level 1 的日记
-            cursor.execute("SELECT id, summary FROM memory_logs WHERE level = 1 AND status = 'active' AND date(timestamp) = date('now')")
+            import datetime
+            local_now = datetime.datetime.now()
+            local_today = local_now.strftime("%Y-%m-%d")
+            local_ts = local_now.strftime("%Y-%m-%d %H:%M:%S")
+
+            # 检查今天（按本机本地日期）是否已经有 Level 1 的日记
+            cursor.execute(
+                "SELECT id, summary FROM memory_logs WHERE level = 1 AND status = 'active' AND date(timestamp) = ?",
+                (local_today,),
+            )
             today_level1 = cursor.fetchone()
 
             combined_text = ""
             if today_level1:
-                combined_text += f"【今日旧日记】\n{strip_tool_xml_tags(today_level1['summary'])}\n---\n"
+                combined_text += f"【今日旧日记】\n{sanitize_diary_source_text(today_level1['summary'])}\n---\n"
 
             combined_text += "【新聊天记录】\n"
             combined_text += "\n---\n".join(
-                cleaned for r in level0_rows if (cleaned := strip_tool_xml_tags(r["content"]))
+                cleaned for r in level0_rows if (cleaned := sanitize_diary_source_text(r["content"]))
             )
 
             start_time = level0_rows[0]["timestamp"][:16]
@@ -190,7 +250,7 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
 务必严格按照以下4个字段格式输出：
 【时间跨度】：{time_span}
 【面向对象】：（列出参与本次事件或探讨的所有人物/实体）
-【详细纪要】：（客观记录事件经过与讨论的核心内容，不超过200字）
+【详细纪要】：（客观记录事件经过与讨论的核心内容，不超过200字，不得出现英文工具调用长串）
 【学情洞察】：（仅提炼用户在本次探讨中暴露的知识盲区、易错点或下一步学习方向。若无则填“无”）"""
             new_summary = generate_summary(combined_text, prompt)
 
@@ -200,21 +260,26 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
                 cursor.execute(f"UPDATE memory_logs SET status = 'compressed' WHERE id IN ({','.join(['?']*len(l0_ids))})", l0_ids)
 
                 if today_level1:
-                    # 更新今日旧日记
-                    cursor.execute("UPDATE memory_logs SET summary = ? WHERE id = ?", (new_summary, today_level1["id"]))
+                    # 更新今日旧日记并刷新为本机最新本地时间
+                    cursor.execute(
+                        "UPDATE memory_logs SET summary = ?, timestamp = ? WHERE id = ?",
+                        (new_summary, local_ts, today_level1["id"]),
+                    )
                     l1_id = today_level1["id"]
                     stats["updated"] += 1
                 else:
-                    # 插入新日记
-                    cursor.execute("INSERT INTO memory_logs (content, summary, level, status) VALUES ('', ?, 1, 'active')", (new_summary,))
+                    # 插入新日记（显式写入本机本地时钟，杜绝 SQLite UTC CURRENT_TIMESTAMP 偏移）
+                    cursor.execute(
+                        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 1, 'active', ?)",
+                        (new_summary, local_ts),
+                    )
                     l1_id = cursor.lastrowid
                     stats["inserted"] += 1
 
                 conn.commit()
 
                 # 同步到 RAGFlow 或 当前后端
-                import datetime
-                date_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                date_str = local_ts
                 sync_text = f"【记录时间：{date_str}】\n{new_summary}"
                 filename = f"Memory_Level_1_{l1_id}.md"
                 from backend.curator.rag_reindexer import call_sync_knowledge
@@ -277,24 +342,24 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
 
                 dynamic_prompt = prompt.replace("{time_span}", time_span)
 
-                combined_text = "\n---\n".join([r["summary"] for r in rows])
+                combined_text = "\n---\n".join([sanitize_diary_source_text(r["summary"]) for r in rows])
                 new_summary = generate_summary(combined_text, dynamic_prompt)
 
                 if new_summary:
                     old_ids = [r["id"] for r in rows]
                     cursor.execute(f"UPDATE memory_logs SET status = 'compressed' WHERE id IN ({','.join(['?']*len(old_ids))})", old_ids)
 
+                    date_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     cursor.execute("""
-                        INSERT INTO memory_logs (content, summary, level, status)
-                        VALUES ('', ?, ?, 'active')
-                    """, (new_summary, next_level))
+                        INSERT INTO memory_logs (content, summary, level, status, timestamp)
+                        VALUES ('', ?, ?, 'active', ?)
+                    """, (new_summary, next_level, date_str))
                     new_id = cursor.lastrowid
                     stats["inserted"] += 1
 
                     conn.commit()
 
                     filename = f"Memory_Level_{next_level}_{new_id}.md"
-                    date_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     sync_text = f"【记录时间：{date_str}】\n{new_summary}"
                     from backend.curator.rag_reindexer import call_sync_knowledge
 

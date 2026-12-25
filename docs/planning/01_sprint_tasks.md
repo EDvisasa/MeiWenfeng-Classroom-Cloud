@@ -2110,3 +2110,53 @@ domain: project-planning
   - [x] 全程纯线框 SVG、零 Emoji，后端与前端单测及构建全绿。
 - **Blocked by**: [ISSUE-93]
 - **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_curator_agent.py -q && npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+## [第八阶段 · 查漏账册八桩治理] 后台稳定性、时辰与吞吐校准、前端四项精修
+
+> **来源**：`查漏账册_八桩漏子维护清单.md`（2026-12-25 圣诞夜核查）与隐私 `.gitignore` 加固。
+
+### <a id="issue-97"></a>[ISSUE-97] WatchFiles 热重载隔离沙盒写入（防后端误杀）与 `data/uploads/` 隐私屏蔽加固
+- **Status**: `DONE` (已完成 - 2026-12-26)
+- **User Story**: 作为在课堂沙盒中让 AI 编写或修改 `.py` 代码的用户，我希望后端开发态热重载仅监视 `backend/` 代码目录，绝不因 `data/materials/.../Sandbox/` 写入文件而触发 `WatchFiles` 重启导致前后端异常退出；同时将新增的 `data/uploads/` 与 `data/materials/` 完整加入 `.gitignore` 杜绝隐私泄露。
+- **Affected Files**:
+  - [`.gitignore`](file:///d:/MeiWenfeng-Classroom/.gitignore) *(补全 `data/materials/` 与 `data/uploads/` 隐私屏蔽)*
+  - [`backend/main.py`](file:///d:/MeiWenfeng-Classroom/backend/main.py) *(锁定 `uvicorn.run(..., reload_dirs=[BACKEND_DIR], reload_excludes=[...])`)*
+- **Acceptance Criteria**:
+  - [x] `.gitignore` 明确屏蔽 `data/materials/`、`data/materials/**`、`data/uploads/`、`data/uploads/**`；
+  - [x] `backend/main.py` 热重载仅监视 `backend/` 目录并排除数据库与向量库，向 `data/materials/.../Sandbox/*.py` 写文件不再触发后端重载或退出；
+  - [x] 后端单测全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_routers_chat.py -q`
+
+### <a id="issue-98"></a>[ISSUE-98] 记忆归档本机时钟对齐、日记本英文工具串中文过滤与 `tok/s` 吞吐精准校准
+- **Status**: `DONE` (已完成 - 2026-12-26)
+- **User Story**: 作为依赖长期记忆时间轴与实时模型速度反馈的用户，我希望所有记忆日志与归档时间戳严格采用本机系统本地时间（杜绝 SQLite `CURRENT_TIMESTAMP` 写入 UTC 导致的 8 小时时辰错乱）；日记归档时过滤掉冗长英文工具调用原文并转为简短中文纪要；底部状态栏的 `tok/s` 精确统计实际生成阶段的输出吞吐。
+- **Affected Files**:
+  - [`backend/services/memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) *(显式写入本机本地时间戳 `datetime.now().strftime(...)`，新增 `sanitize_diary_source_text` 将英文 `<call_tool>` / 工具输出块清洗为简洁中文梗概)*
+  - [`backend/services/response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py) *(L0 对话记忆写入显式使用本机本地时间戳)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) *(校准 `liveTokPerSec`：计入 `blocks` 思考+正文、从首字到达起计时、按中英混合 token 估算)*
+  - [`backend/tests/test_memory_decay_local_and_sanitize.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_memory_decay_local_and_sanitize.py) *(新建：本地时间戳与日记工具调用中文清洗单测)*
+- **Acceptance Criteria**:
+  - [x] 新写入的 `memory_logs` 与归档摘要时间戳均与本机系统本地时间一致（不再产生 UTC +8h 偏差）；
+  - [x] 记忆归档预处理自动将 `<call_tool ...>` / `<tool_output>` 等冗长英文工具调用串过滤压缩为简洁中文纪要（如「（查阅工作区文档）」），日记正文干净易读；
+  - [x] `liveTokPerSec` 从首个真实生成内容分片到达开始计时，按实际生成输出 token 数除以生成耗时计算，平滑准确且不受首字等待拉低；
+  - [x] 后端与前端单测全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_memory_decay.py -q && npm --prefix frontend test -- --run`
+
+### <a id="issue-99"></a>[ISSUE-99] 前端窗口样式与交互精修（教务助手顶栏重构、输入框自动伸缩、召回条居中对齐、图片自适应缩放）
+- **Status**: `DONE` (已完成 - 2026-12-26)
+- **User Story**: 作为日常在多尺寸窗口下使用主对话与教务助手（小白）的用户，我希望：① 教务助手顶栏移除重复清空按钮、保留「新建/重置」并新增直达对应课题知识档案库的入口且默认课题与档案库一致；② 对话输入框随文本行数自动上下伸缩至舒适上限并转为内部滚动（修复 `flex: 1` 压扁高度）；③ 检索召回胶囊与系统记录条在 780px 阅读列中严格居中对齐；④ 消息气泡中的图片预览随窗口宽度自适应缩放不溢不僵。
+- **Affected Files**:
+  - [`frontend/src/components/workbench/CuratorChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CuratorChatPanel.jsx) *(顶栏去掉重复垃圾桶按钮，保留 `+` 重置/新建会话，右上角改为与导航栏同源书本 SVG 直达对应课题知识档案库)*
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) *(对齐教务助手默认 `initialCourseId` 与知识档案库一致，打通 `onOpenKnowledge` 按课题直达)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) *(输入框随文本自动上下伸缩至 `min(220px, 32vh)` 舒适上限，超出自动启用内部滚动)*
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(修复 `.chat-input` `flex: none`、`.memory-recall-bubble` 紧贴内容居中、`.system-info-inline-log` 780px 居中对齐、消息图片预览 `max-width: min(100%, 480px)` 自适应缩放)*
+- **Acceptance Criteria**:
+  - [x] 教务助手（小白）顶栏为 `[ + 新建/重置 ] [ 变更记录 ] [ 知识档案库 ]`，去除重复垃圾桶按钮；书本图标与顶栏导航一致，默认课题逻辑与知识档案库对齐（未上课为 `default`，上课时锁定当前授课课题）；
+  - [x] 主对话与教务助手输入框均随输入行数自动上下伸缩，上限收敛为 `min(220px, 32vh)`（约 9–10 行），超出后自动启用内部滚动；
+  - [x] `.memory-recall-bubble` 与 `.system-info-inline-log` 在 780px 阅读列中严格居中对齐；
+  - [x] 消息气泡内图片预览采用响应式缩放（`max-width: min(100%, 480px); width: auto; height: auto`），窗口变窄/变宽均自然跟随；
+  - [x] 全量前端单测与生产构建全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`

@@ -2187,7 +2187,7 @@ export default function App() {
                   initialWorkbenchView={currentTab === 'ldr' ? 'ldr' : 'file'}
                   onClose={() => closeRightTab(currentTab)}
                   isDrafting={Boolean(mission?.is_drafting)}
-                  initialCourseId={isInLesson ? (activeCourseId || 'default') : 'default'}
+                  initialCourseId={libraryInitialTarget?.courseId || (isInLesson ? (activeCourseId || 'default') : 'default')}
                   initialFilePath={libraryInitialTarget?.filePath || null}
                   initialMode={libraryInitialTarget?.mode || 'preview'}
                   activeAssignment={libraryInitialTarget?.assignment || null}
@@ -2207,7 +2207,7 @@ export default function App() {
                 courses={courses}
                 models={models}
                 activeModel={activeModel}
-                initialCourseId={isInLesson ? (activeCourseId || 'default') : (selectedCourseId || 'default')}
+                initialCourseId={isInLesson ? (activeCourseId || 'default') : 'default'}
                 isDrafting={Boolean(mission?.is_drafting)}
                 onWorkspaceMutated={() => fetchStatus()}
                 onOpenChanges={({ courseId: cid, commitHash, filePath }) => {
@@ -2218,6 +2218,15 @@ export default function App() {
                     ts: Date.now(),
                   });
                   openOrFocusRightTab('changes');
+                }}
+                onOpenKnowledge={({ courseId: cid }) => {
+                  setLibraryInitialTarget({
+                    courseId: cid || 'default',
+                    filePath: null,
+                    mode: 'preview',
+                    assignment: null,
+                  });
+                  openOrFocusRightTab('knowledge');
                 }}
               />
             )}

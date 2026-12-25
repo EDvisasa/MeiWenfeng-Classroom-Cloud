@@ -499,11 +499,12 @@ class ResponsePipeline:
             except Exception as e:
                 logger.error(f"Failed to save RAG memory: {e}")
 
+            local_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             conn = get_db_connection()
             cursor = conn.cursor()
             cursor.execute(
-                "INSERT INTO memory_logs (content, level, status, session_id, chroma_doc_id) VALUES (?, 0, 'active', ?, ?)",
-                (memory_content, self.session_id, doc_id)
+                "INSERT INTO memory_logs (content, level, status, session_id, chroma_doc_id, timestamp) VALUES (?, 0, 'active', ?, ?, ?)",
+                (memory_content, self.session_id, doc_id, local_ts)
             )
             memory_log_id = cursor.lastrowid
             conn.commit()

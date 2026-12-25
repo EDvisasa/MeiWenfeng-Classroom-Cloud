@@ -43,6 +43,10 @@ All notable changes to this project will be documented in this file.
   - 将 [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py) 动态尾部的 `<active_atmosphere_mode>` 指针收束为纯英文凝练提示，不与内置 ZPD/测验/工具规范重复且降低动态 Token 占用；同步更新 [`backend/tests/test_context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py) 断言。
 
 ### Fixed
+- **查漏账册八桩治理与隐私屏蔽加固 (ISSUE-97..ISSUE-99)**:
+  - **热重载隔离与隐私加固 (`ISSUE-97`)**：[`backend/main.py`](file:///d:/MeiWenfeng-Classroom/backend/main.py) 将 `uvicorn` 热重载锁定仅监视 `backend/` 目录并排除数据库/向量库，彻底根治沙盒写入 `.py` 触发 `WatchFiles` 崩溃退出；[`.gitignore`](file:///d:/MeiWenfeng-Classroom/.gitignore) 补全 `data/materials/` 与 `data/uploads/`。
+  - **本机时钟对齐、日记工具清洗与 `tok/s` 校准 (`ISSUE-98`)**：[`response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py) 与 [`memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) 全部改为显式写入本机本地时间，杜绝 SQLite UTC 偏移；新增 `sanitize_diary_source_text` 将英文工具调用串过滤为简洁中文梗概；[`ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) 修正 `liveTokPerSec` 统计口径（计入 `blocks` 思考+正文、从首字到达起计时）。
+  - **前端窗口样式与交互精修 (`ISSUE-99`)**：教务助手顶栏去除重复垃圾桶按钮，收敛为 `[ + 新建/重置 ] [ 变更记录 ] [ 知识档案库 ]`（复用导航栏同源书本 SVG 并直达对应课题），默认课题逻辑与知识档案库对齐；修复 `.chat-input` `flex: 1` 压扁高度问题，统一随文本自动伸缩上限为 `min(220px, 32vh)` 超出内部滚动；`.memory-recall-bubble` 与 `.system-info-inline-log` 在 780px 阅读列严格居中对齐；消息图片预览改为 `max-width: min(100%, 480px)` 随窗口自适应缩放。
 - **向量记忆回滚双防线、删会话联动清理与历史测试污染清库 (Bug #57)**:
   - 在 [`backend/services/chroma_client.py`](file:///d:/MeiWenfeng-Classroom/backend/services/chroma_client.py) 为 `retrieve_memory` 增加读时 `status = 'rolled_back'` 过滤兜底（`_get_rolled_back_doc_ids` + 过采样剔除）；
   - 在 [`backend/routers/memory.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py) 扩展 `rollback_session_step` 同时覆盖已压缩的 `compressed` 记忆，并为 `DELETE /sessions/{session_id}` 增加 `memory_logs` 批量失效与 Chroma 向量级联清理；

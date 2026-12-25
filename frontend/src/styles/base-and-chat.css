@@ -1128,7 +1128,9 @@ body {
 }
 
 .chat-input {
-  flex: 1;
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
   background: transparent;
   border: none;
   outline: none;
@@ -1136,8 +1138,8 @@ body {
   font-family: inherit;
   font-size: 14px;
   resize: none;
-  min-height: 20px;
-  max-height: 120px;
+  min-height: 24px;
+  max-height: min(220px, 32vh);
   line-height: 1.5;
   padding: 10px 14px 6px;
 }
@@ -1274,36 +1276,41 @@ body {
   transform: scale(1.15);
 }
 
-/* 消息气泡中的图片排版 */
+/* 消息气泡中的图片排版（随窗口宽度自适应缩放） */
 .chat-bubble-images {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
+  width: 100%;
 }
 
 .chat-bubble-img-wrapper {
   position: relative;
-  max-width: 280px;
-  max-height: 280px;
+  flex: 0 1 auto;
+  width: fit-content;
+  max-width: min(100%, 480px);
+  max-height: min(55vh, 420px);
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--border-color);
   background: var(--bg-secondary);
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .chat-bubble-img-wrapper:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(244, 114, 182, 0.25);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
 }
 
 .chat-bubble-img {
   display: block;
+  width: auto;
   max-width: 100%;
-  max-height: 260px;
+  height: auto;
+  max-height: min(55vh, 420px);
   object-fit: contain;
   transition: transform 0.2s ease;
 }
@@ -2868,17 +2875,26 @@ body.floating-scroll-dragging {
   border-color: rgba(255, 255, 255, 0.09);
 }
 
-/* 居中对齐输入栏与杂志阅读栏 */
+/* 可点击召回胶囊：自适应内容宽度并在 780px 阅读列中严格居中 */
+.main-layout.three-col-shell .system-info-msg.memory-recall-bubble {
+  width: fit-content;
+  max-width: min(780px, 100%);
+  margin: 6px auto;
+  justify-content: center;
+}
+
+/* 居中对齐输入栏与杂志阅读栏（与 780px 阅读列严格同宽居中，消除左右留白不对称） */
 .main-layout.three-col-shell .system-info-msg.system-info-inline-log {
   align-self: center;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  width: auto;
-  max-width: 92%;
-  margin: 4px auto;
-  padding: 2px 8px;
+  width: 100%;
+  max-width: 780px;
+  margin: 6px auto;
+  padding: 2px 0;
+  box-sizing: border-box;
   background: transparent;
   border: none;
   border-radius: 0;

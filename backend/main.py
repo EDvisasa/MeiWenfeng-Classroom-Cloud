@@ -169,5 +169,15 @@ if __name__ == "__main__":
     port = int(os.getenv("PORT", 12701))
     use_reload = os.getenv("RELOAD", "1").strip().lower() not in ("0", "false", "no")
     # 绑定 0.0.0.0 供局域网访问，并依靠上方的白名单中间件保障安全
+    # ISSUE-97: 仅监视 backend/ 目录，彻底隔离 data/materials/.../Sandbox/ 写入导致的 WatchFiles 误杀重载
     print(f"Starting backend server on port {port} (reload={use_reload})...")
-    uvicorn.run("backend.main:app", host="0.0.0.0", port=port, reload=use_reload)
+    reload_kwargs = (
+        {
+            "reload": True,
+            "reload_dirs": [BACKEND_DIR],
+            "reload_excludes": ["*.db", "*.db-*", "*.sqlite3", "*.log", "rag_index/*"],
+        }
+        if use_reload
+        else {"reload": False}
+    )
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=port, **reload_kwargs)

@@ -48,6 +48,7 @@ export default function CuratorChatPanel({
   initialCourseId = 'default',
   isDrafting = false,
   onOpenChanges,
+  onOpenKnowledge,
   onWorkspaceMutated,
 }) {
   const [courseId, setCourseId] = useState(initialCourseId || 'default');
@@ -153,12 +154,17 @@ export default function CuratorChatPanel({
     }
   }, [messages.length, traceBlocks.length, busy]);
 
-  // 单行输入框自动随内容平滑增高（与主聊天区一致）
+  // 单行输入框随内容自动上下伸缩；超过舒适上限（220px / 32vh）转为内部滚动
   useEffect(() => {
     const ta = textareaRef.current;
     if (!ta) return;
+    const maxH = typeof window !== 'undefined'
+      ? Math.max(140, Math.min(220, Math.round(window.innerHeight * 0.32)))
+      : 220;
     ta.style.height = 'auto';
-    ta.style.height = `${Math.min(Math.max(ta.scrollHeight, 24), 120)}px`;
+    const nextH = Math.min(Math.max(ta.scrollHeight, 24), maxH);
+    ta.style.height = `${nextH}px`;
+    ta.style.overflowY = ta.scrollHeight > maxH ? 'auto' : 'hidden';
   }, [input]);
 
   const groupedTrace = useMemo(() => {
@@ -482,6 +488,29 @@ export default function CuratorChatPanel({
         </div>
 
         <div className="curator-chat-topbar-actions">
+          <button
+            type="button"
+            className="curator-icon-btn"
+            onClick={async () => {
+              if (busy) return;
+              if (messages.length > 0) {
+                await handleClearChat();
+              }
+              setInput('');
+              setTraceBlocks([]);
+              setSelectedImages([]);
+              setSelectedAttachments([]);
+              textareaRef.current?.focus();
+            }}
+            disabled={busy}
+            title="新建对话（重置当前课题教务记录）"
+            aria-label="新建对话"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
           {onOpenChanges && (
             <button
               type="button"
@@ -498,24 +527,17 @@ export default function CuratorChatPanel({
               </svg>
             </button>
           )}
-          {confirmClear ? (
-            <div className="curator-clear-confirm">
-              <button type="button" className="curator-confirm-yes" onClick={handleClearChat}>清空</button>
-              <button type="button" className="curator-confirm-no" onClick={() => setConfirmClear(false)}>取消</button>
-            </div>
-          ) : (
+          {onOpenKnowledge && (
             <button
               type="button"
               className="curator-icon-btn"
-              onClick={() => setConfirmClear(true)}
-              disabled={busy || messages.length === 0}
-              title="清空当前课题教务对话"
-              aria-label="清空对话"
+              onClick={() => onOpenKnowledge({ courseId })}
+              title="打开对应知识档案库"
+              aria-label="打开知识档案库"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                <path d="M10 11v6M14 11v6" />
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
               </svg>
             </button>
           )}

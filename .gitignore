@@ -53,4 +53,8 @@ vscode-extension/dist/
 # ----------------------------------------------------------------------
 # 课上产生的所有学习物料、理论讲义(References)、试错作业(Sandbox)、记录(LDRs)均保存在 data/materials/ 下
 # （含 daily/default/ 与 courses/<id>/ 各自独立的工作区 .git 仓库），属个人私密学习资产，严禁提交至主仓库
+data/materials/
 data/materials/**
+# 用户在对话框上传暂存的个人附件（PDF/Word/Excel/图片/视频等）
+data/uploads/
+data/uploads/**

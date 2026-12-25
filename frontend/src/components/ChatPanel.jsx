@@ -117,25 +117,52 @@ export default function ChatPanel(rawProps) {
   const [subDrawerOverlap, setSubDrawerOverlap] = React.useState(0);
   const toolbarSelectorRef = React.useRef(null);
   const [liveTokPerSec, setLiveTokPerSec] = React.useState(0);
-  const streamMetricsRef = React.useRef({ active: false, startMs: 0, startChars: 0 });
+  const streamMetricsRef = React.useRef({
+    active: false,
+    firstTokenMs: 0,
+    baseTokens: 0,
+  });
 
+  // ISSUE-98 (#6): 精确统计流式生成阶段 tok/s（计入 blocks 中思考+正文，从首字到达起计时，排除首字等待/工具停顿）
   React.useEffect(() => {
+    const extractGeneratedText = (msg) => {
+      if (!msg) return '';
+      if (Array.isArray(msg.blocks) && msg.blocks.length > 0) {
+        return msg.blocks
+          .filter((b) => b && (b.type === 'text' || b.type === 'thought' || b.type === 'think'))
+          .map((b) => b.text || b.content || '')
+          .join('');
+      }
+      return typeof msg.content === 'string' ? msg.content : '';
+    };
+    const estimateGenTokens = (text) => {
+      if (!text) return 0;
+      const cjk = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+      const other = Math.max(0, text.length - cjk);
+      return cjk / 1.4 + other / 4.0;
+    };
+
     const lastAssistant = [...(messages || [])].reverse().find((m) => m && m.role === 'assistant');
-    const currentChars = typeof lastAssistant?.content === 'string' ? lastAssistant.content.length : 0;
+    const currentTokens = estimateGenTokens(extractGeneratedText(lastAssistant));
 
     if (isStreaming) {
       if (!streamMetricsRef.current.active) {
+        setLiveTokPerSec(0);
         streamMetricsRef.current = {
           active: true,
-          startMs: typeof performance !== 'undefined' ? performance.now() : Date.now(),
-          startChars: currentChars,
+          firstTokenMs: 0,
+          baseTokens: currentTokens,
         };
       } else {
-        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const elapsedSec = Math.max(0.25, (now - streamMetricsRef.current.startMs) / 1000);
-        const deltaChars = Math.max(0, currentChars - streamMetricsRef.current.startChars);
-        if (deltaChars > 0) {
-          setLiveTokPerSec(Math.max(1, Math.round(deltaChars / 2.2 / elapsedSec)));
+        const deltaTokens = Math.max(0, currentTokens - streamMetricsRef.current.baseTokens);
+        if (deltaTokens > 0) {
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          if (!streamMetricsRef.current.firstTokenMs) {
+            streamMetricsRef.current.firstTokenMs = now;
+          } else {
+            const elapsedSec = Math.max(0.2, (now - streamMetricsRef.current.firstTokenMs) / 1000);
+            setLiveTokPerSec(Math.max(1, Math.round(deltaTokens / elapsedSec)));
+          }
         }
       }
     } else if (streamMetricsRef.current.active) {
@@ -667,18 +694,17 @@ export default function ChatPanel(rawProps) {
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - tokenRatio * circumference;
 
-  // 监听输入文本内容，根据行数自适应高度，未满高度时不显示滚动条
+  // 监听输入文本内容，随行数自动上下伸缩；达到舒适上限（max 220px / 32vh）后转为内部平滑滚动
   React.useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.style.height = 'auto';
-      const scrollHeight = inputRef.current.scrollHeight;
-      inputRef.current.style.height = `${Math.min(150, scrollHeight)}px`;
-      if (scrollHeight > 150) {
-        inputRef.current.style.overflowY = 'auto';
-      } else {
-        inputRef.current.style.overflowY = 'hidden';
-      }
-    }
+    const el = inputRef.current;
+    if (!el) return;
+    const maxH = typeof window !== 'undefined'
+      ? Math.max(140, Math.min(220, Math.round(window.innerHeight * 0.32)))
+      : 220;
+    el.style.height = 'auto';
+    const scrollHeight = el.scrollHeight;
+    el.style.height = `${Math.min(maxH, scrollHeight)}px`;
+    el.style.overflowY = scrollHeight > maxH ? 'auto' : 'hidden';
   }, [inputText, inputRef]);
 
   // 自定义 Markdown 渲染组件
