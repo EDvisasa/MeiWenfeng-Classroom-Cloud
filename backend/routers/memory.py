@@ -42,6 +42,14 @@ class RollbackStepPayload(BaseModel):
     turn_id: Optional[str] = None
 
 
+class RecompactPreviewPayload(BaseModel):
+    instruction: Optional[str] = ""
+
+
+class MemorySummaryUpdatePayload(BaseModel):
+    summary: str
+
+
 def _store() -> SessionStore:
     """Thin HTTP adapter seam: honors monkeypatches on routers.memory.get_db_connection."""
     return SessionStore(db_conn_factory=get_db_connection)
@@ -93,6 +101,37 @@ def summarize_memory():
         return {"status": "success", "message": "记忆压缩整理完成。", "stats": stats}
     except Exception as e:
         logger.error(f"Memory decay failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/memory/{log_id}/recompact/preview")
+def preview_recompact_diary(log_id: int, payload: RecompactPreviewPayload = None):
+    """ISSUE-100: 预览单条浓缩日记重新压缩结果（不写库、不改向量）"""
+    try:
+        from backend.services.memory_decay import preview_recompact_memory
+        instruction = (payload.instruction if payload else "") or ""
+        return preview_recompact_memory(log_id=log_id, instruction=instruction)
+    except LookupError as le:
+        raise HTTPException(status_code=404, detail=str(le))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Recompact preview failed for log {log_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.put("/memory/{log_id}")
+def update_diary_summary(log_id: int, payload: MemorySummaryUpdatePayload):
+    """ISSUE-100: 采纳重压缩候选或保存手动编辑的浓缩日记正文，并同步覆写 Chroma 向量库"""
+    try:
+        from backend.services.memory_decay import apply_memory_summary_update
+        return apply_memory_summary_update(log_id=log_id, new_summary=payload.summary)
+    except LookupError as le:
+        raise HTTPException(status_code=404, detail=str(le))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Update memory summary failed for log {log_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

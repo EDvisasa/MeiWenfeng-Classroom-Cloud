@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **浓缩日记血缘溯源重压缩、新旧对照预览与原地编辑 (ISSUE-100..ISSUE-101)**:
+  - **后端精确溯源与安全预览 (`ISSUE-100`)**：[`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py) 为 `memory_logs` 新增 `source_ids` 血缘列，[`memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) 与 [`memory.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py) 新增 `POST /api/chat/memory/{log_id}/recompact/preview`（新日记按 `source_ids` 精确溯源、历史旧日记按 `【时间跨度】` 自动反查，支持可选补充整理要求且零写库副作用）与 `PUT /api/chat/memory/{log_id}`（更新 SQLite 并覆写 Chroma 向量索引 `Memory_Level_{level}_{id}.md`）。
+  - **前端记忆中枢极简微交互 (`ISSUE-101`)**：[`StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx) 在展开的单条浓缩日记顶行右侧提供纯线框「重新压缩」与「编辑」图标，支持单行补充要求生成、紧凑分段胶囊 `[ 新生成 | 原版 ]` 原位对比（正文始终高可读主色）、一键「采纳替换 / 保留原版」以及原地手工编辑保存。
 - **统一多模态附件管线、原生视频传输（`video_url`）与 Qwen4-35B 深度适配 (ISSUE-93..ISSUE-96)**:
   - **统一附件解析与暂存服务 (`ISSUE-93`)**：新增 [`backend/services/attachment_service.py`](file:///d:/MeiWenfeng-Classroom/backend/services/attachment_service.py) 与 `POST /api/chat/attachments/upload`，支持图片、视频、PDF（`pypdf`）、Word（`.docx` 标准库 XML）、Excel（`.xlsx` 支持 `openpyxl` 与零依赖标准库 XML 回退转 Markdown 表格）、CSV/TSV 及文本/代码文件，并在 `read_file` 补齐 `.xlsx` 阅读；主对话栏与教务助手图片按钮统一升级为极简回形针线框 SVG 与紧凑附件胶囊条。
   - **原生视频传输与历史载荷防膨胀 (`ISSUE-94`)**：`model_config` 热迁移新增 `supports_video` 能力标记（自动识别 `qwen4` / `gemini` / `omni` 等模型并支持「模型与 API」面板手动开关）；支持按 OpenAI `video_url` 规范注入当前轮次并排在 `text` 之前，历史轮次自动裁剪视频流为轻量占位防膨胀。

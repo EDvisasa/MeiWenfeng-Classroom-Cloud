@@ -2169,6 +2169,7 @@ export default function App() {
                 onToggleAutoSummarize={handleToggleAutoSummarize}
                 memoryStatus={memoryStatus}
                 onSummarizeMemory={handleSummarizeMemory}
+                onMemoryUpdated={() => fetchMemoryStatus()}
                 isSummarizingMemory={isSummarizingMemory}
                 onOpenDatabaseViewer={(table) => {
                   setInitialDbTable(table || 'memory_logs');

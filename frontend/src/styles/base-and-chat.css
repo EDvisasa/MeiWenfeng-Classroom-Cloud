@@ -4104,3 +4104,200 @@ body.floating-scroll-dragging {
   color: var(--text-primary);
   background: var(--bg-hover);
 }
+
+/* ==========================================================================
+   Memory Hub Re-compaction Preview & Inline Edit (ISSUE-101)
+   ========================================================================== */
+.memory-diary-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.memory-diary-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.memory-diary-icon-btn:hover:not(:disabled),
+.memory-diary-icon-btn.active {
+  background: var(--bg-hover);
+  color: var(--accent-pink);
+}
+
+.memory-diary-icon-btn:focus-visible {
+  outline: 1.5px solid var(--accent-pink);
+  outline-offset: 1px;
+}
+
+.memory-diary-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.memory-recompact-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+.memory-recompact-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.14s ease;
+}
+
+.memory-recompact-input:focus {
+  border-color: var(--accent-pink);
+}
+
+.memory-recompact-go-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--accent-pink);
+  background: var(--accent-pink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease;
+}
+
+.memory-recompact-go-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.memory-recompact-go-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.memory-recompact-error {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--danger, #dc2626);
+  line-height: 1.5;
+}
+
+.memory-recompact-preview,
+.memory-diary-edit-wrap {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.memory-recompact-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.memory-recompact-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.memory-recompact-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.memory-recompact-apply-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--accent-pink);
+  background: var(--accent-pink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.14s ease;
+}
+
+.memory-recompact-apply-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.memory-recompact-apply-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.memory-recompact-keep-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.memory-recompact-keep-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.memory-diary-editor {
+  width: 100%;
+  min-height: 180px;
+  max-height: 420px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.65;
+  resize: vertical;
+  outline: none;
+  overflow-y: auto;
+}
+
+.memory-diary-editor:focus {
+  border-color: var(--accent-pink);
+}
+
+.memory-diary-saved-toast {
+  font-size: 11px;
+  color: var(--accent-pink);
+  font-weight: 500;
+}

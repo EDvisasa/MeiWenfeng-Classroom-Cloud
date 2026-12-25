@@ -107,6 +107,11 @@ def init_db():
         pass
 
     try:
+        cursor.execute("ALTER TABLE memory_logs ADD COLUMN source_ids TEXT DEFAULT NULL")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
         cursor.execute("ALTER TABLE affection ADD COLUMN social_status INTEGER DEFAULT 50")
     except sqlite3.OperationalError:
         pass

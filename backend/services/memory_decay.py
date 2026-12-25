@@ -1,7 +1,8 @@
+import json
 import logging
 import re
 import sqlite3
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional, Tuple
 from backend.database import get_db_connection
 from backend.services.memory_search_engine import strip_tool_xml_tags
 from backend.services.model_router import get_active_model
@@ -107,9 +108,11 @@ def generate_summary(text: str, prompt: str) -> str:
         return ""
         
     prompt += (
-        "\n【重要指令】：请直接输出纯文本总结，绝对不要包含任何 Markdown 格式或多余的换行，"
-        "严禁保留英文工具函数名、XML 标签或代码参数原串（涉及查阅文档、检索记忆、修改沙盒等一律用自然简洁的中文概括），"
-        "并且整段文字必须严格以完整的中文句号“。”结尾。"
+        "\n\n约束要求（仅作生成规范，严禁照抄进输出正文）："
+        "严格只输出上述 4 个字段，绝不新增第 5 个字段；"
+        "请直接输出纯文本总结，不要包含 Markdown 符号；"
+        "严禁保留英文工具函数名、XML 标签或代码参数原串（涉及查阅文档、检索记忆、修改沙盒等一律用自然简洁的中文概括）；"
+        "整段文字必须以完整的中文句号“。”结尾。"
     )
 
     from backend.services.http_client import create_openai_client
@@ -227,7 +230,7 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
 
             # 检查今天（按本机本地日期）是否已经有 Level 1 的日记
             cursor.execute(
-                "SELECT id, summary FROM memory_logs WHERE level = 1 AND status = 'active' AND date(timestamp) = ?",
+                "SELECT id, summary, source_ids, level, timestamp FROM memory_logs WHERE level = 1 AND status = 'active' AND date(timestamp) = ?",
                 (local_today,),
             )
             today_level1 = cursor.fetchone()
@@ -243,6 +246,12 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
 
             start_time = level0_rows[0]["timestamp"][:16]
             end_time = level0_rows[-1]["timestamp"][:16]
+            if today_level1 and today_level1["summary"]:
+                m_old = _TIME_SPAN_RE.search(str(today_level1["summary"]))
+                if m_old:
+                    old_start = m_old.group(1).strip()
+                    if old_start < start_time:
+                        start_time = old_start
             time_span = f"{start_time} ~ {end_time}"
 
             prompt = f"""请将以下【今日旧日记】（如果有）和【新聊天记录】合并浓缩为全新的纪要。
@@ -260,18 +269,31 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
                 cursor.execute(f"UPDATE memory_logs SET status = 'compressed' WHERE id IN ({','.join(['?']*len(l0_ids))})", l0_ids)
 
                 if today_level1:
-                    # 更新今日旧日记并刷新为本机最新本地时间
+                    # 合并既有与新增 source_ids；若旧今日日记尚未记录 source_ids，则自动回填当日已压缩 L0
+                    existing_ids: List[int] = []
+                    try:
+                        raw_existing = today_level1["source_ids"]
+                        if raw_existing:
+                            parsed_ids = json.loads(raw_existing)
+                            if isinstance(parsed_ids, list):
+                                existing_ids = [int(x) for x in parsed_ids if str(x).isdigit()]
+                    except Exception:
+                        existing_ids = []
+                    if not existing_ids:
+                        backfilled_rows, _ = resolve_memory_sources(cursor, today_level1)
+                        existing_ids = [int(r["id"]) for r in backfilled_rows]
+                    merged_ids = sorted(set(existing_ids + [int(x) for x in l0_ids]))
                     cursor.execute(
-                        "UPDATE memory_logs SET summary = ?, timestamp = ? WHERE id = ?",
-                        (new_summary, local_ts, today_level1["id"]),
+                        "UPDATE memory_logs SET summary = ?, timestamp = ?, source_ids = ? WHERE id = ?",
+                        (new_summary, local_ts, json.dumps(merged_ids), today_level1["id"]),
                     )
                     l1_id = today_level1["id"]
                     stats["updated"] += 1
                 else:
-                    # 插入新日记（显式写入本机本地时钟，杜绝 SQLite UTC CURRENT_TIMESTAMP 偏移）
+                    # 插入新日记（显式写入本机本地时钟与 source_ids 血缘）
                     cursor.execute(
-                        "INSERT INTO memory_logs (content, summary, level, status, timestamp) VALUES ('', ?, 1, 'active', ?)",
-                        (new_summary, local_ts),
+                        "INSERT INTO memory_logs (content, summary, level, status, timestamp, source_ids) VALUES ('', ?, 1, 'active', ?, ?)",
+                        (new_summary, local_ts, json.dumps([int(x) for x in l0_ids])),
                     )
                     l1_id = cursor.lastrowid
                     stats["inserted"] += 1
@@ -351,9 +373,9 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
 
                     date_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     cursor.execute("""
-                        INSERT INTO memory_logs (content, summary, level, status, timestamp)
-                        VALUES ('', ?, ?, 'active', ?)
-                    """, (new_summary, next_level, date_str))
+                        INSERT INTO memory_logs (content, summary, level, status, timestamp, source_ids)
+                        VALUES ('', ?, ?, 'active', ?, ?)
+                    """, (new_summary, next_level, date_str, json.dumps([int(x) for x in old_ids])))
                     new_id = cursor.lastrowid
                     stats["inserted"] += 1
 
@@ -378,3 +400,212 @@ def process_memory_decay(phase_a_only=False, phase_b_only=False) -> Dict[str, An
         return stats
     finally:
         _decay_lock.release()
+
+
+_TIME_SPAN_RE = re.compile(
+    r'【时间跨度】\s*[:：]?\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*[~～\-—至]+\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})'
+)
+
+
+def resolve_memory_sources(cursor: sqlite3.Cursor, target_row: sqlite3.Row) -> Tuple[List[sqlite3.Row], str]:
+    """
+    解析某条 L1/L2+ 浓缩日记对应的下级源记录：
+    1. 优先使用精确血缘列 `source_ids`；
+    2. 历史旧日记若无 `source_ids`，则解析 `【时间跨度】` 反查 `level - 1` 源记录。
+    """
+    target_level = int(target_row["level"] or 0)
+    raw_source_ids = None
+    try:
+        raw_source_ids = target_row["source_ids"]
+    except (KeyError, IndexError):
+        raw_source_ids = None
+
+    if raw_source_ids:
+        try:
+            ids = json.loads(raw_source_ids)
+            clean_ids = [int(x) for x in ids if str(x).isdigit()]
+            if clean_ids:
+                placeholders = ",".join(["?"] * len(clean_ids))
+                cursor.execute(
+                    f"SELECT id, content, summary, timestamp FROM memory_logs "
+                    f"WHERE id IN ({placeholders}) AND status != 'rolled_back' "
+                    f"ORDER BY timestamp ASC, id ASC",
+                    clean_ids,
+                )
+                rows = cursor.fetchall()
+                if rows:
+                    return rows, "exact"
+        except Exception as e:
+            logger.warning(f"Failed to parse source_ids for memory log {target_row['id']}: {e}")
+
+    summary_text = str(target_row["summary"] or "")
+    target_ts_min = str(target_row["timestamp"] or "").replace("T", " ")[:16]
+    m = _TIME_SPAN_RE.search(summary_text)
+    if m and target_level >= 1:
+        start_min = m.group(1).strip()
+        end_min = m.group(2).strip()
+        # 放宽上界到 max(end_min, target_ts_min)，防止 L1 落盘时间戳比末条 L0 晚几分钟被误裁
+        upper_min = max(end_min, target_ts_min) if target_ts_min else end_min
+
+        # 对于历史 L1 同日合并日记：旧逻辑曾把【时间跨度】覆盖为当天最后一批次，
+        # 因此若当日在当前 L1 之前没有其他 L1，应自动涵盖当日更早的已压缩 L0（绝不遗漏早间上下文）
+        lower_min = start_min
+        if target_level == 1 and target_ts_min and len(target_ts_min) >= 10:
+            target_day = target_ts_min[:10]
+            cursor.execute(
+                "SELECT MAX(substr(replace(timestamp, 'T', ' '), 1, 16)) AS prev_ts "
+                "FROM memory_logs WHERE level = 1 AND status != 'rolled_back' "
+                "AND id != ? AND substr(replace(timestamp, 'T', ' '), 1, 10) = ? "
+                "AND substr(replace(timestamp, 'T', ' '), 1, 16) < ?",
+                (target_row["id"], target_day, target_ts_min),
+            )
+            prev_row = cursor.fetchone()
+            prev_ts = prev_row["prev_ts"] if prev_row and prev_row["prev_ts"] else None
+            if prev_ts:
+                lower_min = min(start_min, prev_ts)
+            else:
+                lower_min = min(start_min, f"{target_day} 00:00")
+
+        cursor.execute(
+            "SELECT id, content, summary, timestamp FROM memory_logs "
+            "WHERE level = ? AND status != 'rolled_back' "
+            "AND substr(replace(timestamp, 'T', ' '), 1, 16) >= ? "
+            "AND substr(replace(timestamp, 'T', ' '), 1, 16) <= ? "
+            "ORDER BY timestamp ASC, id ASC",
+            (target_level - 1, lower_min, upper_min),
+        )
+        rows = cursor.fetchall()
+        if rows:
+            return rows, "time_span"
+
+    return [], "none"
+
+
+def preview_recompact_memory(log_id: int, instruction: str = "") -> Dict[str, Any]:
+    """
+    ISSUE-100: 基于溯源到的下级源记录重新生成单条 L1/L2+ 浓缩日记候选文本。
+    仅返回预览结果，绝对不修改 SQLite 或 Chroma 向量库。
+    """
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, content, summary, level, status, timestamp, source_ids "
+            "FROM memory_logs WHERE id = ?",
+            (log_id,),
+        )
+        target = cursor.fetchone()
+        if not target:
+            raise LookupError(f"未找到编号为 {log_id} 的记忆记录。")
+        target_level = int(target["level"] or 0)
+        if target_level < 1:
+            raise ValueError("仅支持对 L1 及以上浓缩日记执行重新压缩。")
+
+        source_rows, lineage_mode = resolve_memory_sources(cursor, target)
+        if not source_rows:
+            raise ValueError("未找到该条日记对应的下级原始记录，无法重新压缩（可直接点击编辑图标手动修改）。")
+
+        start_time = str(source_rows[0]["timestamp"] or "")[:16]
+        end_time = str(source_rows[-1]["timestamp"] or "")[:16]
+        time_span = f"{start_time} ~ {end_time}"
+
+        if target_level == 1:
+            parts = [
+                cleaned
+                for r in source_rows
+                if (cleaned := sanitize_diary_source_text(r["content"] or r["summary"] or ""))
+            ]
+            combined_text = "【原始聊天记录】\n" + "\n---\n".join(parts)
+            prompt = f"""请将以下【原始聊天记录】重新浓缩为高质量的客观纪要。
+请严格遵循第三方客观视角，不得加入情绪化语言、主观推测或过度升华。
+务必严格按照以下4个字段格式输出：
+【时间跨度】：{time_span}
+【面向对象】：（列出参与本次事件或探讨的所有人物/实体）
+【详细纪要】：（客观记录事件经过与讨论的核心内容，不超过200字，不得出现英文工具调用长串）
+【学情洞察】：（仅提炼用户在本次探讨中暴露的知识盲区、易错点或下一步学习方向。若无则填“无”）"""
+        else:
+            parts = [
+                cleaned
+                for r in source_rows
+                if (cleaned := sanitize_diary_source_text(r["summary"] or r["content"] or ""))
+            ]
+            combined_text = "\n---\n".join(parts)
+            cfg = next((c for c in DECAY_CONFIGS if c["next_level"] == target_level), DECAY_CONFIGS[0])
+            prompt = cfg["prompt"].replace("{time_span}", time_span)
+
+        clean_instruction = (instruction or "").strip()
+        if clean_instruction:
+            prompt += f"\n\n【用户额外整理要求（高优先级遵循）】：{clean_instruction}"
+
+        candidate = generate_summary(combined_text, prompt)
+        if not candidate:
+            raise RuntimeError("大模型重新压缩失败（返回为空），请检查模型配置后重试。")
+
+        return {
+            "status": "success",
+            "id": int(target["id"]),
+            "level": target_level,
+            "original_summary": str(target["summary"] or ""),
+            "candidate_summary": candidate,
+            "source_count": len(source_rows),
+            "lineage_mode": lineage_mode,
+        }
+    finally:
+        conn.close()
+
+
+def apply_memory_summary_update(log_id: int, new_summary: str) -> Dict[str, Any]:
+    """
+    ISSUE-100: 采纳重压缩候选结果或保存手动编辑后的日记正文，
+    同步更新 SQLite `memory_logs.summary` 并覆写 Chroma 向量库中的 `Memory_Level_{level}_{id}.md`。
+    """
+    clean_summary = (new_summary or "").strip()
+    if not clean_summary:
+        raise ValueError("日记内容不能为空。")
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, level, timestamp FROM memory_logs WHERE id = ?",
+            (log_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise LookupError(f"未找到编号为 {log_id} 的记忆记录。")
+        level = int(row["level"] or 0)
+        if level < 1:
+            raise ValueError("仅支持更新 L1 及以上浓缩日记正文。")
+
+        cursor.execute(
+            "UPDATE memory_logs SET summary = ? WHERE id = ?",
+            (clean_summary, log_id),
+        )
+        conn.commit()
+        ts = str(row["timestamp"] or "")
+    finally:
+        conn.close()
+
+    # 同步覆写 Chroma 向量索引，防止 RAG 检索继续返回旧版本内容
+    try:
+        from backend.curator.rag_reindexer import call_sync_knowledge
+
+        filename = f"Memory_Level_{level}_{log_id}.md"
+        sync_text = f"【记录时间：{ts}】\n{clean_summary}"
+        rag_client = get_rag_client()
+        call_sync_knowledge(
+            rag_client,
+            {filename: sync_text},
+            dataset_name="Memory_Knowledge",
+            course_id="default",
+        )
+    except Exception as e:
+        logger.warning(f"Failed to resync Chroma vector for updated memory log {log_id}: {e}")
+
+    return {
+        "status": "success",
+        "id": int(log_id),
+        "level": level,
+        "summary": clean_summary,
+        "timestamp": ts,
+    }

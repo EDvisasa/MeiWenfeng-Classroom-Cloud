@@ -423,4 +423,77 @@ describe('StatusPanel Behavior Tests (ISSUE-56 Phase 1)', () => {
     expect(onCancelAssignment).toHaveBeenCalledWith(hwList[1]);
   });
 
+  it('行为15 [ISSUE-101]：记忆中枢展开单条日记后支持重压缩新旧对照预览、采纳替换与原地手工编辑', async () => {
+    const onMemoryUpdated = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/api/chat/memory/42/recompact/preview')) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: 'success',
+            id: 42,
+            level: 1,
+            original_summary: '【详细纪要】：旧版摘要内容。',
+            candidate_summary: '【详细纪要】：新版精炼摘要内容。',
+            source_count: 5,
+            lineage_mode: 'exact',
+          }),
+        };
+      }
+      if (urlStr.includes('/api/chat/memory/42') && opts?.method === 'PUT') {
+        return {
+          ok: true,
+          json: async () => ({ status: 'success', id: 42, summary: JSON.parse(opts.body).summary }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+
+    try {
+      render(
+        <StatusPanel
+          {...defaultProps}
+          viewMode="memory"
+          onMemoryUpdated={onMemoryUpdated}
+          memoryStatus={{
+            uncompacted_count: 3,
+            threshold: 10,
+            total_diaries: 1,
+            recent_diaries: [
+              { id: 42, level: 1, timestamp: '2026-12-25 21:00:00', summary: '【详细纪要】：旧版摘要内容。' },
+            ],
+          }}
+        />
+      );
+
+      expect(screen.queryByRole('button', { name: '重新压缩此条日记' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText(/旧版摘要内容/));
+      const recompactBtn = screen.getByRole('button', { name: '重新压缩此条日记' });
+      expect(recompactBtn).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '编辑此条日记' })).toBeInTheDocument();
+
+      fireEvent.click(recompactBtn);
+      const input = screen.getByPlaceholderText(/可选：补充整理侧重点/);
+      fireEvent.change(input, { target: { value: '保留核心知识点' } });
+      fireEvent.click(screen.getByRole('button', { name: '生成' }));
+
+      expect(await screen.findByText(/新版精炼摘要内容/)).toBeInTheDocument();
+      expect(screen.getByText('溯源 5 条')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: '原版' }));
+      expect(screen.getByText(/旧版摘要内容/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: '新生成' }));
+      expect(screen.getByText(/新版精炼摘要内容/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '采纳替换' }));
+      await vi.waitFor(() => {
+        expect(onMemoryUpdated).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
 });

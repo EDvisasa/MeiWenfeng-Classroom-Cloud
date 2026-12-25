@@ -2160,3 +2160,38 @@ domain: project-planning
   - [x] 全量前端单测与生产构建全绿。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `npm --prefix frontend test -- --run && npm --prefix frontend run build`
+
+## [第九阶段 · 记忆治理增强] 浓缩日记溯源重压缩、新旧对照预览与原地编辑
+
+### <a id="issue-100"></a>[ISSUE-100] 后端记忆血缘溯源（`source_ids`）、安全预览重压缩与采纳/编辑向量同步 API
+- **Status**: `DONE` (已完成 - 2026-12-26)
+- **User Story**: 作为对某条自动浓缩生成的 L1/L2+ 记忆日记不满意的用户，我希望后端能精准溯源该条日记对应的下一级原始记录（新日记靠 `source_ids` 精确关联，历史旧日记靠 `【时间跨度】` 自动反查），支持带上我的可选补充要求生成一份「仅预览、不写库」的候选摘要；只有在我确认「采纳替换」或「手动微调保存」后，才正式更新 `memory_logs` 并覆写 Chroma 向量索引，杜绝检索串旧。
+- **Affected Files**:
+  - [`backend/database.py`](file:///d:/MeiWenfeng-Classroom/backend/database.py) *(为 `memory_logs` 表热迁移新增 `source_ids TEXT DEFAULT NULL` 列)*
+  - [`backend/services/memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) *(归档时持久化 `source_ids`；新增 `resolve_memory_sources(log_id)`、`preview_recompact_memory(log_id, instruction)` 与 `apply_memory_summary_update(log_id, new_summary)`)*
+  - [`backend/routers/memory.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/memory.py) *(新增 `POST /api/chat/memory/{log_id}/recompact/preview` 与 `PUT /api/chat/memory/{log_id}` 端点)*
+  - [`backend/tests/test_memory_recompact.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_memory_recompact.py) *(新建：覆盖精确 `source_ids` 溯源、历史时间跨度回退溯源、预览不污染 DB、采纳/编辑落库及 Chroma 覆写)*
+- **Acceptance Criteria**:
+  - [x] 新生成的 L1/L2+ 记忆日记自动在 `memory_logs.source_ids` 中保存源记录 ID JSON 列表；
+  - [x] `POST /api/chat/memory/{log_id}/recompact/preview` 支持可选 `instruction` 补充要求，返回新旧摘要与溯源条数，且**不修改**数据库与向量库；
+  - [x] 对没有 `source_ids` 的历史旧日记，自动解析 `【时间跨度】：start ~ end` 反查对应 `level - 1` 源记录；若源记录为空则返回清晰 400 提示；
+  - [x] `PUT /api/chat/memory/{log_id}` 更新 `summary` 并同步覆写 Chroma 向量库中的 `Memory_Level_{level}_{id}.md`；
+  - [x] 后端单测全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_memory_recompact.py backend/tests/test_memory_decay_local_and_sanitize.py -q`
+
+### <a id="issue-101"></a>[ISSUE-101] 前端「记忆中枢」单条日记重压预览对照与原地编辑微交互
+- **Status**: `DONE` (已完成 - 2026-12-26)
+- **User Story**: 作为在「记忆中枢」翻看近期浓缩日记的用户，我希望展开任意一条日记后，既能点击纯线框「重新压缩」图标（可选填一句补充要求，例如“重点保留某某知识点、精简寒暄”）先看新旧对比再决定「采纳替换」或「保留原版」，也能点击「编辑」图标直接手动微调正文并保存。
+- **Affected Files**:
+  - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx) *(在展开的浓缩日记项内新增「重新压缩」与「编辑」纯线框图标操作、紧凑补充要求行、新旧对照预览卡与原地编辑保存)*
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) *(接入重压预览与保存后刷新记忆状态回调)*
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(克制单层细线分隔的重压输入栏、新旧对照区与原地编辑框样式，严守 `frontend/AGENTS.md` 高可读对比度)*
+  - [`frontend/src/components/StatusPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.test.jsx) *(补充重压预览、采纳替换、保留原版与手动编辑保存单测)*
+- **Acceptance Criteria**:
+  - [x] 展开任意 L1/L2+ 日记后可见统一尺寸纯线框「重新压缩」与「编辑」图标，未展开时保持列表洁净；
+  - [x] 点击「重新压缩」展开单行可选补充要求输入与「生成」按钮，生成完毕后以紧凑分段胶囊 `[ 新生成 | 原版 ]` 原位切换对照，点击「采纳替换」才落库更新，点击「保留原版」无副作用退出；
+  - [x] 点击「编辑」可原地修改日记正文并点击保存，保存成功后立即更新界面并同步向量库；
+  - [x] 前端全量单测与构建全绿。
+- **Blocked by**: [ISSUE-100]
+- **Verification Command**: `npm --prefix frontend test -- --run src/components/StatusPanel.test.jsx && npm --prefix frontend run build`
