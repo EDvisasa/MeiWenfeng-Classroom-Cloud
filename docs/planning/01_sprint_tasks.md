@@ -2195,3 +2195,17 @@ domain: project-planning
   - [x] 前端全量单测与构建全绿。
 - **Blocked by**: [ISSUE-100]
 - **Verification Command**: `npm --prefix frontend test -- --run src/components/StatusPanel.test.jsx && npm --prefix frontend run build`
+
+### <a id="issue-102"></a>[ISSUE-102] 左侧栏系统字号独立调节能力（`--ui-font-size`）
+- **Status**: `DONE` (已完成 - 2026-12-26)
+- **User Story**: 作为使用桌面端或窄屏阅读的用户，我希望在「外观与主题 → 字体与排版」中能独立调节左侧栏系统文字（品牌名、新建对话、搜索框、历史对话工具栏、分组名、会话条目与计数）的字号大小，且不影响对话正文字号，调大时按钮与输入框不会裁切。
+- **Affected Files**:
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) *(新增 `uiFontSize` 状态与 `localStorage` 持久化、注入 `--ui-font-size` CSS 变量，并在「字体与排版」卡片内增加「界面字号」滑块)*
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(将左侧栏相关字号改为基于 `--ui-font-size` 的等比 `calc()`，按钮/输入框改为 `min-height` 弹性自适应防裁切)*
+- **Acceptance Criteria**:
+  - [x] 「外观与主题 → 字体与排版」新增独立「界面字号」滑块（默认 `13px`，范围 `11px ~ 16px`），与「正文字号」解耦并持久化至 `localStorage`；
+  - [x] 左侧栏所有文本层级（品牌名、新建对话、搜索框、历史对话、展开全部/管理、分组名、计数、会话标题与预览、空态提示）随 `--ui-font-size` 等比缩放；
+  - [x] 默认 `13px` 时与原有字号像素完全一致，调大至 `16px` 时按钮/搜索框/重命名输入框自适应高度不裁切；
+  - [x] 前端全量单测与构建全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`

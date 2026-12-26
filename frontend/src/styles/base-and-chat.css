@@ -2051,7 +2051,7 @@ body.floating-scroll-dragging {
 
 .left-sidebar-brand-title {
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
-  font-size: 14.5px;
+  font-size: calc(var(--ui-font-size, 13px) + 1.5px);
   font-weight: 600;
   letter-spacing: 0.1em;
   color: var(--text-primary);
@@ -2110,12 +2110,13 @@ body.floating-scroll-dragging {
 
 .left-new-chat-btn {
   width: 100%;
-  height: 33px;
+  min-height: 33px;
+  padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid rgba(15, 23, 42, 0.10);
   background: rgba(255, 255, 255, 0.92);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: calc(var(--ui-font-size, 13px) - 0.5px);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -2158,13 +2159,13 @@ body.floating-scroll-dragging {
 
 .left-search-input {
   width: 100%;
-  height: 30px;
-  padding: 0 26px 0 28px;
+  min-height: 30px;
+  padding: 5px 26px 5px 28px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: rgba(15, 23, 42, 0.045);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: calc(var(--ui-font-size, 13px) - 1px);
   outline: none;
   box-sizing: border-box;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -2227,7 +2228,7 @@ body.floating-scroll-dragging {
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: calc(var(--ui-font-size, 13px) - 2px);
   font-weight: 600;
   letter-spacing: 0.2px;
   display: flex;
@@ -2276,7 +2277,7 @@ body.floating-scroll-dragging {
 }
 
 .left-group-count {
-  font-size: 10.5px;
+  font-size: calc(var(--ui-font-size, 13px) - 2.5px);
   font-weight: 500;
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
@@ -2298,7 +2299,7 @@ body.floating-scroll-dragging {
 }
 
 .left-history-toolbar-label {
-  font-size: 11px;
+  font-size: calc(var(--ui-font-size, 13px) - 2px);
   font-weight: 500;
   color: var(--text-secondary);
   opacity: 0.78;
@@ -2315,7 +2316,7 @@ body.floating-scroll-dragging {
   background: transparent;
   padding: 1px 4px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: calc(var(--ui-font-size, 13px) - 2px);
   color: var(--text-secondary);
   cursor: pointer;
   transition: color 0.14s ease, background-color 0.14s ease;
@@ -2344,7 +2345,7 @@ body.floating-scroll-dragging {
   border-radius: 8px;
   border: 1px solid transparent;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: calc(var(--ui-font-size, 13px) - 0.5px);
   line-height: 1.35;
   cursor: pointer;
   transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
@@ -2374,7 +2375,7 @@ body.floating-scroll-dragging {
 .left-session-preview {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: calc(var(--ui-font-size, 13px) - 2px);
   line-height: 1.4;
   color: var(--text-secondary);
   opacity: 0.78;
@@ -2425,7 +2426,7 @@ body.floating-scroll-dragging {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: calc(var(--ui-font-size, 13px) - 2.5px);
   color: var(--text-secondary);
   opacity: 0.65;
   padding-top: 1px;
@@ -2434,13 +2435,13 @@ body.floating-scroll-dragging {
 .left-session-rename-input {
   flex: 1;
   min-width: 0;
-  height: 22px;
-  padding: 0 6px;
+  min-height: 22px;
+  padding: 2px 6px;
   border-radius: 5px;
   border: 1px solid rgba(75, 108, 183, 0.55);
   background: var(--bg-primary);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: calc(var(--ui-font-size, 13px) - 0.5px);
   font-weight: 500;
   outline: none;
   box-sizing: border-box;
@@ -2589,7 +2590,7 @@ body.floating-scroll-dragging {
 }
 
 .left-trio-tag {
-  font-size: 10px;
+  font-size: max(9.5px, calc(var(--ui-font-size, 13px) - 3px));
   font-weight: 500;
   color: #4b6cb7;
   padding: 1px 6px;
@@ -2641,7 +2642,7 @@ body.floating-scroll-dragging {
 .left-sidebar-empty {
   padding: 20px 10px;
   text-align: center;
-  font-size: 12px;
+  font-size: calc(var(--ui-font-size, 13px) - 1px);
   color: var(--text-secondary);
 }
 

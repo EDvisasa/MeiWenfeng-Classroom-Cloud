@@ -555,6 +555,19 @@ export default function App() {
     localStorage.setItem('chat_font_size', newSize.toString());
   };
 
+  // 左侧栏系统字号设置 (ISSUE-102)
+  const [uiFontSize, setUiFontSize] = useState(() => {
+    const saved = parseInt(localStorage.getItem('ui_font_size'), 10);
+    return Number.isFinite(saved) ? Math.min(16, Math.max(11, saved)) : 13;
+  });
+  const handleUiFontSizeChange = (e) => {
+    const newSize = parseInt(e.target.value, 10);
+    if (!Number.isFinite(newSize)) return;
+    const clamped = Math.min(16, Math.max(11, newSize));
+    setUiFontSize(clamped);
+    localStorage.setItem('ui_font_size', clamped.toString());
+  };
+
   // 头像大小设置
   const [avatarSize, setAvatarSize] = useState(parseInt(localStorage.getItem('avatar_size')) || 36);
   const [avatarShape, setAvatarShape] = useState(() => {
@@ -1947,6 +1960,7 @@ export default function App() {
         className={`app-container ${isVsCode ? 'vscode-env' : 'web-env'} theme-${theme} font-preset-${fontPreset} ${!enableBlur ? 'disable-blur' : ''}`}
         style={{
           '--chat-font-size': `${fontSize}px`,
+          '--ui-font-size': `${uiFontSize}px`,
           '--avatar-size': `${avatarSize}px`,
           '--avatar-radius': avatarShape === 'circle' ? '50%' : (avatarShape === 'square' ? '4px' : '24%'),
           '--name-font-size': `${nameFontSize}px`,
@@ -2328,6 +2342,22 @@ export default function App() {
                         max="24"
                         value={fontSize}
                         onChange={handleFontSizeChange}
+                        className="settings-range"
+                      />
+                    </div>
+
+                    <div className="settings-slider-group">
+                      <div className="settings-slider-row">
+                        <label htmlFor="ui-sidebar-font-size">界面字号（左侧栏）</label>
+                        <span className="settings-slider-val">{uiFontSize}px</span>
+                      </div>
+                      <input
+                        id="ui-sidebar-font-size"
+                        type="range"
+                        min="11"
+                        max="16"
+                        value={uiFontSize}
+                        onChange={handleUiFontSizeChange}
                         className="settings-range"
                       />
                     </div>
