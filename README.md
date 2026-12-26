@@ -9,9 +9,10 @@
 **媚吻锋随身课堂**是一个完全独立运行的本地 Web 伴学与教学应用。后端基于 Python **FastAPI** 与标准 OpenAI 兼容直连客户端构建，前端采用 **React 19 + Vite 8**（并附带 `vscode-extension/` VS Code 侧边栏插件工程），通过分层上下文管线（`ContextManager`）、多轮工具执行器（`AgentExecutor`）、字符级响应拦截管道（`ResponsePipeline`）与独立教务整理引擎（`backend/curator/`），兼顾流式对话体验、跨学科课程沙盒教学、多轮后台教务整理与跨日长程记忆管理。
 
 ### 核心特性
-- ✅ **UI 2.0 三栏工作台与杂志化交互体验** — 采用去顶栏三栏可拖拽布局、无框杂志化阅读流与底部实时遥测条；内置 **`light`（冷白极简）/ `paper`（暖米纸书卷）/ `dark`（深石板暗色）** 三套克制主题与全局零占位交互式双轴悬浮滚动条；右侧多标签动态工作台（含全屏切换与 `3/4/3` 模块启动台）原生嵌入知识档案库、教务整理、易错点、数据库、报文视窗与设置页；新建会话首条消息自动生成标题，支持行内重命名与摘要展开。
+- ✅ **UI 2.0 三栏工作台与杂志化交互体验** — 采用去顶栏三栏可拖拽布局、无框杂志化阅读流与底部实时遥测条；内置 **`light`（冷白极简）/ `paper`（暖米纸书卷）/ `dark`（深石板暗色）** 三套克制主题、左侧栏独立字号调节（`--ui-font-size`）与全局零占位交互式双轴悬浮滚动条；右侧多标签动态工作台（含全屏切换与 `3/5/4` 模块启动台）原生嵌入知识档案库、教务整理、变更记录、易错点、数据库、报文视窗、外观主题与数据备份页；新建会话首条消息自动生成标题，支持行内重命名与摘要展开。
 - ✅ **双氛围模式、人设切换与本地操作权限分级** — 支持一键切换 **【生活 / 研学】** 与 **【精简 / 原版】** 人设，支持多模态图片上传与剪贴板粘贴提问；底部工具栏提供 **`Ask`（逐次询问）/ `Auto`（自动审核）/ `Full`（无限制）** 三档本地操作权限模式，灵活平衡沙盒安全与自动化效率。
-- ✅ **流式渲染与完整教学闭环组件** — 原生支持 Markdown GFM 表格、`KaTeX` 数学公式（`$...$` / `$$...$$`，长公式横向自适应滚动）、`<explainer>` 理论讲义卡、`<quiz>` 四选一互动测验卡、跨学科综合大作业卡（`HomeworkCard`）、沙盒 Diff 预览与课后知识总结草稿一键落盘。
+- ✅ **流式渲染与完整教学闭环组件** — 原生支持 Markdown GFM 表格、`KaTeX` 数学公式（`$...$` / `$$...$$`，长公式横向自适应滚动）、三套主题自适应 **`Mermaid` 知识框图**（悬停全屏/复制/导出 SVG + 同步缓存防闪动）、知识档案库 **`Markmap` 交互式思维导图**（支持节点折叠缩放与嵌套 Mermaid 预渲染）、`<explainer>` 理论讲义卡、`<quiz>` 四选一互动测验卡、跨学科综合大作业卡（`HomeworkCard`）、沙盒 Diff 预览，以及支持「预览 / 分屏 / 编辑」与主动回忆留白填空的课后知识梳理卡一键落盘（自动对齐标题层级至 `USER_OWNED`）。
+- ✅ **SQLite 在线安全热备与每日增量自动备份** — 右侧工作台内置「系统与配置 → 数据备份」模块与通用脚本 [`scripts/backup_personal_data.py`](scripts/backup_personal_data.py)，调用 SQLite 原生 `.backup()` 在线打包 `classroom.db` + `data/`（自动跳过可重建的 `rag_index/`）；手动快照（`mwf_backup_*.zip`）与每日自动快照（`mwf_auto_YYYYMMDD.zip`）双轨独立循环保留 10 份，自动备份内置 SHA-256 指纹校验（无变化静默跳过）。
 - ✅ **12 工具四类正交智能体路由** — 集成 **`[Memory]`**（4）、**`[Workspace]`**（5）、**`[Web]`**（2）、**`[Collab]`**（1）共 12 个安全工具，支持 AST 级 Bash 防注入、高危操作人工确认（`HITL`）、多步无硬编码截断探索，并在前端自动收敛为多步卡片。
 - ✅ **内置独立多轮教务整理 Agent（白提子）** — 位于 [`backend/curator/`](backend/curator)，配备 8 项独立教务沙盒工具，物理隔离主导师记忆与人设；支持流式思考展示、连续同类工具调用折叠合并、逐字节保护 `USER_OWNED` 人类笔记主权区、Git 快照与全链路线性一键回滚（磁盘 / SQLite / ChromaDB 同步还原）。
 - ✅ **严格隔离的双轨 RAG 与上下文分舱** — 默认内置零依赖本地 **ChromaDB** 向量库（可选外部 RAG API），课程知识卡片（`Classroom_Knowledge`）与历史记忆归档（`Memory_Knowledge` / `conversation_memory`）在检索范围与组装报文中彻底分家：知识卡片独立呈现于 `<retrieved_course_knowledge>` 并按来源文件聚合标头，历史对话归档纯粹保留在 `<retrieved_past_memory_archives>`；支持 `/compact` 压缩、跨日四段式记忆衰减 `/summarize` 与主动日历/时间线/关键词回溯。
@@ -47,7 +48,8 @@ MeiWenfeng-Classroom/
 │   │   ├── files.py                  # ↳ 本地教学物料与沙盒安全读写路由
 │   │   ├── models.py                 # ↳ 模型探测、切换与上下文预算查询
 │   │   ├── db_viewer.py              # ↳ 内置只读数据库多维筛选审查接口
-│   │   └── openclaw.py               # ↳ OpenClaw 外部系统桥接接口
+│   │   ├── openclaw.py               # ↳ OpenClaw 外部系统桥接接口
+│   │   └── backup.py                 # ↳ SQLite 在线热备、每日自动增量备份与目录打开接口
 │   ├── services/                     # 核心业务引擎（上下文管线/工具执行器/记忆检索/作业/LDR/术语/副作用回执等）
 │   ├── scripts/                      # 独立联调探针与手工检查脚本
 │   ├── tests/                        # pytest 自动化测试套件（SQLite + ChromaDB + data/materials 三重物理隔离）
@@ -56,9 +58,10 @@ MeiWenfeng-Classroom/
 ├── frontend/                         # React + Vite 前端工作台（UI 2.0 三栏架构）
 │   ├── AGENTS.md                     # 前端 UI 2.0 审美标准与交互防退化铁律
 │   ├── src/
-│   │   ├── components/               # ChatPanel / StatusPanel / DatabaseViewer / PreviewEditModal
+│   │   ├── components/               # ChatPanel / StatusPanel / DatabaseViewer / PreviewEditModal / MarkmapViewer
+│   │   │   ├── chat/                 # ↳ MessageBlocks / MermaidBlock / BashApprovalCard / SessionListPopover
 │   │   │   ├── layout/               # ↳ LeftSidebar（左侧品牌导航与历史会话分栏）
-│   │   │   ├── workbench/            # ↳ RightWorkbench / LauncherGrid / PayloadTabPanel（右侧多标签工作台）
+│   │   │   ├── workbench/            # ↳ RightWorkbench / LauncherGrid / PayloadTabPanel / ChangesTabPanel / BackupTabPanel
 │   │   │   └── ...                   # ↳ KnowledgeLibraryModal / MissionProposalCard / QuizBlock / FileTree / CropModal
 │   │   ├── hooks/                    # useColumnResize / useAutoHideScrollbars / useComposerController
 │   │   ├── constants/commands.js     # 全局斜杠指令表 (SSOT)
@@ -90,6 +93,8 @@ MeiWenfeng-Classroom/
 │   ├── GLOSSARY.md                   # 全局领域权威术语字典与双系统隔离表
 │   ├── 00_doc_guidelines.md          # 文档分级存储、命名与元数据总纲
 │   └── 01_dev_and_test_guide.md      # 自动化测试体系、性能准则与防污染红线
+├── scripts/
+│   └── backup_personal_data.py       # 通用 SQLite 在线安全热备与每日增量自动备份脚本（零隐私硬编码）
 ├── AGENTS.md                         # AI 智能体协作宪法与自动寻址路由表
 ├── pytest.ini                        # pytest 配置与 slow marker 定义
 ├── start.bat                         # Windows 一键初始化与全栈启动脚本

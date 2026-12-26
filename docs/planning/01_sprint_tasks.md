@@ -2291,8 +2291,9 @@ domain: project-planning
   - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) *(挂载 `BackupTabPanel`)*
 - **Acceptance Criteria**:
   - [x] 「开始 → 系统与配置」整齐展示 4 张磁贴（模型与 API / 外观与主题 / 报文视窗 / 数据备份）；
-  - [x] 点击「立即热备」调用后端 SQLite 在线 `.backup()` 打包 `classroom.db` + `data/`（自动跳过 `rag_index/`）并刷新快照列表；
-  - [x] 备份目录与保留份数保存在本机 `localStorage`，仓库代码零硬编码个人用户名；
+  - [x] 点击「立即手动热备」调用后端 SQLite 在线 `.backup()` 打包 `classroom.db` + `data/`（自动跳过 `rag_index/`）并刷新快照列表；
+  - [x] 每日自动热备（`mwf_auto_YYYYMMDD.zip`）与手动快照（`mwf_backup_*.zip`）双轨独立循环各保留 10 份，基于 SHA-256 指纹在数据无变化时静默跳过；
+  - [x] 备份目录与偏好保存在本机 `localStorage` 与 `.gitignore` 屏蔽的 `backend/.backup_prefs.json`，仓库代码零硬编码个人用户名；
   - [x] 后端与前端单测、Vite 构建全绿。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_backup_router.py -q; if ($LASTEXITCODE -eq 0) { npm --prefix frontend test -- --run src/components/workbench/BackupTabPanel.test.jsx }`
