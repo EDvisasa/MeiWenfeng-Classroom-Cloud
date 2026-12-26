@@ -9,6 +9,7 @@ import RightWorkbench, { DEFAULT_WORKBENCH_TABS } from './components/workbench/R
 import PayloadTabPanel from './components/workbench/PayloadTabPanel';
 import CuratorChatPanel from './components/workbench/CuratorChatPanel';
 import ChangesTabPanel from './components/workbench/ChangesTabPanel';
+import BackupTabPanel from './components/workbench/BackupTabPanel';
 import CropModal from './components/CropModal';
 import PreviewEditModal from './components/PreviewEditModal';
 
@@ -147,7 +148,7 @@ export default function App() {
   };
 
   const handleLaunchWorkbenchModule = (moduleId) => {
-    if (['status', 'outline', 'memory', 'ui', 'api', 'start', 'knowledge', 'curator', 'changes', 'ldr', 'database', 'payload'].includes(moduleId)) {
+    if (['status', 'outline', 'memory', 'ui', 'api', 'start', 'knowledge', 'curator', 'changes', 'ldr', 'database', 'payload', 'backup'].includes(moduleId)) {
       openOrFocusRightTab(moduleId);
       return;
     }
@@ -2277,6 +2278,10 @@ export default function App() {
                 personaType={personaType}
                 atmosphereMode={atmosphereMode}
               />
+            )}
+
+            {currentTab === 'backup' && (
+              <BackupTabPanel />
             )}
 
             {currentTab === 'ui' && (

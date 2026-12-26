@@ -2277,3 +2277,22 @@ domain: project-planning
   - [x] 后端相关单测全绿。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_stream_parser_and_memory_isolation.py backend/tests/test_context_manager.py -q`
+
+### <a id="issue-107"></a>[ISSUE-107] 工作台「系统与配置 → 数据备份」模块与一键安全热备 API
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为希望随时在界面内一键热备个人核心记忆与讲义的用户，我希望在右侧工作台「开始 → 系统与配置」第 4 格新增「数据备份」模块，可查看源数据体积、自定义本机备份目录与保留份数、一键触发 SQLite 在线安全热备，并查看或打开历史快照目录（代码与配置零个人隐私路径硬编码）。
+- **Affected Files**:
+  - [`scripts/backup_personal_data.py`](file:///d:/MeiWenfeng-Classroom/scripts/backup_personal_data.py) *(通用零隐私 SQLite `.backup()` 热备与滚动清理核心)*
+  - [`backend/routers/backup.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/backup.py) *(新增 `/api/backup/status`、`/api/backup/run`、`/api/backup/open_dir` 路由)*
+  - [`backend/main.py`](file:///d:/MeiWenfeng-Classroom/backend/main.py) *(注册 `backup_router`)*
+  - [`frontend/src/components/workbench/BackupTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/BackupTabPanel.jsx) *(新建克制单层卡片风格的「数据备份」工作台面板)*
+  - [`frontend/src/components/workbench/LauncherGrid.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/LauncherGrid.jsx) *(在「系统与配置」第 4 格注册「数据备份」磁贴)*
+  - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx) *(注册 `backup` 标签页元数据与纯线框图标)*
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) *(挂载 `BackupTabPanel`)*
+- **Acceptance Criteria**:
+  - [x] 「开始 → 系统与配置」整齐展示 4 张磁贴（模型与 API / 外观与主题 / 报文视窗 / 数据备份）；
+  - [x] 点击「立即热备」调用后端 SQLite 在线 `.backup()` 打包 `classroom.db` + `data/`（自动跳过 `rag_index/`）并刷新快照列表；
+  - [x] 备份目录与保留份数保存在本机 `localStorage`，仓库代码零硬编码个人用户名；
+  - [x] 后端与前端单测、Vite 构建全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_backup_router.py -q; if ($LASTEXITCODE -eq 0) { npm --prefix frontend test -- --run src/components/workbench/BackupTabPanel.test.jsx }`

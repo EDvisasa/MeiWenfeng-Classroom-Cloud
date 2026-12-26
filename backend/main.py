@@ -39,6 +39,12 @@ async def lifespan(app: FastAPI):
             print("ChromaDB preloaded successfully.")
         except Exception as e:
             print(f"Failed to preload ChromaDB: {e}")
+
+        try:
+            from backend.routers.backup import start_daily_auto_backup_scheduler
+            start_daily_auto_backup_scheduler()
+        except Exception as e:
+            print(f"Failed to start daily auto backup scheduler: {e}")
         
     yield
     # Shutdown: Windows 热重载僵尸进程终极杀手。
@@ -113,6 +119,7 @@ from backend.routers.course import router as course_router
 from backend.routers.models import router as models_router
 from backend.routers.db_viewer import router as db_viewer_router
 from backend.routers.openclaw import router as openclaw_router
+from backend.routers.backup import router as backup_router
 from backend.curator.router import router as curator_router
 
 app.include_router(chat_router)
@@ -122,6 +129,7 @@ app.include_router(course_router)
 app.include_router(models_router)
 app.include_router(db_viewer_router)
 app.include_router(openclaw_router)
+app.include_router(backup_router)
 app.include_router(curator_router)
 
 @app.get("/api/health")
