@@ -68,8 +68,8 @@ export default function QuizBlock({ data, onQuizSubmit }) {
           } else {
             // Hover and active states before submission
             if (selectedIndex === idx) {
-              optionStyle.border = '1px solid var(--accent-pink, #f472b6)';
-              optionStyle.background = 'rgba(244, 114, 182, 0.05)';
+              optionStyle.border = '1px solid var(--accent-pink)';
+              optionStyle.background = 'color-mix(in srgb, var(--accent-pink) 7%, transparent)';
             }
           }
 
@@ -106,7 +106,7 @@ export default function QuizBlock({ data, onQuizSubmit }) {
             padding: '10px',
             borderRadius: '8px',
             border: 'none',
-            background: selectedIndex !== null ? 'var(--accent-pink, #f472b6)' : 'var(--bg-tertiary, #e2e8f0)',
+            background: selectedIndex !== null ? 'var(--accent-pink)' : 'var(--bg-tertiary)',
             color: selectedIndex !== null ? '#ffffff' : 'var(--text-secondary, #64748b)',
             fontWeight: '600',
             cursor: selectedIndex !== null ? 'pointer' : 'not-allowed',

@@ -201,7 +201,7 @@ describe('ChatPanel Editing Behavior Tests', () => {
       render(<ChatPanel {...props} />);
     });
 
-    expect(screen.getByText('📖 本地知识档案')).toBeInTheDocument();
+    expect(screen.getByText('本地知识档案')).toBeInTheDocument();
     expect(screen.getByText(/文件路径：data\/materials\/Lessons\/test_lesson\.md/)).toBeInTheDocument();
     expect(screen.getByText(/这里是一段介绍文本。/)).toBeInTheDocument();
     expect(screen.getByText('重点原理解析')).toBeInTheDocument();
@@ -324,7 +324,7 @@ describe('ChatPanel Editing Behavior Tests', () => {
 
     render(<ChatPanel {...props} />);
 
-    expect(screen.getByText('⚡ Quick Commands')).toBeInTheDocument();
+    expect(screen.getByText('Quick Commands')).toBeInTheDocument();
     COMMANDS.forEach(cmdItem => {
       expect(screen.getByText(cmdItem.cmd)).toBeInTheDocument();
       expect(screen.getByText(cmdItem.desc)).toBeInTheDocument();

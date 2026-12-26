@@ -48,16 +48,18 @@ export default function CropModal({ imageSrc, onClose, onSave }) {
             style={{ flex: 1, accentColor: 'var(--accent-pink)' }}
           />
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '8px' }}>
-          <button 
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
+          <button
+            type="button"
             onClick={onClose}
-            style={{ padding: '8px 16px', background: 'var(--bg-tertiary)', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+            style={{ padding: '7px 14px', background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border-color)', borderRadius: '8px', cursor: 'pointer', fontSize: '12.5px' }}
           >
             取消
           </button>
-          <button 
+          <button
+            type="button"
             onClick={handleSave}
-            style={{ padding: '8px 16px', background: 'var(--accent-pink)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
+            style={{ padding: '7px 16px', background: 'var(--accent-pink)', color: '#ffffff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '500', fontSize: '12.5px' }}
           >
             完成
           </button>

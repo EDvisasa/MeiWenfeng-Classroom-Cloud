@@ -108,7 +108,7 @@ const MissionProposalCard = ({ proposalData, onConfirm, onReject }) => {
           style={inputStyle}
           value={formData.goal}
           onChange={(e) => setFormData({...formData, goal: e.target.value})}
-          onFocus={(e) => e.target.style.borderBottomColor = '#0ea5e9'}
+          onFocus={(e) => e.target.style.borderBottomColor = 'var(--accent-pink)'}
           onBlur={(e) => e.target.style.borderBottomColor = 'var(--border-color, #e2e8f0)'}
         />
 
@@ -118,7 +118,7 @@ const MissionProposalCard = ({ proposalData, onConfirm, onReject }) => {
           style={inputStyle}
           value={formData.time}
           onChange={(e) => setFormData({...formData, time: e.target.value})}
-          onFocus={(e) => e.target.style.borderBottomColor = '#0ea5e9'}
+          onFocus={(e) => e.target.style.borderBottomColor = 'var(--accent-pink)'}
           onBlur={(e) => e.target.style.borderBottomColor = 'var(--border-color, #e2e8f0)'}
         />
 
@@ -127,7 +127,7 @@ const MissionProposalCard = ({ proposalData, onConfirm, onReject }) => {
           style={inputStyle}
           value={formData.constraints}
           onChange={(e) => setFormData({...formData, constraints: e.target.value})}
-          onFocus={(e) => e.target.style.borderBottomColor = '#0ea5e9'}
+          onFocus={(e) => e.target.style.borderBottomColor = 'var(--accent-pink)'}
           onBlur={(e) => e.target.style.borderBottomColor = 'var(--border-color, #e2e8f0)'}
         />
 
@@ -136,7 +136,7 @@ const MissionProposalCard = ({ proposalData, onConfirm, onReject }) => {
           style={inputStyle}
           value={formData.skill}
           onChange={(e) => setFormData({...formData, skill: e.target.value})}
-          onFocus={(e) => e.target.style.borderBottomColor = '#0ea5e9'}
+          onFocus={(e) => e.target.style.borderBottomColor = 'var(--accent-pink)'}
           onBlur={(e) => e.target.style.borderBottomColor = 'var(--border-color, #e2e8f0)'}
         />
       </div>

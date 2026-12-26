@@ -890,10 +890,17 @@ export default function ChatPanel(rawProps) {
               if (state === 'hidden') return null;
 
               return (
-                <div key={index} className="system-info-msg" style={{ alignSelf: 'center', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--accent-pink)', borderRadius: '6px', padding: '10px 14px', fontSize: '12px', color: 'var(--text-primary)', margin: '12px 0', maxWidth: '90%', textAlign: 'center', boxShadow: '0 2px 8px rgba(244, 114, 182, 0.15)' }}>
+                <div key={index} className="system-info-msg" style={{ alignSelf: 'center', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '10px 14px', fontSize: '12px', color: 'var(--text-primary)', margin: '12px 0', maxWidth: '90%', textAlign: 'center', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)' }}>
                   {state === 'prompt' && (
                     <>
-                      <div style={{ marginBottom: '10px', fontWeight: 'bold' }}>💡 {msg.content}</div>
+                      <div style={{ marginBottom: '10px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M9 18h6" />
+                          <path d="M10 22h4" />
+                          <path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2z" />
+                        </svg>
+                        <span>{msg.content}</span>
+                      </div>
                       <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
                         <button onClick={async () => {
                           setDecayStates(prev => ({ ...prev, [index]: 'loading' }));
@@ -929,7 +936,7 @@ export default function ChatPanel(rawProps) {
 
             if (msg.type === 'summarize_progress') {
               return (
-                <div key={index} className="system-info-msg" style={{ alignSelf: 'center', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--accent-pink)', borderRadius: '6px', padding: '10px 14px', fontSize: '12px', color: 'var(--text-primary)', margin: '12px 0', maxWidth: '90%', textAlign: 'center', boxShadow: '0 2px 8px rgba(244, 114, 182, 0.15)' }}>
+                <div key={index} className="system-info-msg" style={{ alignSelf: 'center', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--accent-pink)', borderRadius: '6px', padding: '10px 14px', fontSize: '12px', color: 'var(--text-primary)', margin: '12px 0', maxWidth: '90%', textAlign: 'center', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)' }}>
                   {msg.state === 'loading' && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center', color: 'var(--accent-pink)', fontWeight: 'bold' }}>
                       <svg style={{ animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite' }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
@@ -974,7 +981,7 @@ export default function ChatPanel(rawProps) {
                   margin: '12px 0',
                   maxWidth: '90%',
                   textAlign: 'center',
-                  boxShadow: '0 2px 8px rgba(244, 114, 182, 0.15)'
+                  boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)'
                 }}>
                   {msg.state === 'loading' && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center', color: 'var(--accent-pink)', fontWeight: 'bold' }}>
@@ -1007,11 +1014,15 @@ export default function ChatPanel(rawProps) {
                   borderRadius: '6px',
                   padding: '16px',
                   margin: '12px 0',
-                  boxShadow: '0 2px 8px rgba(244, 114, 182, 0.15)',
+                  boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
                   position: 'relative'
                 }}>
-                  <div style={{ position: 'absolute', top: '-10px', left: '16px', background: 'var(--accent-pink)', color: 'white', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 'bold' }}>
-                    📖 本地知识档案
+                  <div style={{ position: 'absolute', top: '-10px', left: '16px', background: 'var(--accent-pink)', color: 'white', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                    </svg>
+                    <span>本地知识档案</span>
                   </div>
                   <div style={{ marginBottom: '8px', fontSize: '12px', color: 'var(--text-secondary)', borderBottom: '1px solid var(--border-color)', paddingBottom: '4px' }}>
                     文件路径：{msg.path}
@@ -1024,8 +1035,11 @@ export default function ChatPanel(rawProps) {
             if (msg.type === 'plan_suggestion') {
               return (
                 <div key={index} className="system-info-msg plan-suggestion-card">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0, color: '#0284c7' }}>
-                    <path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h9A1.5 1.5 0 0 1 14 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-11zM4.5 4a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1h-7zm0 3a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1h-7zm0 3a.5.5 0 0 0 0 1h4.5a.5.5 0 0 0 0-1H4.5z" />
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="8" y1="13" x2="16" y2="13" />
+                    <line x1="8" y1="17" x2="13" y2="17" />
                   </svg>
                   <span style={{ flex: 1, textAlign: 'left' }}>{msg.content}</span>
                   <button
@@ -1059,9 +1073,16 @@ export default function ChatPanel(rawProps) {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '10px',
-                  boxShadow: '0 2px 8px rgba(244, 114, 182, 0.15)'
+                  boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)'
                 }}>
-                  <span>💡 {msg.content}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M9 18h6" />
+                      <path d="M10 22h4" />
+                      <path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2z" />
+                    </svg>
+                    <span>{msg.content}</span>
+                  </span>
                   <button
                     onClick={() => {
                       if (onSwitchAtmosphere) onSwitchAtmosphere('study');
@@ -1457,7 +1478,12 @@ export default function ChatPanel(rawProps) {
                 justifyContent: 'space-between'
               }}
             >
-              <span>⚡ Quick Commands</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+                <span>Quick Commands</span>
+              </span>
               <span style={{ fontSize: '10px', opacity: 0.7 }}>↑↓ 切换，Enter 选中</span>
             </div>
             <ul style={{ listStyle: 'none', margin: 0, padding: '4px 0', maxHeight: '320px', overflowY: 'auto' }}>
@@ -1475,7 +1501,7 @@ export default function ChatPanel(rawProps) {
                     gridTemplateColumns: '160px 1fr',
                     gap: '12px',
                     alignItems: 'center',
-                    backgroundColor: idx === activeCommandIndex ? 'rgba(244, 114, 182, 0.15)' : 'transparent',
+                    backgroundColor: idx === activeCommandIndex ? 'color-mix(in srgb, var(--accent-pink) 10%, transparent)' : 'transparent',
                     color: idx === activeCommandIndex ? 'var(--accent-pink)' : 'var(--text-primary)',
                     borderLeft: idx === activeCommandIndex ? '3px solid var(--accent-pink)' : '3px solid transparent',
                     transition: 'background-color 0.15s ease'
@@ -1585,7 +1611,11 @@ export default function ChatPanel(rawProps) {
                 zIndex: 10000
               }}
             >
-              <span>⚠️</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
               <span>{visionToast}</span>
             </div>
           )}

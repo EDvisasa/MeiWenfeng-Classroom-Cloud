@@ -2780,7 +2780,13 @@ export default function App() {
         {showCreateModal && (
           <div className="crop-modal-overlay" style={{ zIndex: 1010 }}>
             <div className="crop-modal-content" style={{ width: '450px', background: 'var(--bg-panel)', color: 'var(--text-primary)' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>➕ 新增 API 配置源</h3>
+              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                <span>新增 API 配置源</span>
+              </h3>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -2848,7 +2854,7 @@ export default function App() {
                       onChange={(e) => setNewConfigSupportsVision(e.target.checked)}
                       style={{ cursor: 'pointer' }}
                     />
-                    <span>📷 支持图片输入 (Vision)</span>
+                    <span>支持图片输入 (Vision)</span>
                   </label>
                 </div>
               </div>
@@ -2882,7 +2888,13 @@ export default function App() {
         {showRenameModal && (
           <div className="crop-modal-overlay" style={{ zIndex: 1010 }}>
             <div className="crop-modal-content" style={{ width: '400px', background: 'var(--bg-panel)', color: 'var(--text-primary)' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>✏️ 重命名 API 配置源</h3>
+              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+                <span>重命名 API 配置源</span>
+              </h3>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>

@@ -219,8 +219,17 @@ export default function SessionListPopover({
                   fontWeight: 600,
                 } : {}}
               >
-                <span className="session-title" style={isTrio ? { color: '#eab308' } : {}}>
-                  {isTrio ? '🍵 ' + s.title : s.title}
+                <span
+                  className="session-title"
+                  style={isTrio ? { color: 'var(--accent-pink)', display: 'inline-flex', alignItems: 'center', gap: '5px' } : {}}
+                >
+                  {isTrio && (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
+                      <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
+                    </svg>
+                  )}
+                  <span>{s.title}</span>
                 </span>
                 {!isTrio && (
                   <button
@@ -231,8 +240,10 @@ export default function SessionListPopover({
                     }}
                     title="删除"
                   >
-                    <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-                      <path d="M2 4h12v1H2V4zm2-2h8v1H4V2zm1 4h1v7H5V6zm4 0h1v7H9V6zM3 5h10l-1 10H4L3 5z" />
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                      <path d="M10 11v6M14 11v6" />
                     </svg>
                   </button>
                 )}

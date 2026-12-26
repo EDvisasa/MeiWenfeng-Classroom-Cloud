@@ -28,10 +28,10 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
 
   const getCategoryBadge = (folder) => {
     const lower = folder.toLowerCase();
-    if (lower.includes('reference') || lower.includes('docs')) return { label: '📚 知识引录 / Codex', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.12)' };
-    if (lower.includes('lesson') || lower.includes('course')) return { label: '📖 理论课时 / Lesson', color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)' };
-    if (lower.includes('sandbox') || lower.includes('exercise')) return { label: '💻 互动沙盒 / Sandbox', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.12)' };
-    return { label: '📄 档案资源 / File', color: '#64748b', bg: 'rgba(100, 116, 139, 0.12)' };
+    if (lower.includes('reference') || lower.includes('docs')) return { label: '知识引录 / Codex', color: 'var(--accent-pink)', bg: 'color-mix(in srgb, var(--accent-pink) 10%, transparent)' };
+    if (lower.includes('lesson') || lower.includes('course')) return { label: '理论课时 / Lesson', color: 'var(--text-primary)', bg: 'color-mix(in srgb, var(--text-secondary) 12%, transparent)' };
+    if (lower.includes('sandbox') || lower.includes('exercise')) return { label: '互动沙盒 / Sandbox', color: 'var(--text-primary)', bg: 'color-mix(in srgb, var(--text-secondary) 12%, transparent)' };
+    return { label: '档案资源 / File', color: 'var(--text-secondary)', bg: 'color-mix(in srgb, var(--text-secondary) 10%, transparent)' };
   };
 
   const badge = getCategoryBadge(folderName);
@@ -52,7 +52,7 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
       if (res.ok) {
         setSaveStatus({
           type: 'success',
-          message: '✨ 保存成功！RAG 向量库后台同步已触发'
+          message: '保存成功，RAG 向量库后台同步已触发'
         });
         if (onSaveSuccess) {
           onSaveSuccess(editedContent);
@@ -61,13 +61,13 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
         const errData = await res.json().catch(() => ({}));
         setSaveStatus({
           type: 'error',
-          message: `❌ 保存失败：${errData.detail || res.statusText}`
+          message: `保存失败：${errData.detail || res.statusText}`
         });
       }
     } catch (e) {
       setSaveStatus({
         type: 'error',
-        message: `❌ 网络请求出错：${e.message}`
+        message: `网络请求出错：${e.message}`
       });
     } finally {
       setIsSaving(false);
@@ -334,15 +334,22 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
                   fontWeight: mode === 'preview' ? '600' : '500',
                   fontSize: '13px',
                   boxShadow: mode === 'preview' ? '0 2px 6px rgba(0, 0, 0, 0.08)' : 'none',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px'
                 }}
               >
-                📖 效果预览
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <span>效果预览</span>
               </button>
               <button
                 onClick={() => setMode('edit')}
                 style={{
-                  padding: '6px 16px',
+                  padding: '6px 14px',
                   borderRadius: '7px',
                   border: 'none',
                   background: mode === 'edit' ? 'var(--modal-bg, #ffffff)' : 'transparent',
@@ -351,21 +358,28 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
                   fontWeight: mode === 'edit' ? '600' : '500',
                   fontSize: '13px',
                   boxShadow: mode === 'edit' ? '0 2px 6px rgba(0, 0, 0, 0.08)' : 'none',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px'
                 }}
               >
-                ✏️ 源码编辑
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+                <span>源码编辑</span>
               </button>
             </div>
 
             <button
               title="关闭窗口"
+              aria-label="关闭窗口"
               onClick={onClose}
               style={{
                 background: 'transparent',
                 border: '1px solid transparent',
                 color: 'var(--modal-text-muted, #64748b)',
-                fontSize: '16px',
                 cursor: 'pointer',
                 width: '32px',
                 height: '32px',
@@ -384,7 +398,10 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
                 e.currentTarget.style.color = 'var(--modal-text-muted, #64748b)';
               }}
             >
-              ✕
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
             </button>
           </div>
         </div>
@@ -496,17 +513,25 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
                   borderRadius: '8px',
                   border: 'none',
                   background: isSaving || editedContent === (fileData.content || '')
-                    ? 'rgba(59, 130, 246, 0.4)'
-                    : '#3b82f6',
+                    ? 'color-mix(in srgb, var(--accent-pink) 42%, transparent)'
+                    : 'var(--accent-pink)',
                   color: '#ffffff',
                   cursor: isSaving || editedContent === (fileData.content || '') ? 'not-allowed' : 'pointer',
                   fontWeight: '600',
                   fontSize: '13px',
-                  boxShadow: isSaving || editedContent === (fileData.content || '') ? 'none' : '0 4px 12px rgba(59, 130, 246, 0.35)',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                  boxShadow: 'none',
+                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
                 }}
               >
-                {isSaving ? '正在保存...' : '💾 保存修改'}
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                  <polyline points="17 21 17 13 7 13 7 21" />
+                  <polyline points="7 3 7 8 15 8" />
+                </svg>
+                <span>{isSaving ? '正在保存...' : '保存修改'}</span>
               </button>
             )}
           </div>

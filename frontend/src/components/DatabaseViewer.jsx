@@ -221,7 +221,7 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
         {!embedded && (
         <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-secondary)', flexShrink: 0 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px' }}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" style={{ verticalAlign: 'middle' }}><path d="M14 3c0 1.1-2.7 2-6 2S2 4.1 2 3s2.7-2 6-2 6 .9 6 2zm0 4c0 1.1-2.7 2-6 2S2 8.1 2 7V5c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm0 4c0 1.1-2.7 2-6 2S2 12.1 2 11V9c.8.6 2.3 1 4 1s3.2-.4 4-1v2zm-6 4c-3.3 0-6-.9-6-2v-2c.8.6 2.3 1 4 1s3.2-.4 4-1v2c0 1.1-2.7 2-6 2z"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: 'middle' }} aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
             内置数据库查看器 (只读)
           </h3>
           <button 
@@ -265,7 +265,7 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                     alignItems: 'center'
                   }}
                 >
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" style={{ marginRight: '6px', flexShrink: 0 }}><path d="M1 3h14v10H1V3zm2 2v2h3V5H3zm5 0v2h5V5H8zM3 8v3h3V8H3zm5 0v3h5V8H8z"/></svg>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px', flexShrink: 0 }} aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
                   {t}
                 </div>
               ))}
@@ -294,11 +294,11 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
             title={isSidebarCollapsed ? "展开数据表列表" : "收起数据表列表"}
             aria-label={isSidebarCollapsed ? "展开数据表列表" : "收起数据表列表"}
           >
-            <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               {isSidebarCollapsed ? (
-                <path fillRule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                <polyline points="9 18 15 12 9 6" />
               ) : (
-                <path fillRule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+                <polyline points="15 18 9 12 15 6" />
               )}
             </svg>
           </button>
@@ -311,8 +311,8 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
               <div className="db-toolbar-left">
                 {/* 桌面端：数据表名称徽章（主） */}
                 <div className="db-table-title-badge">
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="db-title-icon">
-                    <path d="M1 3h14v10H1V3zm2 2v2h3V5H3zm5 0v2h5V5H8zM3 8v3h3V8H3zm5 0v3h5V8H8z"/>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="db-title-icon" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>
                   </svg>
                   <span className="db-desktop-table-title">{selectedTable || '请选择数据表'}</span>
                 </div>
@@ -334,9 +334,8 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                   <>
                     <span className="db-toolbar-divider" />
                     <div className="db-toolbar-tip">
-                      <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0, opacity: 0.65 }}>
-                        <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                        <path d="m8.93 6.588-2.29.287-.082.38.45.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.176-.492.246-.686.246-.275 0-.375-.193-.304-.533L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, opacity: 0.65 }} aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
                       </svg>
                       <span>点击单元格原地展开 / 拖拽右下角拉伸</span>
                     </div>
@@ -353,9 +352,8 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                   title={loading ? '刷新中...' : '刷新当前表（点击单元格可原地展开）'}
                   aria-label="刷新当前表"
                 >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0, animation: loading ? 'spin 1s linear infinite' : undefined }}>
-                    <path fillRule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
-                    <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, animation: loading ? 'spin 1s linear infinite' : undefined }} aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
                   </svg>
                   {!embedded && <span>{loading ? '刷新中...' : '刷新'}</span>}
                 </button>
@@ -368,9 +366,9 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                 {filterCaps.has_keyword && (
                   <div className={`db-filter-field db-filter-keyword${embedded ? ' embedded' : ''}`}>
                     {!embedded && (
-                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <circle cx="7" cy="7" r="4.8" />
-                        <path d="M10.7 10.7L14 14" />
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
                       </svg>
                     )}
                     <input
@@ -694,8 +692,8 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                   title="上一页"
                   aria-label="上一页"
                 >
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                    <path fillRule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6"/>
                   </svg>
                   <span className="db-pagination-btn-text">上一页</span>
                 </button>
@@ -713,8 +711,8 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                   aria-label="下一页"
                 >
                   <span className="db-pagination-btn-text">下一页</span>
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                    <path fillRule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"/>
                   </svg>
                 </button>
               </div>

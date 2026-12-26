@@ -104,17 +104,17 @@ export default function BashApprovalCard({ pendingApproval, onApprove, onReject 
             padding: '6px 16px',
             borderRadius: '6px',
             border: 'none',
-            background: '#0066ff',
+            background: 'var(--accent-pink)',
             color: '#ffffff',
             fontSize: '13px',
             fontWeight: '600',
             cursor: timeLeft === 0 ? 'not-allowed' : 'pointer',
             opacity: timeLeft === 0 ? 0.5 : 1,
-            boxShadow: '0 2px 4px rgba(0, 102, 255, 0.2)',
-            transition: 'background 0.2s, opacity 0.2s'
+            boxShadow: 'none',
+            transition: 'opacity 0.2s'
           }}
-          onMouseOver={(e) => !(timeLeft === 0) && (e.currentTarget.style.background = '#0052cc')}
-          onMouseOut={(e) => !(timeLeft === 0) && (e.currentTarget.style.background = '#0066ff')}
+          onMouseOver={(e) => !(timeLeft === 0) && (e.currentTarget.style.opacity = '0.9')}
+          onMouseOut={(e) => !(timeLeft === 0) && (e.currentTarget.style.opacity = '1')}
         >
           <Check size={14} /> 允许执行
         </button>
