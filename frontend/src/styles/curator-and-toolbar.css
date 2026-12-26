@@ -1061,9 +1061,42 @@
 }
 
 .theme-dark .shortcuts-popover {
-  background: rgba(26, 28, 34, 0.92);
+  background: rgba(26, 28, 34, 0.96);
   border-color: rgba(255, 255, 255, 0.11);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44);
+}
+
+.theme-paper .shortcuts-popover {
+  background: #faf6ee;
+  border-color: var(--border-color);
+}
+
+.command-list-popover {
+  background-color: #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.theme-paper .command-list-popover {
+  background-color: #faf6ee;
+  box-shadow: 0 10px 28px rgba(62, 46, 30, 0.12), 0 2px 6px rgba(62, 46, 30, 0.05);
+}
+
+.theme-dark .command-list-popover {
+  background-color: #1a1c22;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+}
+
+.command-list-scroll {
+  scrollbar-width: none;
+}
+
+.command-list-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.command-list-popover .command-item:hover:not(.active) {
+  background-color: color-mix(in srgb, var(--text-primary) 5%, transparent) !important;
 }
 
 .shortcuts-popover-header {

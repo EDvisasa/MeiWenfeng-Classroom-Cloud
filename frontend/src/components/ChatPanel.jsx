@@ -1460,38 +1460,36 @@ export default function ChatPanel(rawProps) {
               position: 'absolute',
               bottom: '100%',
               marginBottom: '8px',
-              left: '24px',
-              maxWidth: '640px',
-              width: 'calc(100% - 48px)',
-              backgroundColor: 'var(--bg-secondary)',
+              left: '16px',
+              maxWidth: '560px',
+              width: 'calc(100% - 32px)',
               border: '1px solid var(--border-color)',
-              borderRadius: '8px',
+              borderRadius: '11px',
               zIndex: 9999,
-              boxShadow: 'var(--shadow-lg)',
               overflow: 'hidden'
             }}
           >
             <div
               style={{
-                padding: '8px 14px',
+                padding: '8px 12px',
                 fontSize: '11px',
                 color: 'var(--text-secondary)',
                 borderBottom: '1px solid var(--border-color)',
-                fontWeight: 'bold',
+                fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between'
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                 </svg>
                 <span>Quick Commands</span>
               </span>
-              <span style={{ fontSize: '10px', opacity: 0.7 }}>↑↓ 切换，Enter 选中</span>
+              <span style={{ fontSize: '10.5px', opacity: 0.65, fontWeight: 400 }}>↑↓ / Enter</span>
             </div>
-            <ul style={{ listStyle: 'none', margin: 0, padding: '4px 0', maxHeight: '320px', overflowY: 'auto' }}>
+            <ul className="command-list-scroll" style={{ listStyle: 'none', margin: 0, padding: '6px', maxHeight: '300px', overflowY: 'auto' }}>
               {filteredCommands.map((item, idx) => (
                 <li
                   key={item.cmd}
@@ -1499,20 +1497,20 @@ export default function ChatPanel(rawProps) {
                   onClick={() => selectCommand(item)}
                   className={`command-item ${idx === activeCommandIndex ? 'active' : ''}`}
                   style={{
-                    padding: '9px 14px',
-                    fontSize: '13px',
+                    padding: '7px 10px',
+                    borderRadius: '7px',
+                    fontSize: '12.5px',
                     cursor: 'pointer',
                     display: 'grid',
-                    gridTemplateColumns: '160px 1fr',
-                    gap: '12px',
+                    gridTemplateColumns: '124px 1fr',
+                    gap: '10px',
                     alignItems: 'center',
                     backgroundColor: idx === activeCommandIndex ? 'color-mix(in srgb, var(--accent-pink) 10%, transparent)' : 'transparent',
                     color: idx === activeCommandIndex ? 'var(--accent-pink)' : 'var(--text-primary)',
-                    borderLeft: idx === activeCommandIndex ? '3px solid var(--accent-pink)' : '3px solid transparent',
-                    transition: 'background-color 0.15s ease'
+                    transition: 'background-color 0.14s ease, color 0.14s ease'
                   }}
                 >
-                  <span style={{ fontWeight: '600', fontFamily: 'monospace' }}>{item.cmd}</span>
+                  <span style={{ fontWeight: 600, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '12px' }}>{item.cmd}</span>
                   <span style={{
                     fontSize: '12px',
                     color: idx === activeCommandIndex ? 'var(--text-primary)' : 'var(--text-secondary)',
