@@ -840,4 +840,28 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
     expect(screen.getByRole('button', { name: '导出 SVG' })).toBeInTheDocument();
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
+
+  it('17. Refreshes file tree on manual refresh button click and on classroom:materials-updated event', async () => {
+    render(<KnowledgeLibraryModal isOpen={true} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('0001-React基础')).toBeInTheDocument();
+    });
+
+    const initialTreeCalls = global.fetch.mock.calls.filter(([u]) => String(u).includes('/api/chat/materials/tree')).length;
+
+    // Manual far-right refresh button
+    fireEvent.click(screen.getByRole('button', { name: '刷新文件目录' }));
+    await waitFor(() => {
+      const afterManual = global.fetch.mock.calls.filter(([u]) => String(u).includes('/api/chat/materials/tree')).length;
+      expect(afterManual).toBeGreaterThan(initialTreeCalls);
+    });
+
+    const beforeEvent = global.fetch.mock.calls.filter(([u]) => String(u).includes('/api/chat/materials/tree')).length;
+    window.dispatchEvent(new CustomEvent('classroom:materials-updated'));
+    await waitFor(() => {
+      const afterEvent = global.fetch.mock.calls.filter(([u]) => String(u).includes('/api/chat/materials/tree')).length;
+      expect(afterEvent).toBeGreaterThan(beforeEvent);
+    });
+  });
 });

@@ -82,6 +82,20 @@ function loadMermaid() {
   return mermaidModulePromise;
 }
 
+const SVG_CACHE = new Map();
+const MAX_SVG_CACHE_ENTRIES = 80;
+
+function setCachedSvg(key, svg) {
+  if (!key || !svg) return;
+  if (SVG_CACHE.has(key)) {
+    SVG_CACHE.delete(key);
+  } else if (SVG_CACHE.size >= MAX_SVG_CACHE_ENTRIES) {
+    const oldestKey = SVG_CACHE.keys().next().value;
+    if (oldestKey !== undefined) SVG_CACHE.delete(oldestKey);
+  }
+  SVG_CACHE.set(key, svg);
+}
+
 let inlineRenderCounter = 0;
 export async function renderMermaidToSvg(code, themeMode = detectThemeMode(), { htmlLabels = true } = {}) {
   const trimmed = String(code || '').trim();
@@ -99,15 +113,18 @@ export async function renderMermaidToSvg(code, themeMode = detectThemeMode(), { 
   return result?.svg || '';
 }
 
-const MermaidBlock = ({ code = '' }) => {
+const MermaidBlock = React.memo(({ code = '' }) => {
   const rawId = useId();
   const safeId = `mermaid_${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const [svgHtml, setSvgHtml] = useState('');
+  const [themeMode, setThemeMode] = useState(() => detectThemeMode());
+  const trimmedCode = String(code || '').trim();
+  const cacheKey = trimmedCode ? `${themeMode}::${trimmedCode}` : '';
+  const [svgHtml, setSvgHtml] = useState(() => (cacheKey ? SVG_CACHE.get(cacheKey) || '' : ''));
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [themeMode, setThemeMode] = useState(() => detectThemeMode());
   const renderSeqRef = useRef(0);
+  const hasRenderedOnceRef = useRef(Boolean(cacheKey && SVG_CACHE.has(cacheKey)));
 
   // Observe theme changes on .app-container
   useEffect(() => {
@@ -123,17 +140,24 @@ const MermaidBlock = ({ code = '' }) => {
   }, []);
 
   useEffect(() => {
-    const trimmed = String(code || '').trim();
-    if (!trimmed) {
+    if (!trimmedCode) {
       setSvgHtml('');
       setErrorMsg('');
-      return;
+      return undefined;
+    }
+
+    const cached = SVG_CACHE.get(cacheKey);
+    if (cached) {
+      setSvgHtml(cached);
+      setErrorMsg('');
+      hasRenderedOnceRef.current = true;
+      return undefined;
     }
 
     let cancelled = false;
     const seq = ++renderSeqRef.current;
 
-    (async () => {
+    const runRender = async () => {
       try {
         const mermaid = await loadMermaid();
         mermaid.initialize({
@@ -144,9 +168,14 @@ const MermaidBlock = ({ code = '' }) => {
           flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
         });
         const renderId = `${safeId}_${seq}`;
-        const result = await mermaid.render(renderId, trimmed);
+        const result = await mermaid.render(renderId, trimmedCode);
+        const renderedSvg = result?.svg || '';
         if (!cancelled && seq === renderSeqRef.current) {
-          setSvgHtml(result?.svg || '');
+          if (renderedSvg) {
+            setCachedSvg(cacheKey, renderedSvg);
+            setSvgHtml(renderedSvg);
+            hasRenderedOnceRef.current = true;
+          }
           setErrorMsg('');
         }
       } catch (err) {
@@ -155,12 +184,22 @@ const MermaidBlock = ({ code = '' }) => {
           setErrorMsg(err?.message ? String(err.message) : '语法解析失败');
         }
       }
-    })();
+    };
 
+    // First mount renders immediately; subsequent live edits/streaming debounce gently to prevent flicker
+    if (!hasRenderedOnceRef.current) {
+      runRender();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = setTimeout(runRender, 150);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [code, themeMode, safeId]);
+  }, [trimmedCode, cacheKey, themeMode, safeId]);
 
   useEffect(() => {
     if (!lightboxOpen) return undefined;
@@ -319,6 +358,6 @@ const MermaidBlock = ({ code = '' }) => {
       )}
     </>
   );
-};
+});
 
 export default MermaidBlock;

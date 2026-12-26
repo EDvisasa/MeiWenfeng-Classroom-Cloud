@@ -48,6 +48,7 @@ class TagStreamInterceptor:
         self.current_tag_name = ""
         self.intercepted_data = {}   # 保存所有被拦截的数据，包括多次出现的标签
         self.clean_text_accumulated = "" # 积累最终的纯净文本
+        self.memory_text_accumulated = "" # ISSUE-106: 仅积累最终面向用户轮次的纯净文本，调工具前的过渡自语在 tool_start/tool_end 时重置
 
         # 动态接收需要拦截的标签列表
         self.target_tags = set(target_tags) if target_tags else set()
@@ -59,6 +60,7 @@ class TagStreamInterceptor:
         res = self.buffer
         self.buffer = ""
         self.clean_text_accumulated += res
+        self.memory_text_accumulated += res
         return res
 
     def process_chunk(self, chunk: Union[str, Dict[str, Any]]) -> Generator[Union[str, Dict[str, Any]], None, None]:
@@ -71,6 +73,9 @@ class TagStreamInterceptor:
                     if not self.buffer.startswith("<") and not self.buffer.startswith("["):
                          safe_text = self._flush_buffer_safe()
                          if safe_text: yield safe_text
+                # ISSUE-106: 工具调用发生时重置记忆落库缓冲，避免调工具前的中间过渡推理混入 L0 长期记忆
+                if chunk.get("type") in ("tool_start", "tool_end", "tool_output"):
+                    self.memory_text_accumulated = ""
                 yield chunk
                 return
             else:
@@ -169,6 +174,7 @@ class TagStreamInterceptor:
                                     self.current_tag_name = ""
             else:
                 self.clean_text_accumulated += char
+                self.memory_text_accumulated += char
                 if is_dict:
                     # 复制原有的字典结构并替换文本，防止丢失原本的附加信息（如 id 等）
                     out_dict = dict(chunk)
@@ -483,8 +489,9 @@ class ResponsePipeline:
                 logger.warning(f"Production DB protection active: skipping memory persistence for test session '{self.session_id}' (dry_run={self.dry_run})")
                 return emitted_hints
             
-            # 清理长程记忆：剔除所有心理活动和思考标签，节约向量数据库和摘要时的上下文Token
-            memory_clean_text = clean_memory_text(clean_text)
+            # 清理长程记忆：剔除所有心理活动和思考标签，且优先使用调工具后的最终面向用户文本 (ISSUE-106)
+            memory_source_text = (self.interceptor.memory_text_accumulated or "").strip() or clean_text
+            memory_clean_text = clean_memory_text(memory_source_text)
             
             time_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             memory_content = f"【对话记录 ({time_str})】\n用户：{self.original_user_msg}\n媚吻锋：{memory_clean_text}"

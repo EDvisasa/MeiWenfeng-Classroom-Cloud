@@ -1945,7 +1945,7 @@
 
 /* 内嵌精简顶栏：去掉冗余大标题和关闭按钮，保留一行利落课题选择 */
 .kl-embedded-header {
-  padding: 8px 12px !important;
+  padding: 8px 14px !important;
   min-height: 40px !important;
   background: transparent !important;
   border-bottom: 1px solid var(--border-color) !important;

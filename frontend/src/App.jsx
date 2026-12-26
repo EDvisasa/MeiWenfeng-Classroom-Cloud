@@ -1819,6 +1819,7 @@ export default function App() {
     } finally {
       setIsStreaming(false);
       abortControllerRef.current = null;
+      window.dispatchEvent(new CustomEvent('classroom:materials-updated'));
       // Bug1 修复：无论正常/异常/中断，都确保 running 状态的 block 被标记为 done
       // 防止 Thinking 黄灯在任何情况下永久不灭
       setMessages(prev => prev.map(msg => {

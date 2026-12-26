@@ -2262,3 +2262,18 @@ domain: project-planning
   - [x] 前端单测与 `vite build` 全绿。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `npm --prefix frontend test -- --run src/components/KnowledgeLibraryModal.test.jsx; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`
+
+### <a id="issue-106"></a>[ISSUE-106] 阻断多轮工具调用中的英文思维链泄漏至 L0 `memory_logs`
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为查看记忆数据库与依赖长期记忆的用户，我希望多轮工具调用时，模型的英文思维链（`reasoning_content`）绝不会被裸拼回下一轮 `assistant_msg["content"]` 诱发模型把推理吐进正文，且调工具前的中间过渡自语不会混入 L0 `memory_logs` 与向量库，确保记忆库只记录最终面向用户的纯净回复。
+- **Affected Files**:
+  - [`backend/services/stream_parser.py`](file:///d:/MeiWenfeng-Classroom/backend/services/stream_parser.py) *(`full_content` 仅累计 `chunk_type == "text"`，严禁将 `thinking` 拼入回传给模型的 `assistant_msg["content"]`)*
+  - [`backend/services/response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py) *(`TagStreamInterceptor` 维护独立的 `memory_text_accumulated`，遇到 `tool_start` / `tool_end` 事件时重置，确保 L0 `memory_logs` 与 RAG 仅持久化最终回答轮次)*
+  - [`backend/tests/test_stream_parser_and_memory_isolation.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_stream_parser_and_memory_isolation.py) *(新增 TDD 单测验证思维链隔离与 L0 记忆落库隔离)*
+- **Acceptance Criteria**:
+  - [x] `StreamParser.process_chunk` 透传 `thinking` 事件给前端展示，但绝不将其拼入 `full_content` / `get_clean_content()`；
+  - [x] 多轮工具调用中，调工具前输出的任何过渡文本（无论中英文）不会混入最终写入 `memory_logs` 与 RAG 的 `memory_clean_text`；
+  - [x] 无工具调用的普通轮次行为 100% 保持不变；
+  - [x] 后端相关单测全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_stream_parser_and_memory_isolation.py backend/tests/test_context_manager.py -q`

@@ -58,4 +58,21 @@ describe('MermaidBlock (ISSUE-103)', () => {
     });
     expect(screen.getByText(/A -->/)).toBeInTheDocument();
   });
+
+  it('serves cached SVG synchronously on remount without re-invoking mermaid.render', async () => {
+    const code = 'flowchart TD\n  X[缓存命中] --> Y[零闪动]';
+    const { unmount } = render(<MermaidBlock code={code} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('rendered-mermaid-svg')).toBeInTheDocument();
+    });
+    expect(mockRender).toHaveBeenCalledTimes(1);
+
+    unmount();
+    render(<MermaidBlock code={code} />);
+
+    // Synchronously available on first paint with zero extra mermaid.render call
+    expect(screen.getByTestId('rendered-mermaid-svg')).toBeInTheDocument();
+    expect(mockRender).toHaveBeenCalledTimes(1);
+  });
 });

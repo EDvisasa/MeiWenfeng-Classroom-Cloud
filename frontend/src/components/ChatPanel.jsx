@@ -708,8 +708,8 @@ export default function ChatPanel(rawProps) {
     el.style.overflowY = scrollHeight > maxH ? 'auto' : 'hidden';
   }, [inputText, inputRef]);
 
-  // 自定义 Markdown 渲染组件
-  const MarkdownComponents = {
+  // 自定义 Markdown 渲染组件（必须 useMemo 稳定引用，避免打字/流式吐字时卸载重挂载 MermaidBlock 导致闪动）
+  const MarkdownComponents = React.useMemo(() => ({
     // 覆盖斜体渲染，保持粉色动作文本效果
     em: ({ node, ...props }) => <span className="action-text" {...props} />,
     // 覆盖代码块渲染，支持语法高亮与 Mermaid 知识框图
@@ -742,7 +742,7 @@ export default function ChatPanel(rawProps) {
         <table className="markdown-table" {...props} />
       </div>
     )
-  };
+  }), [theme]);
 
   const renderNormalizedBlocks = (blocks, { isUser = false } = {}) => {
     const activeRemarkPlugins = isUser ? userRemarkPlugins : remarkPlugins;

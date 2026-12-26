@@ -130,6 +130,13 @@ const Icons = {
       <path d="M7.5 12h9.3" />
       <path d="M7.5 12h4.2c1.4 0 1.8 6 5.1 6" />
     </svg>
+  ),
+  Refresh: () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="23 4 23 10 17 10" />
+      <polyline points="1 20 1 14 7 14" />
+      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+    </svg>
   )
 };
 
@@ -900,6 +907,28 @@ const KnowledgeLibraryModal = ({
     }
   }, [isOpen, currentCourseId, initialCourseId, initialFilePath, initialMode, isDrafting, fetchCourses, fetchTree, activeWorkbenchView, fetchCourseLdrs, fetchCuratorRuns, loadFileContent]);
 
+  const [isRefreshingTree, setIsRefreshingTree] = useState(false);
+
+  const handleManualRefreshTree = useCallback(async () => {
+    if (isRefreshingTree) return;
+    setIsRefreshingTree(true);
+    try {
+      await fetchTree(currentCourseId);
+    } finally {
+      setIsRefreshingTree(false);
+    }
+  }, [currentCourseId, fetchTree, isRefreshingTree]);
+
+  // Event-driven silent auto-refresh when AI writes files or user saves lesson summary
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onMaterialsUpdated = () => {
+      fetchTree(currentCourseId);
+    };
+    window.addEventListener('classroom:materials-updated', onMaterialsUpdated);
+    return () => window.removeEventListener('classroom:materials-updated', onMaterialsUpdated);
+  }, [isOpen, currentCourseId, fetchTree]);
+
   // Handle course switch inside modal (display-only, does not alter external course state)
   const handleCourseChange = (e) => {
     const nextCourseId = e.target.value;
@@ -1171,12 +1200,25 @@ const KnowledgeLibraryModal = ({
             )}
           </div>
 
-          <div className="kl-header-right">
+          <div className="kl-header-right" style={{ marginLeft: 'auto' }}>
             {isDrafting && (
               <div className="kl-draft-lock-badge" title="当前课程处于目标拟定期，档案库处于只读锁定保护">
                 <Icons.Lock />
                 <span>{showEmbeddedHeaderOnly ? '只读锁定' : '目标拟定期 · 只读锁定'}</span>
               </div>
+            )}
+            {!hideFileTreeSidebar && (
+              <button
+                type="button"
+                className="kl-icon-action-btn"
+                onClick={handleManualRefreshTree}
+                disabled={isRefreshingTree}
+                title="刷新文件目录"
+                aria-label="刷新文件目录"
+                style={{ opacity: isRefreshingTree ? 0.5 : 1 }}
+              >
+                <Icons.Refresh />
+              </button>
             )}
             {!showEmbeddedHeaderOnly && (
               <button

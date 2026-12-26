@@ -42,8 +42,12 @@ class StreamParser:
                     self.tool_calls_accumulator[idx]["function"]["arguments"] += func["arguments"]
             return None # Do not yield tool calls chunks directly
             
-        if chunk_type in ["text", "thinking"]:
+        if chunk_type == "text":
             self.full_content += chunk.get("text", "")
+            return chunk
+
+        if chunk_type == "thinking":
+            # ISSUE-106: forward thinking to UI SSE stream, but NEVER mix reasoning_content into assistant_msg content
             return chunk
             
         # Yield retry status or other internal chunks unmodified

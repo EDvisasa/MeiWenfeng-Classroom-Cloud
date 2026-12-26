@@ -199,6 +199,7 @@ export const LessonSummaryDraftBlock = ({ block, markdownComponents }) => {
       if (res.ok) {
         const data = await res.json();
         setSavedPath(data.path || 'Lessons/');
+        window.dispatchEvent(new CustomEvent('classroom:materials-updated'));
       } else {
         const err = await res.json().catch(() => ({}));
         setErrorMsg(err.detail || '写入失败');
