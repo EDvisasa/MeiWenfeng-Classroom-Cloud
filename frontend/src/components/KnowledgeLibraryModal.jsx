@@ -4,6 +4,8 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { API_BASE } from '../config';
 import { remarkPlugins, rehypePlugins } from '../utils/markdownPlugins';
+import MermaidBlock from './chat/MermaidBlock';
+import MarkmapViewer from './MarkmapViewer';
 
 // Pure SVG Icons (Strictly Zero Emoji)
 const Icons = {
@@ -116,6 +118,17 @@ const Icons = {
       <path d="M10 11v6" />
       <path d="M14 11v6" />
       <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+    </svg>
+  ),
+  Mindmap: () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="5" cy="12" r="2.5" />
+      <circle cx="19" cy="6" r="2.2" />
+      <circle cx="19" cy="12" r="2.2" />
+      <circle cx="19" cy="18" r="2.2" />
+      <path d="M7.5 12h4.2c1.4 0 1.8-6 5.1-6" />
+      <path d="M7.5 12h9.3" />
+      <path d="M7.5 12h4.2c1.4 0 1.8 6 5.1 6" />
     </svg>
   )
 };
@@ -1957,7 +1970,18 @@ const KnowledgeLibraryModal = ({
                   <div className="kl-toolbar-actions">
                     {embedded ? (
                       <>
-                        {mode === 'preview' && !isDrafting && !isReadOnlyFile && (
+                        {!isReadOnlyFile && !previewCodeLang && mode !== 'edit' && (
+                          <button
+                            type="button"
+                            className={`kl-icon-action-btn${mode === 'mindmap' ? ' active' : ''}`}
+                            onClick={() => setMode(mode === 'mindmap' ? 'preview' : 'mindmap')}
+                            title={mode === 'mindmap' ? '返回文档预览' : '思维导图视图'}
+                            aria-label="思维导图视图"
+                          >
+                            <Icons.Mindmap />
+                          </button>
+                        )}
+                        {(mode === 'preview' || mode === 'mindmap') && !isDrafting && !isReadOnlyFile && (
                           <button
                             type="button"
                             className="kl-icon-action-btn"
@@ -2013,6 +2037,16 @@ const KnowledgeLibraryModal = ({
                           >
                             <Icons.Eye /> 预览
                           </button>
+                          {!isReadOnlyFile && !previewCodeLang && (
+                            <button
+                              type="button"
+                              className={`kl-seg-btn ${mode === 'mindmap' ? 'active' : ''}`}
+                              onClick={() => setMode('mindmap')}
+                              title="将当前 Markdown 展开为交互式思维导图"
+                            >
+                              <Icons.Mindmap /> 导图
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={`kl-seg-btn ${mode === 'edit' ? 'active' : ''}`}
@@ -2080,7 +2114,12 @@ const KnowledgeLibraryModal = ({
 
                 {/* Content View Area */}
                 <div className="kl-content-container">
-                  {mode === 'preview' ? (
+                  {mode === 'mindmap' && !isReadOnlyFile && !previewCodeLang ? (
+                    <MarkmapViewer
+                      markdown={editedContent}
+                      title={activeRawFileName || '知识导图'}
+                    />
+                  ) : mode === 'preview' ? (
                     <article className="kl-markdown-preview">
                       <ReactMarkdown
                         remarkPlugins={remarkPlugins}
@@ -2097,6 +2136,10 @@ const KnowledgeLibraryModal = ({
                           ),
                           code({ node, inline, className, children, ...props }) {
                             const match = /language-(\w+)/.exec(className || '');
+                            const rawCode = String(children).replace(/\n$/, '');
+                            if (!inline && match && match[1].toLowerCase() === 'mermaid') {
+                              return <MermaidBlock code={rawCode} />;
+                            }
                             return !inline && match ? (
                               <div className="kl-code-block-wrapper">
                                 <SyntaxHighlighter
@@ -2113,7 +2156,7 @@ const KnowledgeLibraryModal = ({
                                   }}
                                   {...props}
                                 >
-                                  {String(children).replace(/\n$/, '')}
+                                  {rawCode}
                                 </SyntaxHighlighter>
                               </div>
                             ) : (

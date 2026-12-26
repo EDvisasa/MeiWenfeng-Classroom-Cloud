@@ -2209,3 +2209,56 @@ domain: project-planning
   - [x] 前端全量单测与构建全绿。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `npm --prefix frontend test -- --run; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`
+
+### <a id="issue-103"></a>[ISSUE-103] 全局 Markdown 渲染层接入 `Mermaid`（三套主题适配、悬浮极简工具条与语法容错）
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为在聊天流、知识档案库与文档预览中研读课程内容的用户，我希望所有 ```` ```mermaid ```` 代码块都能自动渲染为符合当前界面主题气质（冷白极简 / 暖米纸书卷 / 深石板暗色）的矢量知识框图，并支持悬浮查看全屏、复制源码与导出 SVG；当手动编辑出现语法错误时温和提示而不白屏。
+- **Affected Files**:
+  - [`frontend/package.json`](file:///d:/MeiWenfeng-Classroom/frontend/package.json) *(引入 `mermaid` 依赖并做动态按需加载，避免拖慢首屏)*
+  - [`frontend/src/components/chat/MermaidBlock.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/chat/MermaidBlock.jsx) *(新建可复用 Mermaid 渲染组件：读取当前主题 CSS 变量、悬浮线框工具条「全屏/复制源码/导出 SVG」、语法报错优雅降级)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) *(Markdown `code` 渲染器识别 `language-mermaid` 并挂载 `MermaidBlock`)*
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) *(知识档案库 Markdown 预览区同步支持 `MermaidBlock`)*
+  - [`frontend/src/components/PreviewEditModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/PreviewEditModal.jsx) *(文档预览弹窗同步支持 `MermaidBlock`)*
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(克制书卷风框图容器、悬浮线框操作条、全屏灯箱与报错提示样式)*
+- **Acceptance Criteria**:
+  - [x] 聊天流、知识档案库、文档预览弹窗中的 ```` ```mermaid ```` 均能正确渲染为 SVG 框图，且动态按需加载不阻塞首屏；
+  - [x] 切换「冷白极简 / 暖米纸书卷 / 深石板暗色」主题时，框图底色、节点描边、文字色与强调色自动对齐，无硬编码高饱和默认色；
+  - [x] 悬停框图时显示克制线框工具条（放大全屏、复制源码、导出 SVG），未悬停时保持阅读洁净；
+  - [x] 语法错误时展示温和错误提示与原始代码，绝不白屏或崩溃；
+  - [x] 前端单测与 `vite build` 全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`
+
+### <a id="issue-104"></a>[ISSUE-104] 结课知识梳理卡（`<lesson_summary_draft>`）升级为「主动回忆填空 + 实时编辑看图」工作流
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为每上完一节课希望亲手整理知识框图以加深记忆的学习者，我希望在三步结课节奏的第 2 步中，导师生成的本讲知识梳理卡自带带 1~2 处留白节点（主动回忆填空）的 Mermaid 知识框图，并能在卡片内直接切换「预览 / 分屏 / 编辑」边改文本边实时看图，确认无误后将我修订后的最终稿一键写入本讲笔记的 `USER_OWNED`（人类主权区）。
+- **Affected Files**:
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py) *(在 `<active_lesson_context>` 第 2 步结课梳理规范中，引导导师在 `<lesson_summary_draft>` 内产出简洁 Mermaid 知识框图，并保留 1~2 处 `[待补全: ...]` 主动回忆留白节点)*
+  - [`frontend/src/components/chat/MessageBlocks.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/chat/MessageBlocks.jsx) *(将 `LessonSummaryDraftBlock` 升级为可编辑态：支持 `预览 / 编辑`（宽屏支持 `分屏`）实时编辑 Markdown 与 Mermaid 文本，点击写入时提交用户修订后的 `draftText` 至 `/api/chat/course/lesson/user_summary`)*
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(单层细线分隔的卡片头部切换胶囊、等宽简洁编辑框与实时预览分栏样式)*
+  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx) *(补充梳理卡编辑后写入 `USER_OWNED` 提交修订稿的单测)*
+- **Acceptance Criteria**:
+  - [x] 后端第 2 步结课提示词明确引导导师在 `<lesson_summary_draft>` 内附带简洁 Mermaid 框图并留出 1~2 个主动回忆填空节点；
+  - [x] `LessonSummaryDraftBlock` 支持原地切换到编辑或分屏模式，修改文本后右侧/下方实时重绘 Mermaid 框图；
+  - [x] 点击「写入本讲笔记 (USER_OWNED)」保存的是用户手动修订后的最新文本（而非 AI 原始草稿）；
+  - [x] 后端相关单测、前端单测与构建全绿。
+- **Blocked by**: [ISSUE-103]
+- **Verification Command**: `npm --prefix frontend test -- --run src/components/ChatPanel.test.jsx; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`
+
+### <a id="issue-105"></a>[ISSUE-105] 知识档案库接入 `Markmap` 交互式思维导图视图（整篇 Markdown 一键折叠/缩放/导出）
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为想体验把整篇 Markdown 讲义或课后笔记一键展开成交互式思维导图的学习者，我希望在「知识档案库」打开任意 `.md` 文档时，除了「预览」和「源码编辑」，还能一键切到「导图」视图，自由折叠/展开知识分支、拖拽缩放并导出 SVG，零语法门槛把任何讲义变成可复习的知识树。
+- **Affected Files**:
+  - [`frontend/package.json`](file:///d:/MeiWenfeng-Classroom/frontend/package.json) *(引入 `markmap-lib` 与 `markmap-view`，按需动态加载)*
+  - [`frontend/src/components/MarkmapViewer.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/MarkmapViewer.jsx) *(新建 `Markmap` 交互式思维导图组件：将任意 Markdown 标题/列表转为可折叠、可缩放、支持自适应居中与导出 SVG 的思维导图，适配三套主题色)*
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) *(在 `.md` 文件的视图切换栏新增克制的「导图」线框按钮，切换渲染 `MarkmapViewer`)*
+  - [`frontend/src/styles/base-and-chat.css`](file:///d:/MeiWenfeng-Classroom/frontend/src/styles/base-and-chat.css) *(Markmap 画布容器、主题连线/文字色与悬浮缩放/适应窗口/导出工具栏样式)*
+  - [`frontend/src/components/KnowledgeLibraryModal.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.test.jsx) *(补充 `.md` 文档切换至「导图」视图的单测)*
+- **Acceptance Criteria**:
+  - [x] 在「知识档案库」打开任意 `.md` 文档（讲义、课时笔记、全局笔记等），顶部工具栏显示纯线框「导图」切换按钮；
+  - [x] 点击「导图」后立即将当前 Markdown 标题与列表渲染为可折叠/展开、可拖拽缩放的交互式思维导图，支持「适应窗口」与「导出 SVG」；
+  - [x] 三套主题下节点文字清晰高对比、线条配色克制统一；
+  - [x] 若在「源码」模式下修改了文档，切回「导图」时实时反映最新内容；
+  - [x] 前端单测与 `vite build` 全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run src/components/KnowledgeLibraryModal.test.jsx; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`

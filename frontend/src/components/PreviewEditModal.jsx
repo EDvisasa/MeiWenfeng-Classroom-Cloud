@@ -4,6 +4,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { API_BASE } from '../config';
 import { remarkPlugins, rehypePlugins } from '../utils/markdownPlugins';
+import MermaidBlock from './chat/MermaidBlock';
 
 const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
   const [mode, setMode] = useState('preview');
@@ -187,6 +188,10 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
     ),
     code({ node, inline, className, children, ...props }) {
       const match = /language-(\w+)/.exec(className || '');
+      const rawCode = String(children).replace(/\n$/, '');
+      if (!inline && match && match[1].toLowerCase() === 'mermaid') {
+        return <MermaidBlock code={rawCode} />;
+      }
       return !inline && match ? (
         <div style={{ margin: '20px 0', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--modal-border, rgba(255,255,255,0.1))', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}>
           <SyntaxHighlighter
@@ -196,7 +201,7 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
             customStyle={{ margin: 0, padding: '18px', background: '#181a20', fontSize: '13.5px', lineHeight: '1.6', fontFamily: "'Fira Code', 'JetBrains Mono', Consolas, monospace" }}
             {...props}
           >
-            {String(children).replace(/\n$/, '')}
+            {rawCode}
           </SyntaxHighlighter>
         </div>
       ) : (

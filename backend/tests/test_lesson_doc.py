@@ -117,3 +117,34 @@ def test_lesson_file_is_lazily_created_only_when_lesson_starts(mock_db_path, tmp
         assert len(lesson_files_after_l2) == 2
         assert any(f.startswith("02_") for f in lesson_files_after_l2)
         reset_active_course_id()
+
+
+def test_update_user_owned_section_shifts_h2_headings_under_section_3(tmp_path):
+    """Appending a summary draft with ## / ### headings must nest under ## 3. 我的知识总结与知识框图 without altering code fences."""
+    from backend.curator.lesson_doc import update_user_owned_section
+
+    materials_root = str(tmp_path / "materials")
+    draft = (
+        "## 课时二总账：八字排盘的四条来路\n\n"
+        "### 一、四柱分工\n"
+        "- 年柱立春换年\n\n"
+        "```python\n"
+        "# this comment inside code fence must stay unchanged\n"
+        "x = 1\n"
+        "```"
+    )
+
+    path = update_user_owned_section(
+        course_id="bazi_demo",
+        lesson_no=2,
+        topic="八字排盘基础",
+        user_markdown=draft,
+        materials_root=materials_root,
+    )
+    content = open(path, "r", encoding="utf-8").read()
+
+    assert "## 3. 我的知识总结与知识框图" in content
+    assert "### 课时二总账：八字排盘的四条来路" in content
+    assert "#### 一、四柱分工" in content
+    assert "\n## 课时二总账：八字排盘的四条来路" not in content
+    assert "# this comment inside code fence must stay unchanged" in content

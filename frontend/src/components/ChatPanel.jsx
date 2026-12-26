@@ -18,6 +18,7 @@ import { X, Image as ImageIcon } from 'lucide-react';
 import MissionProposalCard from './MissionProposalCard';
 import QuizBlock from './QuizBlock';
 import BashApprovalCard from './chat/BashApprovalCard';
+import MermaidBlock from './chat/MermaidBlock';
 import {
   groupConsecutiveMemoryTools,
   ToolBlock,
@@ -711,9 +712,13 @@ export default function ChatPanel(rawProps) {
   const MarkdownComponents = {
     // 覆盖斜体渲染，保持粉色动作文本效果
     em: ({ node, ...props }) => <span className="action-text" {...props} />,
-    // 覆盖代码块渲染，支持语法高亮
+    // 覆盖代码块渲染，支持语法高亮与 Mermaid 知识框图
     code({ node, inline, className, children, ...props }) {
       const match = /language-(\w+)/.exec(className || '');
+      const rawCode = String(children).replace(/\n$/, '');
+      if (!inline && match && match[1].toLowerCase() === 'mermaid') {
+        return <MermaidBlock code={rawCode} />;
+      }
       const syntaxStyle = theme === 'light' ? prism : vscDarkPlus;
       return !inline && match ? (
         <SyntaxHighlighter
@@ -723,7 +728,7 @@ export default function ChatPanel(rawProps) {
           customStyle={{ borderRadius: '6px', margin: '1em 0', maxWidth: '100%', overflowX: 'auto' }}
           {...props}
         >
-          {String(children).replace(/\n$/, '')}
+          {rawCode}
         </SyntaxHighlighter>
       ) : (
         <code className={className} style={{ background: 'var(--bg-tertiary)', padding: '2px 6px', borderRadius: '4px', color: 'var(--text-primary)', fontFamily: 'Consolas, Monaco, monospace', fontSize: '0.9em', wordBreak: 'break-word', overflowWrap: 'break-word' }} {...props}>

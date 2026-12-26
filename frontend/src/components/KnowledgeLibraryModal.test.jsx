@@ -819,4 +819,25 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
 
     expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
   });
+
+  it('16. Switches Markdown document into interactive Markmap mindmap view (ISSUE-105)', async () => {
+    const { container } = render(<KnowledgeLibraryModal isOpen={true} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('0001-React基础')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('0001-React基础'));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /导图/ })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /导图/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: '0001-React基础.md' })).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: '适应窗口' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '导出 SVG' })).toBeInTheDocument();
+    expect(/\p{Extended_Pictographic}/u.test(container.textContent)).toBe(false);
+  });
 });

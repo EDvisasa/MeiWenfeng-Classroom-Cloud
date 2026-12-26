@@ -1484,7 +1484,7 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
       expect(draftCard).toBeInTheDocument();
       expect(/\p{Extended_Pictographic}/u.test(draftCard.textContent)).toBe(false);
 
-      fireEvent.click(screen.getByRole('button', { name: '写入本讲笔记 (USER_OWNED)' }));
+      fireEvent.click(screen.getByRole('button', { name: '写入本讲笔记' }));
       await waitFor(() => {
         expect(mockFetch).toHaveBeenCalledWith(
           expect.stringContaining('/api/chat/course/lesson/user_summary'),
@@ -1807,5 +1807,66 @@ describe('ChatPanel Finalize Mission Rendering Tests (Bug #53)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Auto/ }));
     expect(onPermissionModeChange).toHaveBeenCalledWith('auto');
     expect(container.querySelector('.toolbar-permission-popover')).not.toBeInTheDocument();
+  });
+
+  it('TDD 39 [ISSUE-104]: allows inline editing of lesson_summary_draft blank nodes and saves user-revised draft to USER_OWNED', async () => {
+    const originalFetch = global.fetch;
+    const mockFetch = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ status: 'success', path: 'Lessons/02_ten_gods.md' }),
+      })
+    );
+    global.fetch = mockFetch;
+
+    try {
+      const initialDraft = '```mermaid\nflowchart TD\n  A[日主] --> B[待补全: 填写生克关系]\n```';
+      const revisedDraft = '```mermaid\nflowchart TD\n  A[日主] --> B[正印生身]\n```';
+
+      render(
+        <ChatPanel
+          {...makeBaseProps({
+            messages: [
+              {
+                role: 'assistant',
+                streaming: false,
+                content: `<lesson_summary_draft title="十神关系框图">\n${initialDraft}\n</lesson_summary_draft>`,
+                blocks: [
+                  {
+                    type: 'lesson_summary_draft',
+                    title: '十神关系框图',
+                    text: initialDraft,
+                    status: 'done',
+                  },
+                ],
+              },
+            ],
+          })}
+        />
+      );
+
+      // Switch to edit mode
+      fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+      const editor = screen.getByRole('textbox', { name: '编辑本讲知识梳理' });
+      expect(editor).toHaveValue(initialDraft);
+
+      // User fills in the blank node
+      fireEvent.change(editor, { target: { value: revisedDraft } });
+      expect(editor).toHaveValue(revisedDraft);
+
+      // Save revised draft to USER_OWNED
+      fireEvent.click(screen.getByRole('button', { name: '写入本讲笔记' }));
+      await waitFor(() => {
+        expect(mockFetch).toHaveBeenCalledWith(
+          expect.stringContaining('/api/chat/course/lesson/user_summary'),
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({ content: revisedDraft, mode: 'append' }),
+          })
+        );
+      });
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 });

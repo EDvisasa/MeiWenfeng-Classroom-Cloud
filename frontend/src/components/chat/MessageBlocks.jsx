@@ -168,9 +168,24 @@ export const ToolBlock = ({ block, idx }) => {
 };
 
 export const LessonSummaryDraftBlock = ({ block, markdownComponents }) => {
+  const [viewMode, setViewMode] = React.useState('preview'); // 'preview' | 'split' | 'edit'
+  const [draftText, setDraftText] = React.useState(block.text || '');
+  const [isDirty, setIsDirty] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [savedPath, setSavedPath] = React.useState('');
   const [errorMsg, setErrorMsg] = React.useState('');
+
+  React.useEffect(() => {
+    if (!isDirty) {
+      setDraftText(block.text || '');
+    }
+  }, [block.text, isDirty]);
+
+  const handleDraftChange = (e) => {
+    setDraftText(e.target.value);
+    setIsDirty(true);
+    if (savedPath) setSavedPath('');
+  };
 
   const handleSaveToUserOwned = async () => {
     setSaving(true);
@@ -179,7 +194,7 @@ export const LessonSummaryDraftBlock = ({ block, markdownComponents }) => {
       const res = await fetch(`${API_BASE}/api/chat/course/lesson/user_summary`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: block.text, mode: 'append' }),
+        body: JSON.stringify({ content: draftText, mode: 'append' }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -198,20 +213,75 @@ export const LessonSummaryDraftBlock = ({ block, markdownComponents }) => {
   return (
     <div className="lesson-summary-draft-card">
       <div className="lesson-summary-draft-header">
-        <span className="lesson-summary-draft-title">{block.title || '本讲知识梳理'}</span>
-        <button
-          type="button"
-          className="lesson-summary-draft-save-btn"
-          disabled={saving}
-          onClick={handleSaveToUserOwned}
-        >
-          {saving ? '正在写入...' : '写入本讲笔记 (USER_OWNED)'}
-        </button>
+        <span className="lesson-summary-draft-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            <line x1="9" y1="7" x2="16" y2="7" />
+            <line x1="9" y1="11" x2="14" y2="11" />
+          </svg>
+          <span>{block.title || '本讲知识梳理'}</span>
+          {isDirty && <span className="lesson-summary-draft-dirty">已修改</span>}
+        </span>
+        <div className="lesson-summary-draft-controls">
+          <div className="lesson-summary-draft-seg" role="group" aria-label="梳理卡视图模式">
+            <button
+              type="button"
+              className={`lesson-summary-draft-seg-btn${viewMode === 'preview' ? ' active' : ''}`}
+              onClick={() => setViewMode('preview')}
+            >
+              预览
+            </button>
+            <button
+              type="button"
+              className={`lesson-summary-draft-seg-btn lesson-summary-draft-split-btn${viewMode === 'split' ? ' active' : ''}`}
+              onClick={() => setViewMode('split')}
+            >
+              分屏
+            </button>
+            <button
+              type="button"
+              className={`lesson-summary-draft-seg-btn${viewMode === 'edit' ? ' active' : ''}`}
+              onClick={() => setViewMode('edit')}
+            >
+              编辑
+            </button>
+          </div>
+          <button
+            type="button"
+            className="lesson-summary-draft-save-btn"
+            disabled={saving}
+            onClick={handleSaveToUserOwned}
+            title="写入本讲笔记（仅更新人类主权区并保留 Git 快照）"
+          >
+            <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+            <span>{saving ? '正在写入...' : '写入本讲笔记'}</span>
+          </button>
+        </div>
       </div>
-      <div className="lesson-summary-draft-body">
-        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>
-          {block.text}
-        </ReactMarkdown>
+      <div className={`lesson-summary-draft-body mode-${viewMode}`}>
+        {(viewMode === 'edit' || viewMode === 'split') && (
+          <div className="lesson-summary-draft-editor-pane">
+            <textarea
+              className="lesson-summary-draft-textarea"
+              aria-label="编辑本讲知识梳理"
+              value={draftText}
+              onChange={handleDraftChange}
+              spellCheck={false}
+              placeholder="在此修订要点或补全 Mermaid 知识框图中的留白节点..."
+            />
+          </div>
+        )}
+        {(viewMode === 'preview' || viewMode === 'split') && (
+          <div className="lesson-summary-draft-preview-pane">
+            <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>
+              {draftText}
+            </ReactMarkdown>
+          </div>
+        )}
       </div>
       {savedPath && (
         <div className="lesson-summary-draft-status success">

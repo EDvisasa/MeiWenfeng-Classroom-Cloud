@@ -153,6 +153,70 @@ def upsert_lesson_document(
     return target_path
 
 
+_ATX_HEADING_RE = re.compile(r"^(#{1,6})(\s+.*)$")
+
+
+def _normalize_user_summary_headings(markdown: str, min_target_level: int = 3) -> str:
+    """
+    Ensures headings written under `## 3. 我的知识总结与知识框图` start at `###` or deeper
+    so Markmap / Markdown outlines always nest them cleanly under section 3 instead of
+    detaching as sibling `##` headings. Skips fenced code blocks (e.g. ```mermaid).
+    """
+    lines = markdown.splitlines()
+    in_fence = False
+    fence_marker = ""
+    min_found = None
+
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            marker = stripped[:3]
+            if not in_fence:
+                in_fence = True
+                fence_marker = marker
+            elif stripped.startswith(fence_marker):
+                in_fence = False
+                fence_marker = ""
+            continue
+        if in_fence:
+            continue
+        m = _ATX_HEADING_RE.match(line)
+        if m:
+            lvl = len(m.group(1))
+            if min_found is None or lvl < min_found:
+                min_found = lvl
+
+    if min_found is None or min_found >= min_target_level:
+        return markdown
+
+    shift = min_target_level - min_found
+    out = []
+    in_fence = False
+    fence_marker = ""
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            marker = stripped[:3]
+            if not in_fence:
+                in_fence = True
+                fence_marker = marker
+            elif stripped.startswith(fence_marker):
+                in_fence = False
+                fence_marker = ""
+            out.append(line)
+            continue
+        if in_fence:
+            out.append(line)
+            continue
+        m = _ATX_HEADING_RE.match(line)
+        if m:
+            new_lvl = min(6, len(m.group(1)) + shift)
+            out.append(f"{'#' * new_lvl}{m.group(2)}")
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def update_user_owned_section(
     course_id: str,
     lesson_no: int,
@@ -179,7 +243,7 @@ def update_user_owned_section(
     with open(target_path, "r", encoding="utf-8", errors="ignore") as f:
         existing_text = f.read()
 
-    clean_incoming = (user_markdown or "").strip()
+    clean_incoming = _normalize_user_summary_headings((user_markdown or "").strip())
     if not clean_incoming:
         return target_path
 
