@@ -322,17 +322,18 @@ export default function ModelConfigTabPanel({
           <div className="settings-card">
             <div className="settings-card-title">当前活动模型</div>
             <div className="settings-field">
-              <select
-                className="settings-select settings-select-primary"
-                value={models.find((m) => m.name === activeModel)?.id || ''}
-                onChange={(e) => onSelectModel && onSelectModel(e.target.value)}
-              >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({(m.protocol || 'openai').toUpperCase()})
-                  </option>
-                ))}
-              </select>
+              <ComboSelect
+                searchable={false}
+                monospace={false}
+                value={String(models.find((m) => m.name === activeModel)?.id || '')}
+                onChange={(val) => onSelectModel && onSelectModel(val)}
+                options={models.map((m) => ({
+                  value: String(m.id),
+                  label: `${m.name} (${(m.protocol || 'openai').toUpperCase()})`,
+                }))}
+                placeholder="选择活动模型"
+                ariaLabel="当前活动模型"
+              />
               {activeSubModel && (
                 <div className="settings-hint-row">
                   <span>活动子模型</span>
@@ -400,15 +401,15 @@ export default function ModelConfigTabPanel({
             </div>
 
             <div className="settings-field">
-              <select
-                className="settings-select"
-                value={selectedConfigId}
-                onChange={handleConfigSelection}
-              >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
+              <ComboSelect
+                searchable={false}
+                monospace={false}
+                value={String(selectedConfigId)}
+                onChange={(val) => handleConfigSelection({ target: { value: val } })}
+                options={models.map((m) => ({ value: String(m.id), label: m.name }))}
+                placeholder="选择 API 配置源"
+                ariaLabel="API 配置源"
+              />
             </div>
 
             <div className="settings-field">

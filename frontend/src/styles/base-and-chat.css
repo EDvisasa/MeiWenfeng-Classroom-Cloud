@@ -3452,6 +3452,28 @@ body.floating-scroll-dragging {
   padding-right: 34px !important;
 }
 
+.combo-select-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combo-select-trigger-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.combo-select.open .combo-select-trigger {
+  border-color: var(--accent-pink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-pink) 12%, transparent);
+}
+
 .combo-select-toggle {
   position: absolute;
   right: 3px;
@@ -3554,6 +3576,10 @@ body.floating-scroll-dragging {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12.5px;
+}
+
+.combo-select-option-label.mono {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
 }

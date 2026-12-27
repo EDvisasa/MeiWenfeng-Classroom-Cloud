@@ -518,6 +518,19 @@ export default function App() {
     setImageSrc(null);
   };
 
+  const handleResetAvatar = (target) => {
+    if (target === 'user') {
+      localStorage.removeItem('user_avatar');
+      setUserAvatar('default_student');
+    } else if (target === 'curator') {
+      localStorage.removeItem('curator_avatar');
+      setCuratorAvatar('default_curator');
+    } else {
+      localStorage.removeItem('assistant_avatar');
+      setAssistantAvatar('default_tutor');
+    }
+  };
+
   const [maxTokens, setMaxTokens] = useState(parseInt(localStorage.getItem('max_tokens')) || 8192);
   const handleMaxTokensChange = (e) => {
     const val = parseInt(e.target.value) || 0;
@@ -1865,9 +1878,11 @@ export default function App() {
             {currentTab === 'ui' && (
               <AppearanceTabPanel
                 appearance={appearance}
+                avatars={{ user: userAvatar, tutor: assistantAvatar, curator: curatorAvatar }}
                 onPickUserAvatar={() => { setCropTarget('user'); fileInputRef.current?.click(); }}
                 onPickTutorAvatar={() => { setCropTarget('assistant'); fileInputRef.current?.click(); }}
                 onPickCuratorAvatar={() => { setCropTarget('curator'); fileInputRef.current?.click(); }}
+                onResetAvatar={handleResetAvatar}
                 onPickBgImage={() => bgFileInputRef.current?.click()}
               />
             )}

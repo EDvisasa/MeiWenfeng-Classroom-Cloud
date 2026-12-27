@@ -14,6 +14,8 @@ export default function ComboSelect({
   placeholder = '',
   emptyText = '暂无可选项，可直接手动输入',
   disabled = false,
+  searchable = true,
+  monospace = true,
   ariaLabel = '下拉选择框',
 }) {
   const [open, setOpen] = useState(false);
@@ -21,6 +23,7 @@ export default function ComboSelect({
   const [activeIdx, setActiveIdx] = useState(-1);
   const rootRef = useRef(null);
   const inputRef = useRef(null);
+  const justFocusedRef = useRef(false);
 
   const normalizedOptions = useMemo(
     () =>
@@ -31,6 +34,7 @@ export default function ComboSelect({
   );
 
   const filteredOptions = useMemo(() => {
+    if (!searchable) return normalizedOptions;
     const q = String(value || '').trim().toLowerCase();
     if (showAllOnOpen || !q) return normalizedOptions;
     const matched = normalizedOptions.filter(
@@ -39,7 +43,12 @@ export default function ComboSelect({
         String(opt.value || '').toLowerCase().includes(q)
     );
     return matched.length > 0 ? matched : normalizedOptions;
-  }, [normalizedOptions, value, showAllOnOpen]);
+  }, [normalizedOptions, value, showAllOnOpen, searchable]);
+
+  const selectedOption = useMemo(
+    () => normalizedOptions.find((opt) => String(opt.value) === String(value)),
+    [normalizedOptions, value]
+  );
 
   useEffect(() => {
     if (!open) return undefined;
@@ -96,46 +105,87 @@ export default function ComboSelect({
 
   return (
     <div ref={rootRef} className={`combo-select${open ? ' open' : ''}`}>
-      <div className="combo-select-control">
-        <input
-          ref={inputRef}
+      {searchable ? (
+        <div className="combo-select-control">
+          <input
+            ref={inputRef}
+            id={id}
+            type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-autocomplete="list"
+            aria-label={ariaLabel}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={disabled}
+            className="settings-input combo-select-input"
+            placeholder={placeholder}
+            value={value}
+            onFocus={() => {
+              justFocusedRef.current = true;
+              setShowAllOnOpen(true);
+              if (normalizedOptions.length > 0) setOpen(true);
+            }}
+            onClick={() => {
+              if (justFocusedRef.current) {
+                justFocusedRef.current = false;
+                return;
+              }
+              setShowAllOnOpen(true);
+              setOpen((prev) => !prev);
+            }}
+            onChange={(e) => {
+              if (onChange) onChange(e.target.value);
+              setShowAllOnOpen(false);
+              setActiveIdx(-1);
+              if (!open && normalizedOptions.length > 0) setOpen(true);
+            }}
+            onKeyDown={handleKeyDown}
+          />
+          <button
+            type="button"
+            className="combo-select-toggle"
+            disabled={disabled}
+            tabIndex={-1}
+            aria-label={open ? '收起可选列表' : '展开可选列表'}
+            title={open ? '收起列表' : '展开列表'}
+            onClick={() => {
+              setShowAllOnOpen(true);
+              setOpen((prev) => !prev);
+              if (!open) inputRef.current?.focus();
+            }}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.85"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="combo-select-chevron"
+              aria-hidden="true"
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
+      ) : (
+        <button
           id={id}
-          type="text"
+          type="button"
           role="combobox"
           aria-expanded={open}
-          aria-autocomplete="list"
           aria-label={ariaLabel}
-          autoComplete="off"
-          spellCheck={false}
           disabled={disabled}
-          className="settings-input combo-select-input"
-          placeholder={placeholder}
-          value={value}
-          onFocus={() => {
-            setShowAllOnOpen(true);
-            if (normalizedOptions.length > 0) setOpen(true);
-          }}
-          onChange={(e) => {
-            if (onChange) onChange(e.target.value);
-            setShowAllOnOpen(false);
-            setActiveIdx(-1);
-            if (!open && normalizedOptions.length > 0) setOpen(true);
-          }}
+          className="settings-input combo-select-trigger"
+          onClick={() => setOpen((prev) => !prev)}
           onKeyDown={handleKeyDown}
-        />
-        <button
-          type="button"
-          className="combo-select-toggle"
-          disabled={disabled}
-          tabIndex={-1}
-          aria-label={open ? '收起可选列表' : '展开可选列表'}
-          title={open ? '收起列表' : '展开列表'}
-          onClick={() => {
-            setShowAllOnOpen(true);
-            setOpen((prev) => !prev);
-            if (!open) inputRef.current?.focus();
-          }}
         >
+          <span className="combo-select-trigger-text">
+            {selectedOption ? selectedOption.label : (placeholder || '请选择')}
+          </span>
           <svg
             width="14"
             height="14"
@@ -151,7 +201,7 @@ export default function ComboSelect({
             <polyline points="6 9 12 15 18 9" />
           </svg>
         </button>
-      </div>
+      )}
 
       {open && (
         <div className="combo-select-drawer" role="listbox" aria-label={ariaLabel}>
@@ -169,7 +219,7 @@ export default function ComboSelect({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleSelect(opt.value)}
                 >
-                  <span className="combo-select-option-label">{opt.label}</span>
+                  <span className={`combo-select-option-label${monospace ? ' mono' : ''}`}>{opt.label}</span>
                   {isSelected && (
                     <svg
                       width="13"
