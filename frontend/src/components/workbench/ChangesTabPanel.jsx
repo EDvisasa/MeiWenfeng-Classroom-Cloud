@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE } from '../../config';
+import ComboSelect from '../common/ComboSelect';
 
 const SOURCE_META = {
   curator: { label: '白提子', cls: 'src-curator' },
@@ -346,24 +347,23 @@ export default function ChangesTabPanel({
     <div ref={containerRef} className={`changes-workbench ${isWide ? 'mode-wide' : 'mode-compact'}`} aria-label="Git 变更记录可视化工作台">
       {/* 顶部精简工具栏 */}
       <div className="changes-topbar">
-        <select
-          className="changes-course-select"
-          aria-label="选择变更记录课题"
+        <ComboSelect
+          searchable={false}
+          monospace={false}
+          className="combo-inline changes-course-combo"
+          ariaLabel="选择变更记录课题"
           value={courseId}
-          onChange={(e) => setCourseId(e.target.value)}
-        >
-          {courseOptions.map((c) => (
-            <option key={c.id} value={c.id}>{c.name || c.id}</option>
-          ))}
-        </select>
+          onChange={(val) => setCourseId(val)}
+          options={courseOptions.map((c) => ({ value: c.id, label: c.name || c.id }))}
+        />
 
         <div className="changes-topbar-right">
-          <div className="payload-view-switch" role="tablist" aria-label="Diff 展示模式">
+          <div className="tutor-segmented-pill payload-segmented-pill" role="tablist" aria-label="Diff 展示模式">
             <button
               type="button"
               role="tab"
               aria-selected={effectiveDiffMode === 'unified'}
-              className={`payload-switch-btn ${effectiveDiffMode === 'unified' ? 'active' : ''}`}
+              className={`tutor-segmented-opt${effectiveDiffMode === 'unified' ? ' active' : ''}`}
               onClick={() => setDiffModeOverride('unified')}
             >
               行内
@@ -372,7 +372,7 @@ export default function ChangesTabPanel({
               type="button"
               role="tab"
               aria-selected={effectiveDiffMode === 'split'}
-              className={`payload-switch-btn ${effectiveDiffMode === 'split' ? 'active' : ''}`}
+              className={`tutor-segmented-opt${effectiveDiffMode === 'split' ? ' active' : ''}`}
               onClick={() => setDiffModeOverride('split')}
             >
               分栏
@@ -402,27 +402,24 @@ export default function ChangesTabPanel({
       {!isWide ? (
         <div className="changes-compact-body">
           <div className="changes-compact-selector-row">
-            <select
-              className="changes-commit-select"
-              aria-label="选择提交版本"
+            <ComboSelect
+              searchable={false}
+              monospace={false}
+              className="combo-inline changes-commit-combo"
+              ariaLabel="选择提交版本"
               value={activeCommit?.hash || ''}
-              onChange={(e) => handleSelectCommit(e.target.value)}
+              onChange={(val) => handleSelectCommit(val)}
               disabled={commits.length === 0}
-            >
-              {commits.length === 0 ? (
-                <option value="">暂无提交记录</option>
-              ) : (
-                commits.map((c) => {
-                  const src = SOURCE_META[c.source]?.label || '提交';
-                  const shortTime = c.timestamp ? c.timestamp.replace('T', ' ').slice(5, 16) : '';
-                  return (
-                    <option key={c.hash} value={c.hash}>
-                      [{src}] {c.short_hash} · {c.message} ({shortTime})
-                    </option>
-                  );
-                })
-              )}
-            </select>
+              placeholder="暂无提交记录"
+              options={commits.map((c) => {
+                const src = SOURCE_META[c.source]?.label || '提交';
+                const shortTime = c.timestamp ? c.timestamp.replace('T', ' ').slice(5, 16) : '';
+                return {
+                  value: c.hash,
+                  label: `[${src}] ${c.short_hash} · ${c.message} (${shortTime})`,
+                };
+              })}
+            />
             {activeCommit && (
               confirmAction === 'commit' ? (
                 <div className="curator-clear-confirm">

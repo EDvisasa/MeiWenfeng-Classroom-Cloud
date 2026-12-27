@@ -165,7 +165,8 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
     });
 
     const courseSelect = screen.getByRole('combobox', { name: '切换课程课题' });
-    fireEvent.change(courseSelect, { target: { value: 'navier-stokes' } });
+    fireEvent.click(courseSelect);
+    fireEvent.click(screen.getByRole('option', { name: /Navier-Stokes/i }));
 
     await waitFor(() => {
       expect(screen.getByText('0001-Navier-Stokes推导')).toBeInTheDocument();
@@ -325,8 +326,10 @@ describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)'
     });
 
     const courseSelect = screen.getByRole('combobox', { name: '切换课程课题' });
-    expect(courseSelect).toHaveValue('navier-stokes');
+    expect(courseSelect).toHaveTextContent(/Navier-Stokes/i);
+    fireEvent.click(courseSelect);
     expect(screen.getByRole('option', { name: '全局日常记录文件（通用）' })).toBeInTheDocument();
+    fireEvent.click(courseSelect);
 
     // Create a new course inside modal triggers onCourseCreated sync callback
     fireEvent.click(screen.getByRole('button', { name: /新建课题/ }));

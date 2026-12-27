@@ -3531,6 +3531,54 @@ body.floating-scroll-dragging {
   gap: 2px;
 }
 
+.combo-select.placement-top .combo-select-drawer {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+
+/* 紧凑工具栏内联变体（知识档案库 / 白提子 / 变更记录 / 数据库查看器） */
+.combo-select.combo-inline {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+
+.combo-select.combo-inline .combo-select-trigger {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.combo-select.kl-course-combo {
+  max-width: 260px;
+}
+
+.combo-select.db-table-select {
+  border: none !important;
+  background: transparent !important;
+  background-image: none !important;
+  padding: 0 !important;
+  height: auto !important;
+  min-width: 140px;
+  max-width: 220px;
+}
+
+.combo-select.db-filter-combo {
+  min-width: 112px;
+}
+
+.combo-select.db-pagination-combo {
+  flex: 0 0 auto;
+  width: 96px;
+}
+
+.combo-select.db-pagination-combo .combo-select-trigger {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 .combo-select-drawer::-webkit-scrollbar {
   display: none;
 }

@@ -115,8 +115,8 @@ export default function ModelConfigTabPanel({
           console.error('API error:', data.message);
           alert(
             '获取可用模型列表失败: ' +
-              data.message +
-              '\n\n提示：某些第三方代理站点(如公益站)可能不支持直接获取模型列表接口，此时请在下方输入框手动输入模型名称(如 gpt-4o 等)。'
+            data.message +
+            '\n\n提示：某些第三方代理站点(如公益站)可能不支持直接获取模型列表接口，此时请在下方输入框手动输入模型名称(如 gpt-4o 等)。'
           );
         }
       }
@@ -573,15 +573,18 @@ export default function ModelConfigTabPanel({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <label style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>协议类型</label>
-                <select
+                <ComboSelect
+                  searchable={false}
+                  monospace={false}
                   value={newConfigProtocol}
-                  onChange={(e) => setNewConfigProtocol(e.target.value)}
-                  style={{ padding: '8px', fontSize: '13px', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', outline: 'none' }}
-                >
-                  <option value="openai">OpenAI (推荐)</option>
-                  <option value="gemini">Gemini</option>
-                  <option value="claude">Claude</option>
-                </select>
+                  onChange={(val) => setNewConfigProtocol(val)}
+                  options={[
+                    { value: 'openai', label: 'OpenAI (推荐)' },
+                    { value: 'gemini', label: 'Gemini' },
+                    { value: 'claude', label: 'Claude' },
+                  ]}
+                  ariaLabel="协议类型"
+                />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>

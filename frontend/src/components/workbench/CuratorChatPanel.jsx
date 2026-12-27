@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { API_BASE } from '../../config';
 import RichMarkdown from '../RichMarkdown';
 import DefaultSealAvatar from '../DefaultSealAvatar';
+import ComboSelect from '../common/ComboSelect';
 import {
   ATTACHMENT_ACCEPT,
   isImageFile,
@@ -471,22 +472,16 @@ export default function CuratorChatPanel({
       <div className="curator-chat-topbar">
         <div className="curator-chat-course-wrap">
           <span className="curator-chat-course-label">课题</span>
-          <div className="curator-select-box">
-            <select
-              className="curator-chat-course-select"
-              aria-label="选择教务整理课题"
-              value={courseId}
-              disabled={busy}
-              onChange={(e) => setCourseId(e.target.value)}
-            >
-              {courseOptions.map((c) => (
-                <option key={c.id} value={c.id}>{c.name || c.id}</option>
-              ))}
-            </select>
-            <svg className="curator-select-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </div>
+          <ComboSelect
+            searchable={false}
+            monospace={false}
+            className="combo-inline curator-course-combo"
+            ariaLabel="选择教务整理课题"
+            value={courseId}
+            disabled={busy}
+            onChange={(val) => setCourseId(val)}
+            options={courseOptions.map((c) => ({ value: c.id, label: c.name || c.id }))}
+          />
         </div>
 
         <div className="curator-chat-topbar-actions">

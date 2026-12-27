@@ -16,6 +16,8 @@ export default function ComboSelect({
   disabled = false,
   searchable = true,
   monospace = true,
+  className = '',
+  placement = 'bottom',
   ariaLabel = '下拉选择框',
 }) {
   const [open, setOpen] = useState(false);
@@ -104,7 +106,7 @@ export default function ComboSelect({
   };
 
   return (
-    <div ref={rootRef} className={`combo-select${open ? ' open' : ''}`}>
+    <div ref={rootRef} className={`combo-select${open ? ' open' : ''}${placement === 'top' ? ' placement-top' : ''}${className ? ` ${className}` : ''}`}>
       {searchable ? (
         <div className="combo-select-control">
           <input

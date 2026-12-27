@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
+import ComboSelect from './common/ComboSelect';
 const EMPTY_FILTERS = {
   keyword: '',
   dateFrom: '',
@@ -317,17 +318,16 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                   <span className="db-desktop-table-title">{selectedTable || '请选择数据表'}</span>
                 </div>
 
-                {/* 移动端数据表原生下拉切换器（在窄屏下自动显现） */}
-                <select
-                  className="db-table-select"
+                {/* 移动端/内嵌数据表下拉切换器 */}
+                <ComboSelect
+                  searchable={false}
+                  monospace={false}
+                  className="combo-inline db-table-select"
                   value={selectedTable}
-                  onChange={(e) => setSelectedTable(e.target.value)}
-                  aria-label="选择数据表"
-                >
-                  {tables.map(t => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
+                  onChange={(val) => setSelectedTable(val)}
+                  options={tables.map((t) => ({ value: t, label: t }))}
+                  ariaLabel="选择数据表"
+                />
 
                 {/* 主次视觉分割线与操作提示（嵌入窄栏模式下隐藏防截断） */}
                 {!embedded && (
@@ -470,35 +470,41 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
                 {(filterCaps.has_status || filterCaps.has_liked) && (
                   <div className="db-filter-select-group">
                     {filterCaps.has_status && (
-                      <select
-                        className="db-filter-select"
-                        aria-label="状态筛选"
+                      <ComboSelect
+                        searchable={false}
+                        monospace={false}
+                        className="combo-inline db-filter-combo"
+                        ariaLabel="状态筛选"
                         value={filters.status}
-                        onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
-                      >
-                        <option value="all">全部状态</option>
-                        <option value="active">激活 (active)</option>
-                        <option value="rolled_back">已撤回 (rolled_back)</option>
-                        <option value="compressed">已压缩 (compressed)</option>
-                        <option value="archived">已归档 (archived)</option>
-                        <option value="dismissed">已取消 (dismissed)</option>
-                        <option value="assigned">待完成 (assigned)</option>
-                        <option value="submitted">已提交 (submitted)</option>
-                        <option value="completed">已完成 (completed)</option>
-                      </select>
+                        onChange={(val) => setFilters((prev) => ({ ...prev, status: val }))}
+                        options={[
+                          { value: 'all', label: '全部状态' },
+                          { value: 'active', label: '激活 (active)' },
+                          { value: 'rolled_back', label: '已撤回 (rolled_back)' },
+                          { value: 'compressed', label: '已压缩 (compressed)' },
+                          { value: 'archived', label: '已归档 (archived)' },
+                          { value: 'dismissed', label: '已取消 (dismissed)' },
+                          { value: 'assigned', label: '待完成 (assigned)' },
+                          { value: 'submitted', label: '已提交 (submitted)' },
+                          { value: 'completed', label: '已完成 (completed)' },
+                        ]}
+                      />
                     )}
 
                     {filterCaps.has_liked && (
-                      <select
-                        className="db-filter-select"
-                        aria-label="点赞收藏筛选"
+                      <ComboSelect
+                        searchable={false}
+                        monospace={false}
+                        className="combo-inline db-filter-combo"
+                        ariaLabel="点赞收藏筛选"
                         value={filters.liked}
-                        onChange={(e) => setFilters((prev) => ({ ...prev, liked: e.target.value }))}
-                      >
-                        <option value="">全部收藏</option>
-                        <option value="1">仅已点赞收藏</option>
-                        <option value="0">未收藏</option>
-                      </select>
+                        onChange={(val) => setFilters((prev) => ({ ...prev, liked: val }))}
+                        options={[
+                          { value: '', label: '全部收藏' },
+                          { value: '1', label: '仅已点赞收藏' },
+                          { value: '0', label: '未收藏' },
+                        ]}
+                      />
                     )}
                   </div>
                 )}
@@ -672,17 +678,21 @@ export default function DatabaseViewer({ onClose, initialTable, embedded = false
               </div>
 
               <div className="db-pagination-controls">
-                <select 
-                  className="db-pagination-select"
-                  value={pageSize}
-                  onChange={handlePageSizeChange}
+                <ComboSelect
+                  searchable={false}
+                  monospace={false}
+                  placement="top"
+                  className="combo-inline db-pagination-combo"
+                  value={String(pageSize)}
+                  onChange={(val) => handlePageSizeChange({ target: { value: val } })}
                   disabled={loading}
-                  aria-label="每页显示条数"
-                >
-                  <option value={50}>50 条/页</option>
-                  <option value={100}>100 条/页</option>
-                  <option value={200}>200 条/页</option>
-                </select>
+                  ariaLabel="每页显示条数"
+                  options={[
+                    { value: '50', label: '50 条/页' },
+                    { value: '100', label: '100 条/页' },
+                    { value: '200', label: '200 条/页' },
+                  ]}
+                />
 
                 <button 
                   type="button"

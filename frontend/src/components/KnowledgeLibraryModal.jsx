@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { API_BASE } from '../config';
 import RichMarkdown from './RichMarkdown';
 import MarkmapViewer from './MarkmapViewer';
+import ComboSelect from './common/ComboSelect';
 
 const KL_DOC_EXTRA_COMPONENTS = {
   h1: ({ children, ...props }) => <h1 className="kl-md-h1" {...props}>{children}</h1>,
@@ -1188,18 +1189,18 @@ const KnowledgeLibraryModal = ({
           {/* Course Project Selector */}
           <div className="kl-course-selector-wrapper">
             <span className="kl-selector-label">课题</span>
-            <select
-              className="kl-course-select"
+            <ComboSelect
+              searchable={false}
+              monospace={false}
+              className="combo-inline kl-course-combo"
               value={currentCourseId}
-              onChange={handleCourseChange}
-              aria-label="切换课程课题"
-            >
-              {courses.map(course => (
-                <option key={course.id} value={course.id}>
-                  {course.name || course.id}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => handleCourseChange({ target: { value: val } })}
+              options={courses.map((course) => ({
+                value: course.id,
+                label: course.name || course.id,
+              }))}
+              ariaLabel="切换课程课题"
+            />
             {(!hideFileTreeSidebar) && (
               <button
                 type="button"

@@ -100,8 +100,10 @@ describe('DatabaseViewer Adaptive Filter Bar (ISSUE-75)', () => {
     fireEvent.change(screen.getByLabelText('关键词筛选'), { target: { value: '重点' } });
     fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('结束日期'), { target: { value: '2026-12-10' } });
-    fireEvent.change(screen.getByLabelText('状态筛选'), { target: { value: 'rolled_back' } });
-    fireEvent.change(screen.getByLabelText('点赞收藏筛选'), { target: { value: '1' } });
+    fireEvent.click(screen.getByLabelText('状态筛选'));
+    fireEvent.click(screen.getByRole('option', { name: '已撤回 (rolled_back)' }));
+    fireEvent.click(screen.getByLabelText('点赞收藏筛选'));
+    fireEvent.click(screen.getByRole('option', { name: '仅已点赞收藏' }));
 
     fireEvent.click(screen.getByRole('button', { name: '查询' }));
 
@@ -125,8 +127,8 @@ describe('DatabaseViewer Adaptive Filter Bar (ISSUE-75)', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText('关键词筛选').value).toBe('');
-      expect(screen.getByLabelText('状态筛选').value).toBe('all');
-      expect(screen.getByLabelText('点赞收藏筛选').value).toBe('');
+      expect(screen.getByLabelText('状态筛选')).toHaveTextContent('全部状态');
+      expect(screen.getByLabelText('点赞收藏筛选')).toHaveTextContent('全部收藏');
       const afterReset = requestedUrls.slice(countBeforeReset);
       expect(
         afterReset.some(
