@@ -3,10 +3,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { dispatchSystemCommand } from './services/commandDispatcher';
 import { executeRecursiveRollback } from './services/rollbackService';
 import ChatPanel from './components/ChatPanel';
-import StatusPanel from './components/StatusPanel';
 import LeftSidebar from './components/layout/LeftSidebar';
 import RightWorkbench, { DEFAULT_WORKBENCH_TABS } from './components/workbench/RightWorkbench';
 import { LAUNCHABLE_WORKBENCH_TABS } from './components/workbench/workbenchRegistry';
+import TutorStatusTabPanel from './components/workbench/TutorStatusTabPanel';
+import CourseOutlineTabPanel from './components/workbench/CourseOutlineTabPanel';
+import MemoryHubTabPanel from './components/workbench/MemoryHubTabPanel';
 import PayloadTabPanel from './components/workbench/PayloadTabPanel';
 import CuratorChatPanel from './components/workbench/CuratorChatPanel';
 import ChangesTabPanel from './components/workbench/ChangesTabPanel';
@@ -1698,9 +1700,8 @@ export default function App() {
               }}
               renderTabContent={(currentTab) => (
                 <>
-            {(currentTab === 'status' || currentTab === 'outline' || currentTab === 'memory') && (
-              <StatusPanel
-                viewMode={currentTab === 'outline' ? 'outline' : (currentTab === 'memory' ? 'memory' : 'status')}
+            {currentTab === 'status' && (
+              <TutorStatusTabPanel
                 assistantAvatar={assistantAvatar}
                 onChangeTutorAvatar={() => { setCropTarget('assistant'); fileInputRef.current?.click(); }}
                 tutorDisplayName={tutorDisplayName.trim() || '媚吻锋'}
@@ -1710,15 +1711,18 @@ export default function App() {
                 socialSkills={socialSkills}
                 refractoryPeriod={refractoryPeriod}
                 personaType={personaType}
-                handlePersonaTypeChange={handlePersonaTypeChange}
+                onPersonaTypeChange={handlePersonaTypeChange}
                 atmosphereMode={atmosphereMode}
-                handleAtmosphereModeChange={handleAtmosphereModeChange}
-                models={models}
-                activeModel={activeModel}
-                handleModelChange={handleModelChange}
-                activeSubModel={activeSubModel}
+                onAtmosphereModeChange={handleAtmosphereModeChange}
+                isStreaming={isStreaming}
+                isDrafting={Boolean(mission?.is_drafting)}
+                isInLesson={isInLesson}
+              />
+            )}
+
+            {currentTab === 'outline' && (
+              <CourseOutlineTabPanel
                 mission={mission}
-                knowledgeTree={knowledgeTree}
                 courses={courses}
                 selectedCourseId={selectedCourseId}
                 activeCourseId={activeCourseId}
@@ -1726,6 +1730,10 @@ export default function App() {
                 courseProgress={courseProgress}
                 assignments={assignments}
                 assignmentBacklogBlocked={assignmentBacklogBlocked}
+                isStreaming={isStreaming}
+                onSelectCourse={handleSelectCourse}
+                onSelectLesson={handleSelectLesson}
+                onRunSlashCommand={executeSlashCommand}
                 onOpenAssignment={(hw) => {
                   setLibraryInitialTarget({
                     filePath: hw.entry_file,
@@ -1744,10 +1752,11 @@ export default function App() {
                     console.error('Failed to cancel assignment:', e);
                   }
                 }}
-                onSelectCourse={handleSelectCourse}
-                onSelectLesson={handleSelectLesson}
-                onRunSlashCommand={executeSlashCommand}
-                isStreaming={isStreaming}
+              />
+            )}
+
+            {currentTab === 'memory' && (
+              <MemoryHubTabPanel
                 autoSummarize={autoSummarize}
                 onToggleAutoSummarize={handleToggleAutoSummarize}
                 memoryStatus={memoryStatus}

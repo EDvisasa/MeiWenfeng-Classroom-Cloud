@@ -2387,69 +2387,32 @@
 .payload-tab-actions {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.payload-view-switch {
-  display: inline-flex;
-  align-items: center;
+.payload-card-header {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.payload-segmented-pill {
   padding: 2px;
-  border-radius: 7px;
-  background: var(--bg-tertiary);
+}
+
+.payload-raw-box {
+  padding: 11px 12px;
+  border-radius: 9px;
   border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
 }
 
-.payload-switch-btn {
-  height: 22px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-
-.payload-switch-btn.active {
-  background: var(--bg-panel);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-}
-
-.payload-icon-btn {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}
-
-.payload-icon-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.payload-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.payload-icon-btn.spinning svg {
+.settings-icon-btn.spinning svg {
   animation: spin 0.9s linear infinite;
 }
 
 .payload-empty-hint {
-  padding: 28px 16px;
+  padding: 24px 14px;
   text-align: center;
   font-size: 12.5px;
   color: var(--text-muted);
@@ -2458,20 +2421,24 @@
 .payload-module-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px 18px;
+  gap: 6px;
 }
 
 .payload-module-card {
   border: 1px solid var(--border-color);
   border-radius: 9px;
-  background: var(--bg-panel);
+  background: var(--bg-secondary);
   overflow: hidden;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.payload-module-card:hover {
+  border-color: color-mix(in srgb, var(--accent-pink) 30%, var(--border-color));
 }
 
 .payload-module-card.open {
-  border-color: color-mix(in srgb, var(--accent-pink) 36%, var(--border-color));
+  border-color: color-mix(in srgb, var(--accent-pink) 42%, var(--border-color));
+  background: var(--bg-panel);
 }
 
 .payload-module-header {

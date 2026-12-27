@@ -2,8 +2,103 @@ import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import ChatPanel from './ChatPanel';
+import RawChatPanel from './ChatPanel';
 import { COMMANDS, isTeachingStudyCommand } from '../constants/commands';
+
+// Test-only adapter: adapts legacy flat test fixtures into ChatPanel's 5 semantic controllers (ISSUE-111)
+function ChatPanel(props) {
+  const {
+    composer = {},
+    sessionCtrl = {},
+    ideContext = {},
+    atmosphereCtrl = {},
+    layoutCtrl = {},
+    theme,
+    userAvatar,
+    assistantAvatar,
+    userDisplayName,
+    tutorDisplayName,
+    setCropTarget,
+    fileInputRef,
+    ...flat
+  } = props;
+  return (
+    <RawChatPanel
+      theme={theme}
+      userAvatar={userAvatar}
+      assistantAvatar={assistantAvatar}
+      userDisplayName={userDisplayName}
+      tutorDisplayName={tutorDisplayName}
+      setCropTarget={setCropTarget}
+      fileInputRef={fileInputRef}
+      layoutCtrl={layoutCtrl}
+      ideContext={{
+        cursorLine: flat.cursorLine,
+        selectionStartLine: flat.selectionStartLine,
+        selectionEndLine: flat.selectionEndLine,
+        selectedText: flat.selectedText,
+        isVsCode: flat.isVsCode,
+        selectedFilePath: flat.selectedFilePath,
+        pendingApproval: flat.pendingApproval,
+        setPendingApproval: flat.setPendingApproval,
+        ...ideContext,
+      }}
+      sessionCtrl={{
+        messages: flat.messages,
+        chatEndRef: flat.chatEndRef,
+        scrollToBottomSignal: flat.scrollToBottomSignal,
+        onEditAndResend: flat.onEditAndResend,
+        onEditAiMessage: flat.onEditAiMessage,
+        sessions: flat.sessions,
+        activeSessionId: flat.activeSessionId,
+        onNewSession: flat.onNewSession,
+        onSwitchSession: flat.onSwitchSession,
+        onDeleteSession: flat.onDeleteSession,
+        showSessionList: flat.showSessionList,
+        setShowSessionList: flat.setShowSessionList,
+        onTurnFeedback: flat.onTurnFeedback,
+        crossSessionUncompactedCount: flat.crossSessionUncompactedCount,
+        isSummarizingMemory: flat.isSummarizingMemory,
+        onSummarizeMemory: flat.onSummarizeMemory,
+        ...sessionCtrl,
+      }}
+      composer={{
+        models: flat.models,
+        activeModel: flat.activeModel,
+        showCommandList: flat.showCommandList,
+        filteredCommands: flat.filteredCommands,
+        activeCommandIndex: flat.activeCommandIndex,
+        selectCommand: flat.selectCommand,
+        inputRef: flat.inputRef,
+        inputText: flat.inputText,
+        setInputText: flat.setInputText,
+        handleInputChange: flat.handleInputChange,
+        handleKeyDown: flat.handleKeyDown,
+        sendMessage: flat.sendMessage,
+        isStreaming: flat.isStreaming,
+        executeSlashCommand: flat.executeSlashCommand,
+        stopGeneration: flat.stopGeneration,
+        selectedImages: flat.selectedImages,
+        setSelectedImages: flat.setSelectedImages,
+        onModelChange: flat.onModelChange,
+        onReasoningEffortChange: flat.onReasoningEffortChange,
+        permissionMode: flat.permissionMode,
+        onPermissionModeChange: flat.onPermissionModeChange,
+        ...composer,
+      }}
+      atmosphereCtrl={{
+        atmosphereMode: flat.atmosphereMode,
+        personaType: flat.personaType,
+        onSwitchAtmosphere: flat.onSwitchAtmosphere,
+        onTriggerPlan: flat.onTriggerPlan,
+        pendingAtmospherePrompt: flat.pendingAtmospherePrompt,
+        onConfirmAtmospherePrompt: flat.onConfirmAtmospherePrompt,
+        onCancelAtmospherePrompt: flat.onCancelAtmospherePrompt,
+        ...atmosphereCtrl,
+      }}
+    />
+  );
+}
 
 // Mock heavy child components and utilities to isolate ChatPanel behavior
 

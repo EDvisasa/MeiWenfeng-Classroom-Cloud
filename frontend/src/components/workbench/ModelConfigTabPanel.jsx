@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE } from '../../config';
+import ComboSelect from '../common/ComboSelect';
 
 /**
  * ModelConfigTabPanel (ISSUE-109)
@@ -448,19 +449,15 @@ export default function ModelConfigTabPanel({
                   <span>{loadingModels ? '探测中...' : '刷新列表'}</span>
                 </button>
               </div>
-              <input
+              <ComboSelect
                 id="api-sub-model"
-                list="available-models"
-                className="settings-input"
-                placeholder="请选择或手动输入模型名 (如 gpt-4o)"
                 value={tempSelectedSubModel}
-                onChange={(e) => setTempSelectedSubModel(e.target.value)}
+                onChange={(val) => setTempSelectedSubModel(val)}
+                options={availableModels}
+                placeholder="请选择或手动输入模型名 (如 gpt-4o)"
+                emptyText={loadingModels ? '正在探测可用子模型...' : '暂无探测列表，可直接手动输入模型名'}
+                ariaLabel="可用子模型"
               />
-              <datalist id="available-models">
-                {availableModels.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
             </div>
 
             <div className="settings-two-col">
@@ -518,7 +515,7 @@ export default function ModelConfigTabPanel({
                   <rect x="2" y="5" width="14" height="14" rx="2" ry="2" />
                   <polygon points="22 7 16 12 22 17 22 7" />
                 </svg>
-                <span>支持原生视频输入（如 Qwen4 / Gemini）</span>
+                <span>支持原生视频输入</span>
               </span>
               <span className={`settings-switch-pill ${tempSupportsVideo ? 'on' : ''}`}>
                 <span className="settings-switch-thumb" />

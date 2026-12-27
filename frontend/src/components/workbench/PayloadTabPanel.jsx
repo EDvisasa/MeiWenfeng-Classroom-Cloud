@@ -234,161 +234,165 @@ export default function PayloadTabPanel({
   };
 
   return (
-    <div className="payload-tab-panel" aria-label="实时组装报文视窗">
-      <div className="payload-tab-toolbar">
-        <div className="payload-tab-meta">
-          <span className="payload-tab-title">组装报文</span>
-          {tokenCount > 0 && <span className="payload-tab-tokens">~{tokenCount} tok</span>}
-        </div>
-        <div className="payload-tab-actions">
-          <div className="payload-view-switch" role="tablist" aria-label="报文视图模式">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'modular'}
-              className={`payload-switch-btn ${viewMode === 'modular' ? 'active' : ''}`}
-              onClick={() => setViewMode('modular')}
-            >
-              分舱
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'raw'}
-              className={`payload-switch-btn ${viewMode === 'raw' ? 'active' : ''}`}
-              onClick={() => setViewMode('raw')}
-            >
-              原文
-            </button>
-          </div>
-          {viewMode === 'modular' && modules.length > 0 && (
-            <button
-              type="button"
-              className="payload-icon-btn"
-              onClick={handleToggleAll}
-              title={allExpanded ? '全部收起' : '全部展开'}
-              aria-label={allExpanded ? '全部收起' : '全部展开'}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                {allExpanded ? (
-                  <>
-                    <polyline points="17 11 12 6 7 11" />
-                    <polyline points="17 18 12 13 7 18" />
-                  </>
-                ) : (
-                  <>
-                    <polyline points="7 13 12 18 17 13" />
-                    <polyline points="7 6 12 11 17 6" />
-                  </>
-                )}
-              </svg>
-            </button>
-          )}
-          <button
-            type="button"
-            className="payload-icon-btn"
-            onClick={(e) => handleCopy('all', content, e)}
-            title="复制完整报文"
-            aria-label="复制完整报文"
-            disabled={!content}
-          >
-            {copiedId === 'all' ? (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            ) : (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-            )}
-          </button>
-          <button
-            type="button"
-            className={`payload-icon-btn ${loading ? 'spinning' : ''}`}
-            onClick={fetchPayload}
-            disabled={loading}
-            title="刷新快照"
-            aria-label="刷新快照"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="23 4 23 10 17 10" />
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <div className="payload-tab-body">
-        {viewMode === 'raw' ? (
-          <pre className="payload-tab-pre">{content || '加载中...'}</pre>
-        ) : modules.length === 0 ? (
-          <div className="payload-empty-hint">{loading ? '正在组装报文快照...' : '暂无组装报文内容'}</div>
-        ) : (
-          <div className="payload-module-list">
-            {modules.map((mod) => {
-              const isOpen = Boolean(expandedIds[mod.id]);
-              const pct = Math.max(1, Math.round((mod.tokens / estimatedSum) * 100));
-              return (
-                <section key={mod.id} className={`payload-module-card ${isOpen ? 'open' : ''}`}>
-                  <div
-                    className="payload-module-header"
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={isOpen}
-                    onClick={() => toggleModule(mod.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        toggleModule(mod.id);
-                      }
-                    }}
+    <section className="ide-panel right-panel settings-workbench-panel payload-tab-panel" aria-label="实时组装报文视窗">
+      <div className="right-content settings-workbench-body payload-tab-body">
+        <div className="settings-card payload-main-card">
+          <div className="settings-card-header-row payload-card-header">
+            <div className="payload-tab-meta">
+              <span className="settings-card-title" style={{ margin: 0 }}>组装报文</span>
+              {tokenCount > 0 && <span className="payload-tab-tokens">~{tokenCount} tok</span>}
+            </div>
+            <div className="payload-tab-actions">
+              <div className="tutor-segmented-pill payload-segmented-pill" role="tablist" aria-label="报文视图模式">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'modular'}
+                  className={`tutor-segmented-opt${viewMode === 'modular' ? ' active' : ''}`}
+                  onClick={() => setViewMode('modular')}
+                >
+                  分舱
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'raw'}
+                  className={`tutor-segmented-opt${viewMode === 'raw' ? ' active' : ''}`}
+                  onClick={() => setViewMode('raw')}
+                >
+                  原文
+                </button>
+              </div>
+              <div className="settings-icon-actions">
+                {viewMode === 'modular' && modules.length > 0 && (
+                  <button
+                    type="button"
+                    className="settings-icon-btn"
+                    onClick={handleToggleAll}
+                    title={allExpanded ? '全部收起' : '全部展开'}
+                    aria-label={allExpanded ? '全部收起' : '全部展开'}
                   >
-                    <svg
-                      className={`payload-module-chevron ${isOpen ? 'open' : ''}`}
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                    <span className="payload-module-title">{mod.title}</span>
-                    <span className="payload-module-badge">{mod.badge}</span>
-                    <span className="payload-module-stats">~{mod.tokens} tok · {pct}%</span>
-                    <button
-                      type="button"
-                      className="payload-module-copy"
-                      onClick={(e) => handleCopy(mod.id, mod.content, e)}
-                      title="复制此模块"
-                      aria-label={`复制 ${mod.title}`}
-                    >
-                      {copiedId === mod.id ? (
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      {allExpanded ? (
+                        <>
+                          <polyline points="17 11 12 6 7 11" />
+                          <polyline points="17 18 12 13 7 18" />
+                        </>
                       ) : (
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                        </svg>
+                        <>
+                          <polyline points="7 13 12 18 17 13" />
+                          <polyline points="7 6 12 11 17 6" />
+                        </>
                       )}
-                    </button>
-                  </div>
-                  {isOpen && (
-                    <pre className="payload-module-pre">{mod.content}</pre>
+                    </svg>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="settings-icon-btn"
+                  onClick={(e) => handleCopy('all', content, e)}
+                  title="复制完整报文"
+                  aria-label="复制完整报文"
+                  disabled={!content}
+                >
+                  {copiedId === 'all' ? (
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  ) : (
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
                   )}
-                </section>
-              );
-            })}
+                </button>
+                <button
+                  type="button"
+                  className={`settings-icon-btn${loading ? ' spinning' : ''}`}
+                  onClick={fetchPayload}
+                  disabled={loading}
+                  title="刷新快照"
+                  aria-label="刷新快照"
+                >
+                  <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
-        )}
+
+          {viewMode === 'raw' ? (
+            <pre className="payload-tab-pre payload-raw-box">{content || '加载中...'}</pre>
+          ) : modules.length === 0 ? (
+            <div className="payload-empty-hint">{loading ? '正在组装报文快照...' : '暂无组装报文内容'}</div>
+          ) : (
+            <div className="payload-module-list">
+              {modules.map((mod) => {
+                const isOpen = Boolean(expandedIds[mod.id]);
+                const pct = Math.max(1, Math.round((mod.tokens / estimatedSum) * 100));
+                return (
+                  <section key={mod.id} className={`payload-module-card ${isOpen ? 'open' : ''}`}>
+                    <div
+                      className="payload-module-header"
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={isOpen}
+                      onClick={() => toggleModule(mod.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleModule(mod.id);
+                        }
+                      }}
+                    >
+                      <svg
+                        className={`payload-module-chevron ${isOpen ? 'open' : ''}`}
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <polyline points="9 18 15 12 9 6" />
+                      </svg>
+                      <span className="payload-module-title">{mod.title}</span>
+                      <span className="payload-module-badge">{mod.badge}</span>
+                      <span className="payload-module-stats">~{mod.tokens} tok · {pct}%</span>
+                      <button
+                        type="button"
+                        className="payload-module-copy"
+                        onClick={(e) => handleCopy(mod.id, mod.content, e)}
+                        title="复制此模块"
+                        aria-label={`复制 ${mod.title}`}
+                      >
+                        {copiedId === mod.id ? (
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        ) : (
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+                    {isOpen && (
+                      <pre className="payload-module-pre">{mod.content}</pre>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

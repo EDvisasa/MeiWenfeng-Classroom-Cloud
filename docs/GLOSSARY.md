@@ -27,6 +27,7 @@ domain: core-architecture
 | **动态示教报文** | `Dynamic One-Shot Demonstration` <br>(`get_one_shot_demonstration`) | 在 `assemble_messages` 第 2 步中，对首轮真实开场白外层动态包裹 `<think>`、`<monologue>` 与 `<property_update>` 的格式规范范本。**必须原封不动透传真实对白本体**，确保模型习得输出契约且不丢失当前生活化情境。 | ❌ 严禁称作“静态单发”、“写死示例”或模糊单字“one-shot”。 |
 | **待机轮次容器** | `Standby Turn Container` | 在 AI 回合完结后、用户发起下一轮提问前，为承载动态尾部夹层而在末尾独立构造的临时 `user` 角色占位消息。 | ❌ 严禁称作“假消息”、“空问答”。 |
 | **实时组装报文视窗** | `Assembled Context Payload` <br>(`/api/chat/system_context`) | 经由动态示教、窗口截断及尾部夹层组装完毕后，最终发往大模型 API 交互的完整会话报文快照。 | ❌ 严禁简称为“系统预设”，必须体现这是发包快照全量。 |
+| **上下文采集快照** | `ContextSnapshot` <br>(`backend/services/context_manager.py`) | `ContextManager` 内部 I/O 采集适配器（`gather_context_snapshot`）产出的不可变纯内存快照，供纯函数 `build_context_bundle()` 确定性装配 4 层 `ContextBundle`。 | ❌ 严禁在纯装配函数内直接读 SQLite/RAG 破坏该接缝。 |
 | **会话压缩分水岭** | `compact_cutoff_id` <br>(SQLite `chat_sessions` 表列) | 会话上下文提炼浓缩时的物理分水岭指针。分水岭之前历史对白收敛为结构化提要，分水岭之后保留近期真实轮次。 | ❌ 严禁称作“截断标记”或“清理点”。 |
 | **结构化前情提要** | `<compact_summary>` <br>(Prompt 标签) | 由 Auto-Compact 或 `/compact` 提炼的多角色（阿冯/吻锋/小白/关键共识）长记忆浓缩块，锚定于历史对白最前端。 | ❌ 严禁称作“历史大纲”或与 RAG 检索证据混淆。 |
 | **当前用户指令沙箱** | `<current_user_instruction>` <br>(Prompt 标签) | 在动态尾部夹层中严格物理隔离与包裹当前轮次真实用户提问的独立标签，彻底阻断大模型将 RAG 历史当成当前指令。 | ❌ 严禁与历史问答直接平铺混排。 |

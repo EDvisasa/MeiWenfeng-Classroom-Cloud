@@ -2354,3 +2354,34 @@ domain: project-planning
   - [x] 既有后端记忆、流式解析、上下文与会话测试零回归。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_protocol_tags.py backend/tests/test_stream_parser_and_memory_isolation.py backend/tests/test_memory_decay_local_and_sanitize.py backend/tests/test_memory_recompact.py backend/tests/test_context_manager.py -q`
+
+### <a id="issue-111"></a>[ISSUE-111] 拆分多路复用 `StatusPanel` 为三独立标签面板并退场 `ChatPanel` 52 个旧扁平 Props
+- **Status**: `DONE` (已完成 - 2026-12-28)
+- **User Story**: 作为维护右侧工作台与主对话面板的开发者，我希望将 1,281 行、36 props 的 `StatusPanel` 按真实工作台标签接缝拆分为 `TutorStatusTabPanel` / `CourseOutlineTabPanel` / `MemoryHubTabPanel` 三个窄接口深模块，并彻底移除 `ChatPanel` 中 52 个历史遗留 `flat.*` 兼容别名，收口为 5 个语义控制器。
+- **Affected Files**:
+  - [`frontend/src/components/workbench/TutorStatusTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/TutorStatusTabPanel.jsx) *(独立「导师状态」人物手札卡与模式切换面板)*
+  - [`frontend/src/components/workbench/CourseOutlineTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CourseOutlineTabPanel.jsx) *(独立「课程大纲」课题选择、课时进度与课后作业面板)*
+  - [`frontend/src/components/workbench/MemoryHubTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/MemoryHubTabPanel.jsx) *(独立「记忆中枢」未归档进度、浓缩日记、重压缩对照与原地编辑面板)*
+  - [`frontend/src/components/StatusPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/StatusPanel.jsx) *(瘦身为极薄兼容门面，无缝承接既有 `StatusPanel.test.jsx` 行为测试)*
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) *(按 `currentTab` 直接挂载三大独立标签面板)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) *(删除 52 个 `flat.*` 旧扁平别名，彻底收口为 5 个语义控制器)*
+  - [`frontend/src/components/ChatPanel.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx) *(测试侧使用轻量适配器通过 5 个语义控制器驱动 `ChatPanel`)*
+- **Acceptance Criteria**:
+  - [x] `App.jsx` 直接挂载 `TutorStatusTabPanel`、`CourseOutlineTabPanel`、`MemoryHubTabPanel`，消除跨标签 36-prop 传参；
+  - [x] `ChatPanel.jsx` 生产代码零 `flat.*` 兼容别名；
+  - [x] 前端全量 21/21 测试文件（158/158 用例）与 `vite build` 全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`
+
+### <a id="issue-112"></a>[ISSUE-112] `ContextManager` 内部 `ContextSnapshot` 采集与纯 4 层装配接缝解耦
+- **Status**: `DONE` (已完成 - 2026-12-28)
+- **User Story**: 作为维护上下文组装与 KV-Cache 4 层架构的开发者，我希望在 `context_manager.py` 内部将 SQLite / RAG / 教务元数据 I/O 采集（`gather_context_snapshot`）与纯内存 4 层 `ContextBundle` 装配（`build_context_bundle(snapshot)`）彻底分离，保持 `build_base_system_prompt` 外部接口零破坏，同时支持纯内存零 Mock 单元测试。
+- **Affected Files**:
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py) *(新增不可变 `ContextSnapshot`、`gather_context_snapshot()` 与纯函数 `build_context_bundle()`)*
+  - [`backend/tests/test_context_snapshot_bundle.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_snapshot_bundle.py) *(新增零 I/O、零 Mock 纯内存 4 层装配行为单测)*
+- **Acceptance Criteria**:
+  - [x] `build_context_bundle(ContextSnapshot(...))` 零 SQLite / RAG / 外部 I/O 副作用，确定性装配 Layer 0 / Layer 1 / Layer 3A / 3B / 3C；
+  - [x] `build_base_system_prompt` 保持原签名与返回值 `(ContextBundle, kb_count, mem_count)`，既有 `test_context_manager.py` 零回归；
+  - [x] 后端相关单测全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_context_snapshot_bundle.py backend/tests/test_context_manager.py backend/tests/test_protocol_tags.py -q`

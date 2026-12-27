@@ -249,7 +249,7 @@ export default function AppearanceTabPanel({
                 },
                 {
                   key: 'curator',
-                  label: '白提子头像',
+                  label: '助手头像',
                   defaultKey: 'default_curator',
                   value: avatars.curator,
                   onPick: onPickCuratorAvatar,
