@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from backend.database import get_db_connection
 from backend.services.character_state import CharacterStateManager, CharacterStateError
-from backend.services.memory_search_engine import strip_tool_xml_tags
+from backend.services.protocol_tags import strip_tool_calls as strip_tool_xml_tags
 from backend.services.prompts import get_system_prompt
 
 logger = logging.getLogger("context_manager")

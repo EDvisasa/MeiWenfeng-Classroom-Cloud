@@ -3,23 +3,12 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.database import get_db_connection
-
-STRIP_INTERNAL_TAGS_RE = re.compile(
-    r"<(?:think|thought|inner_thought|monologue)\b[^>]*/>"
-    r"|<(think|thought|inner_thought|monologue)\b[^>]*(?<!/)>[\s\S]*?(?:</\1>|$)"
-    r"|<(property_update|finalize_mission|new_course|reset_pending_syllabus|memory_decay|system_pass|ldr_record|ldr_review|assign_homework|update_homework|grade_homework)\b[^>]*>(?:[\s\S]*?</\2>)?"
-    r"|</(?:think|thought|inner_thought|monologue|property_update|finalize_mission|new_course|reset_pending_syllabus|memory_decay|system_pass|ldr_record|ldr_review|assign_homework|update_homework|grade_homework)\s*>",
-    re.IGNORECASE,
-)
-
-TOOL_XML_TAGS_RE = re.compile(
-    r"<tool_batch\b[^>]*/>|<tool_batch\b[^>]*(?<!/)>[\s\S]*?(?:</tool_batch>|$)"
-    r"|<tool_call\b[^>]*/>|<tool_call\b[^>]*(?<!/)>[\s\S]*?(?:</tool_call>|$)"
-    r"|<call_tool\b[^>]*/>|<call_tool\b[^>]*(?<!/)>[\s\S]*?(?:</call_tool>|$)"
-    r"|<execute_bash\b[^>]*/>|<execute_bash\b[^>]*(?<!/)>[\s\S]*?(?:</execute_bash>|$)"
-    r"|<function(?:=|\b)[^>]*/>|<function(?:=|\b)[^>]*(?<!/)>[\s\S]*?(?:</function>|$)"
-    r"|</(?:tool_batch|tool_call|call_tool|execute_bash|function)\s*>",
-    re.IGNORECASE,
+from backend.services.protocol_tags import (
+    STRIP_INTERNAL_TAGS_RE,
+    TOOL_XML_TAGS_RE,
+    normalize_stripped_whitespace as _normalize_stripped_whitespace,
+    strip_for_memory as strip_internal_tags,
+    strip_tool_calls as strip_tool_xml_tags,
 )
 
 DEFAULT_LIMIT = 5
@@ -31,29 +20,6 @@ VALID_TARGETS = {"all", "journals", "conversations"}
 VALID_SOURCE_TYPES = {"journal", "conversation"}
 VALID_ORDERS = {"newest", "oldest"}
 JOURNAL_VISIBLE_SQL = "COALESCE(status, 'active') NOT IN ('archived', 'rolled_back')"
-
-
-def _normalize_stripped_whitespace(text: str) -> str:
-    """Collapse trailing horizontal spaces and excessive blank lines left after tag stripping."""
-    cleaned = re.sub(r"[ \t]+\n", "\n", text)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    return cleaned.strip()
-
-
-def strip_tool_xml_tags(text: Optional[str]) -> str:
-    """Remove tool-wrapper XML tags and empty shells (e.g., <tool_batch> </tool_batch>) from text."""
-    if not text:
-        return ""
-    return _normalize_stripped_whitespace(TOOL_XML_TAGS_RE.sub("", text))
-
-
-def strip_internal_tags(text: Optional[str]) -> str:
-    """Remove internal reasoning, state, and tool-wrapper tags before surfacing historical records."""
-    if not text:
-        return ""
-    cleaned = STRIP_INTERNAL_TAGS_RE.sub("", text)
-    cleaned = TOOL_XML_TAGS_RE.sub("", cleaned)
-    return _normalize_stripped_whitespace(cleaned)
 
 
 def format_message_for_memory(role: Optional[str], text: Optional[str]) -> str:

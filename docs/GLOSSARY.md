@@ -84,6 +84,9 @@ domain: core-architecture
 - **CharacterState (`CharacterState`)**：虚拟角色的领域实体，封装好感度、修养、为人处世及生理状态等核心数值。
 - **CharacterStateManager (`backend/services/character_state.py`)**：负责角色数值跃迁校验与持久化的深模块。遇到非法操作时显式抛出 `CharacterStateError`，严禁隐式吞除异常。
 - **ActionRegistry 与 Side-Effect Handlers**：管理流式响应生命周期中的无状态副作用处理逻辑（如动作快照、课表同步、自然衰减）。
+- **RichMarkdown (`frontend/src/components/RichMarkdown.jsx`)**：统一收敛全端 Markdown、KaTeX、Mermaid 框图与三套主题自适应代码高亮的深模块，以 `variant`（`chat` / `user` / `document`）隔离角色动作文本、术语插件与文档排版差异。
+- **WorkbenchRegistry (`frontend/src/components/workbench/workbenchRegistry.jsx`)**：右侧动态工作台所有一级模块的单一声明式注册表，同时驱动标签栏元数据、启动台磁贴分组与允许打开的白名单校验。
+- **ProtocolTagSanitizer (`backend/services/protocol_tags.py`)**：全后端唯一的内部协议 XML 标签与工具调用清单权威净化深模块，对外按意图提供记忆净化、日记净化与工具标签剥离接口。
 
 
 ---

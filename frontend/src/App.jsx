@@ -6,10 +6,13 @@ import ChatPanel from './components/ChatPanel';
 import StatusPanel from './components/StatusPanel';
 import LeftSidebar from './components/layout/LeftSidebar';
 import RightWorkbench, { DEFAULT_WORKBENCH_TABS } from './components/workbench/RightWorkbench';
+import { LAUNCHABLE_WORKBENCH_TABS } from './components/workbench/workbenchRegistry';
 import PayloadTabPanel from './components/workbench/PayloadTabPanel';
 import CuratorChatPanel from './components/workbench/CuratorChatPanel';
 import ChangesTabPanel from './components/workbench/ChangesTabPanel';
 import BackupTabPanel from './components/workbench/BackupTabPanel';
+import AppearanceTabPanel from './components/workbench/AppearanceTabPanel';
+import ModelConfigTabPanel from './components/workbench/ModelConfigTabPanel';
 import CropModal from './components/CropModal';
 import PreviewEditModal from './components/PreviewEditModal';
 
@@ -20,6 +23,7 @@ import { COMMANDS, isTeachingStudyCommand } from './constants/commands';
 import { useComposerController } from './hooks/useComposerController';
 import { useColumnResize } from './hooks/useColumnResize';
 import { useAutoHideScrollbars } from './hooks/useAutoHideScrollbars';
+import { useAppearancePreferences } from './hooks/useAppearancePreferences';
 
 const _getNowStr = () => {
   const now = new Date();
@@ -148,7 +152,7 @@ export default function App() {
   };
 
   const handleLaunchWorkbenchModule = (moduleId) => {
-    if (['status', 'outline', 'memory', 'ui', 'api', 'start', 'knowledge', 'curator', 'changes', 'ldr', 'database', 'payload', 'backup'].includes(moduleId)) {
+    if (LAUNCHABLE_WORKBENCH_TABS.has(moduleId)) {
       openOrFocusRightTab(moduleId);
       return;
     }
@@ -185,8 +189,18 @@ export default function App() {
   });
   const [isSummarizingMemory, setIsSummarizingMemory] = useState(false);
   const [showMobileStatus, setShowMobileStatus] = useState(false);
-  const [theme, setTheme] = useState(localStorage.getItem('mei_theme') || 'light');
   const [showSessionList, setShowSessionList] = useState(false);
+  const appearance = useAppearancePreferences();
+  const {
+    theme,
+    toggleTheme,
+    fontPreset,
+    userDisplayName,
+    tutorDisplayName,
+    handleBgUpload,
+    enableBlur,
+    containerStyle,
+  } = appearance;
 
   const syncSessionToBackend = async (session) => {
     try {
@@ -462,46 +476,18 @@ export default function App() {
   const initialUser = (storedUser === '🎓' || !storedUser) ? 'default_student' : storedUser;
   const storedAssistant = localStorage.getItem('assistant_avatar');
   const initialAssistant = (storedAssistant === '🦊' || !storedAssistant) ? 'default_tutor' : storedAssistant;
+  const storedCurator = localStorage.getItem('curator_avatar');
+  const initialCurator = storedCurator || 'default_curator';
 
   const [userAvatar, setUserAvatar] = useState(initialUser);
   const [assistantAvatar, setAssistantAvatar] = useState(initialAssistant);
+  const [curatorAvatar, setCuratorAvatar] = useState(initialCurator);
   const [cropTarget, setCropTarget] = useState('user');
   const [showCropModal, setShowCropModal] = useState(false);
   const [imageSrc, setImageSrc] = useState(null);
   const fileInputRef = useRef(null);
 
-  const [bgImage, setBgImage] = useState(localStorage.getItem('bg_image') || '');
-  const [enableBlur, setEnableBlur] = useState(localStorage.getItem('enable_blur') !== 'false');
   const bgFileInputRef = useRef(null);
-
-  const handleBgUpload = (e) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const file = e.target.files[0];
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target.result;
-        try {
-          localStorage.setItem('bg_image', dataUrl);
-          setBgImage(dataUrl);
-        } catch (err) {
-          alert('图片过大，无法保存到本地存储，请选择较小的图片。');
-        }
-      };
-      reader.readAsDataURL(file);
-      e.target.value = null;
-    }
-  };
-
-  const handleResetBg = () => {
-    localStorage.removeItem('bg_image');
-    setBgImage('');
-  };
-
-  const toggleBlur = () => {
-    const newVal = !enableBlur;
-    setEnableBlur(newVal);
-    localStorage.setItem('enable_blur', newVal.toString());
-  };
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -519,74 +505,15 @@ export default function App() {
     if (cropTarget === 'user') {
       setUserAvatar(croppedImage);
       localStorage.setItem('user_avatar', croppedImage);
+    } else if (cropTarget === 'curator') {
+      setCuratorAvatar(croppedImage);
+      localStorage.setItem('curator_avatar', croppedImage);
     } else {
       setAssistantAvatar(croppedImage);
       localStorage.setItem('assistant_avatar', croppedImage);
     }
     setShowCropModal(false);
     setImageSrc(null);
-  };
-
-  // 字体风格与显示称呼设置 (ISSUE-84)
-  const [fontPreset, setFontPreset] = useState(() => {
-    const saved = localStorage.getItem('chat_font_preset');
-    return ['modern', 'editorial', 'kaiti'].includes(saved) ? saved : 'modern';
-  });
-  const handleFontPresetChange = (preset) => {
-    const safe = ['modern', 'editorial', 'kaiti'].includes(preset) ? preset : 'modern';
-    setFontPreset(safe);
-    localStorage.setItem('chat_font_preset', safe);
-  };
-  const [userDisplayName, setUserDisplayName] = useState(() => localStorage.getItem('user_display_name') || '你');
-  const handleUserDisplayNameChange = (val) => {
-    setUserDisplayName(val);
-    localStorage.setItem('user_display_name', val);
-  };
-  const [tutorDisplayName, setTutorDisplayName] = useState(() => localStorage.getItem('tutor_display_name') || '媚吻锋');
-  const handleTutorDisplayNameChange = (val) => {
-    setTutorDisplayName(val);
-    localStorage.setItem('tutor_display_name', val);
-  };
-
-  // 字体大小设置
-  const [fontSize, setFontSize] = useState(parseInt(localStorage.getItem('chat_font_size')) || 16);
-  const handleFontSizeChange = (e) => {
-    const newSize = parseInt(e.target.value);
-    setFontSize(newSize);
-    localStorage.setItem('chat_font_size', newSize.toString());
-  };
-
-  // 左侧栏系统字号设置 (ISSUE-102)
-  const [uiFontSize, setUiFontSize] = useState(() => {
-    const saved = parseInt(localStorage.getItem('ui_font_size'), 10);
-    return Number.isFinite(saved) ? Math.min(16, Math.max(11, saved)) : 13;
-  });
-  const handleUiFontSizeChange = (e) => {
-    const newSize = parseInt(e.target.value, 10);
-    if (!Number.isFinite(newSize)) return;
-    const clamped = Math.min(16, Math.max(11, newSize));
-    setUiFontSize(clamped);
-    localStorage.setItem('ui_font_size', clamped.toString());
-  };
-
-  // 头像大小设置
-  const [avatarSize, setAvatarSize] = useState(parseInt(localStorage.getItem('avatar_size')) || 36);
-  const [avatarShape, setAvatarShape] = useState(() => {
-    const saved = localStorage.getItem('avatar_shape');
-    return ['circle', 'rounded', 'square'].includes(saved) ? saved : 'rounded';
-  });
-  const handleAvatarShapeChange = (shape) => {
-    const next = ['circle', 'rounded', 'square'].includes(shape) ? shape : 'rounded';
-    setAvatarShape(next);
-    localStorage.setItem('avatar_shape', next);
-  };
-
-  // 名字大小设置
-  const [nameFontSize, setNameFontSize] = useState(parseInt(localStorage.getItem('name_font_size')) || 12);
-  const handleNameFontSizeChange = (e) => {
-    const newSize = parseInt(e.target.value);
-    setNameFontSize(newSize);
-    localStorage.setItem('name_font_size', newSize.toString());
   };
 
   const [maxTokens, setMaxTokens] = useState(parseInt(localStorage.getItem('max_tokens')) || 8192);
@@ -620,29 +547,8 @@ export default function App() {
   const [isInLesson, setIsInLesson] = useState(false);
   const [previewModal, setPreviewModal] = useState(null); // { path: '', content: '' }
 
-  // 酒馆式 API 设置和字体弹窗状态
   const [activeRightTab, setActiveRightTab] = useState('status');
-  const [selectedConfigId, setSelectedConfigId] = useState(1);
-  const [tempBaseUrl, setTempBaseUrl] = useState('');
-  const [tempApiKey, setTempApiKey] = useState('');
-  const [tempMaxContextTokens, setTempMaxContextTokens] = useState('');
-  const [tempSupportsVision, setTempSupportsVision] = useState(true);
-  const [tempSupportsVideo, setTempSupportsVideo] = useState(false);
   const [chatSelectedImages, setChatSelectedImages] = useState([]);
-  const [tempSelectedSubModel, setTempSelectedSubModel] = useState('');
-  const [availableModels, setAvailableModels] = useState([]);
-  const [loadingModels, setLoadingModels] = useState(false);
-
-  // API 配置源管理相关状态
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showRenameModal, setShowRenameModal] = useState(false);
-  const [newConfigName, setNewConfigName] = useState('');
-  const [newConfigProtocol, setNewConfigProtocol] = useState('openai');
-  const [newConfigBaseUrl, setNewConfigBaseUrl] = useState('');
-  const [newConfigApiKey, setNewConfigApiKey] = useState('');
-  const [newConfigMaxContextTokens, setNewConfigMaxContextTokens] = useState('');
-  const [newConfigSupportsVision, setNewConfigSupportsVision] = useState(true);
-  const [renameConfigName, setRenameConfigName] = useState('');
 
   const handlePersonaTypeChange = (type) => {
     if (type === personaType) return;
@@ -830,48 +736,6 @@ export default function App() {
     return () => window.removeEventListener('message', handleMessage);
   }, [isVsCode]);
 
-  // 当 models 加载完成，将当前激活的 API 参数回显至设置中
-  useEffect(() => {
-    const active = models.find(m => m.is_active === 1);
-    if (active) {
-      setSelectedConfigId(active.id);
-      setTempBaseUrl(active.base_url);
-      setTempApiKey(active.api_key || '');
-      setTempSelectedSubModel(active.selected_model_id || '');
-      setTempMaxContextTokens(active.max_context_tokens || '');
-      setTempSupportsVision(active.supports_vision !== 0);
-      setTempSupportsVideo(active.supports_video === 1);
-    }
-  }, [models]);
-
-  // 当 API 设置菜单打开、切换配置源或代理地址变化时，自动拉取可用模型
-  useEffect(() => {
-    if (activeRightTab === 'api' && tempBaseUrl) {
-      const fetchModelsAuto = async () => {
-        setLoadingModels(true);
-        try {
-          const selected = models.find(m => m.id === selectedConfigId);
-          const protocol = selected ? selected.protocol : 'openai';
-          const url = `${API_BASE}/api/chat/models/available?base_url=${encodeURIComponent(tempBaseUrl)}&api_key=${encodeURIComponent(tempApiKey)}&protocol=${protocol}`;
-          const res = await fetch(url);
-          if (res.ok) {
-            const data = await res.json();
-            if (data.status === 'success') {
-              setAvailableModels(data.models || []);
-            }
-          }
-        } catch (e) {
-          console.error("Auto fetch available models failed:", e);
-        } finally {
-          setLoadingModels(false);
-        }
-      };
-
-      fetchModelsAuto();
-    }
-  }, [activeRightTab, selectedConfigId, tempBaseUrl]);
-
-
   const fetchStatus = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/chat/status`);
@@ -1037,282 +901,22 @@ export default function App() {
     }
   };
 
-  // 切换设置面板里选择的模型配置时回显
-  const handleConfigSelection = (e) => {
-    const configId = parseInt(e.target.value);
-    setSelectedConfigId(configId);
-
-    const selected = models.find(m => m.id === configId);
-    if (selected) {
-      setTempBaseUrl(selected.base_url);
-      setTempApiKey(selected.api_key || '');
-      setTempMaxContextTokens(selected.max_context_tokens || '');
-      setTempSelectedSubModel(selected.selected_model_id || '');
-      setTempSupportsVision(selected.supports_vision !== 0);
-      setTempSupportsVideo(selected.supports_video === 1);
-      setAvailableModels([]);
-    }
-  };
-
-  // 保存当前的 API 地址及密钥配置
-  const saveApiConfiguration = async () => {
-    const selected = models.find(m => m.id === selectedConfigId);
-    if (!selected) return;
-
-    try {
-      const res = await fetch(`${API_BASE}/api/chat/models/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: selectedConfigId,
-          name: selected.name,
-          base_url: tempBaseUrl,
-          api_key: tempApiKey,
-          max_context_tokens: tempMaxContextTokens ? parseInt(tempMaxContextTokens, 10) : null,
-          protocol: selected.protocol,
-          selected_model_id: tempSelectedSubModel,
-          supports_vision: tempSupportsVision ? 1 : 0,
-          supports_video: tempSupportsVideo ? 1 : 0
-        })
-      });
-      if (res.ok) {
-        fetchModels();
-        setMessages(prev => [
-          ...prev,
-          { role: 'system_info', content: `[系统设置] 成功保存 API 配置：《${selected.name}》的新参数。` }
-        ]);
-      }
-    } catch (e) {
-      console.error(e);
-      alert('保存失败，请检查网络或后端状态。');
-    }
-  };
-
-  // 应用当前选中的具体子模型 (并切为活动配置)
-  const saveSelectedModel = async () => {
-    const selected = models.find(m => m.id === selectedConfigId);
-    if (!selected) return;
-
-    try {
-      // 1. 先同步保存修改
-      await fetch(`${API_BASE}/api/chat/models/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: selectedConfigId,
-          name: selected.name,
-          base_url: tempBaseUrl,
-          api_key: tempApiKey,
-          max_context_tokens: tempMaxContextTokens ? parseInt(tempMaxContextTokens, 10) : null,
-          protocol: selected.protocol,
-          selected_model_id: tempSelectedSubModel,
-          supports_vision: tempSupportsVision ? 1 : 0,
-          supports_video: tempSupportsVideo ? 1 : 0
-        })
-      });
-
-      // 2. 切换当前模型为激活状态
-      const res = await fetch(`${API_BASE}/api/chat/switch_model`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: selectedConfigId })
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setActiveModel(data.active_model);
-        fetchModels();
-        fetchStatus();
+  // 处理模型配置源变更后的统一同步回调（供 ModelConfigTabPanel 调用）
+  const handleModelsMutated = async ({ activeModel: nextActiveModel, refreshStatus = false, systemMessage } = {}) => {
+    if (nextActiveModel) setActiveModel(nextActiveModel);
+    await fetchModels();
+    if (refreshStatus) {
+      fetchStatus();
       fetchMemoryStatus();
-        // 关闭弹窗行为取消，已变为右侧边栏常驻
-        setMessages(prev => [
-          ...prev,
-          { role: 'system_info', content: `[系统设置] 已成功应用模型并激活：${data.active_model} (${tempSelectedSubModel || '默认'})` }
-        ]);
-      }
-    } catch (e) {
-      console.error(e);
-      alert('应用失败，请检查后端状态。');
+    }
+    if (systemMessage) {
+      setMessages(prev => [...prev, { role: 'system_info', content: systemMessage }]);
     }
   };
 
-  // 创建新的 API 配置
-  const handleCreateModel = async () => {
-    if (!newConfigName.trim()) {
-      alert("请输入配置名称！");
-      return;
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/chat/models/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newConfigName.trim(),
-          protocol: newConfigProtocol,
-          base_url: newConfigBaseUrl.trim(),
-          api_key: newConfigApiKey.trim(),
-          max_context_tokens: newConfigMaxContextTokens ? parseInt(newConfigMaxContextTokens, 10) : null,
-          supports_vision: newConfigSupportsVision ? 1 : 0
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.status === 'success') {
-        setShowCreateModal(false);
-        setNewConfigName('');
-        setNewConfigBaseUrl('');
-        setNewConfigApiKey('');
-        setNewConfigProtocol('openai');
-        setNewConfigMaxContextTokens('');
-        setNewConfigSupportsVision(true);
-
-        // 刷新列表并选中新创建的配置
-        await fetchModels();
-        setSelectedConfigId(data.id);
-        setTempBaseUrl(newConfigBaseUrl.trim());
-        setTempApiKey(newConfigApiKey.trim());
-        setTempMaxContextTokens(newConfigMaxContextTokens ? parseInt(newConfigMaxContextTokens, 10) : '');
-        setTempSelectedSubModel('');
-        setTempSupportsVision(newConfigSupportsVision);
-        setAvailableModels([]);
-
-        setMessages(prev => [
-          ...prev,
-          { role: 'system_info', content: `[系统设置] 成功创建 API 配置源：《${newConfigName.trim()}》。` }
-        ]);
-      } else {
-        alert(data.detail || '创建失败，请检查名称是否重复或后端状态。');
-      }
-    } catch (e) {
-      console.error(e);
-      alert('创建失败，请确认后端连接正常。');
-    }
-  };
-
-  // 重命名 API 配置
-  const handleRenameModel = async () => {
-    if (!renameConfigName.trim()) {
-      alert("请输入新名称！");
-      return;
-    }
-    const selected = models.find(m => m.id === selectedConfigId);
-    if (!selected) return;
-    if (selected.is_active === 1) {
-      alert("当前激活的配置不能重命名！");
-      return;
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/chat/models/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: selectedConfigId,
-          name: renameConfigName.trim(),
-          base_url: tempBaseUrl,
-          api_key: tempApiKey,
-          max_context_tokens: tempMaxContextTokens ? parseInt(tempMaxContextTokens, 10) : null,
-          protocol: selected.protocol,
-          selected_model_id: tempSelectedSubModel
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.status === 'success') {
-        setShowRenameModal(false);
-        setRenameConfigName('');
-        await fetchModels();
-        setMessages(prev => [
-          ...prev,
-          { role: 'system_info', content: `[系统设置] 成功将配置源重命名为：《${renameConfigName.trim()}》。` }
-        ]);
-      } else {
-        alert(data.detail || '保存失败，可能名称已存在。');
-      }
-    } catch (e) {
-      console.error(e);
-      alert('保存失败，请检查网络或后端状态。');
-    }
-  };
-
-  // 删除 API 配置
-  const handleDeleteModel = async () => {
-    const selected = models.find(m => m.id === selectedConfigId);
-    if (!selected) return;
-    if (selected.is_active === 1) {
-      alert("当前激活的配置不能删除！");
-      return;
-    }
-    if (models.length <= 1) {
-      alert("不能删除最后一个配置！");
-      return;
-    }
-    if (!window.confirm(`确认删除 API 配置源 《${selected.name}》 吗？`)) {
-      return;
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/chat/models/${selectedConfigId}`, {
-        method: 'DELETE'
-      });
-      const data = await res.json();
-      if (res.ok && data.status === 'success') {
-        // 找到另一个配置并选中
-        const remaining = models.filter(m => m.id !== selectedConfigId);
-        const nextSelected = remaining[0];
-
-        await fetchModels();
-
-        if (nextSelected) {
-          setSelectedConfigId(nextSelected.id);
-          setTempBaseUrl(nextSelected.base_url);
-          setTempApiKey(nextSelected.api_key || '');
-          setTempMaxContextTokens(nextSelected.max_context_tokens || '');
-          setTempSelectedSubModel(nextSelected.selected_model_id || '');
-          setAvailableModels([]);
-        }
-
-        setMessages(prev => [
-          ...prev,
-          { role: 'system_info', content: `[系统设置] 已成功删除配置源：《${selected.name}》。` }
-        ]);
-      } else {
-        alert(data.detail || '删除失败');
-      }
-    } catch (e) {
-      console.error(e);
-      alert('删除失败，请检查网络或后端状态。');
-    }
-  };
-
-  // 刷新可用子模型列表
-  const refreshAvailableModels = async () => {
-    setLoadingModels(true);
-    try {
-      const selected = models.find(m => m.id === selectedConfigId);
-      const protocol = selected ? selected.protocol : 'openai';
-      const url = `${API_BASE}/api/chat/models/available?base_url=${encodeURIComponent(tempBaseUrl)}&api_key=${encodeURIComponent(tempApiKey)}&protocol=${protocol}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.status === 'success') {
-          setAvailableModels(data.models || []);
-          if (data.models && data.models.length > 0 && !tempSelectedSubModel) {
-            setTempSelectedSubModel(data.models[0]);
-          }
-        } else {
-          setAvailableModels([]);
-          console.error("API error:", data.message);
-          alert("获取可用模型列表失败: " + data.message + "\n\n提示：某些第三方代理站点(如公益站)可能不支持直接获取模型列表接口，此时请在下方输入框手动输入模型名称(如 gpt-4o 等)。");
-        }
-      }
-    } catch (e) {
-      console.error(e);
-      alert('无法连接到该 API 获取可用模型列表，请确认地址无误且服务正常启动。');
-    } finally {
-      setLoadingModels(false);
-    }
-  };
-
-  // 处理右侧面板的基础模型切换
+  // 处理右侧面板与输入框的基础模型切换
   const handleModelChange = async (modelId) => {
-    const switchedObj = models.find(m => m.id === parseInt(modelId));
+    const switchedObj = models.find(m => m.id === parseInt(modelId, 10));
     if (switchedObj && switchedObj.supports_vision === 0 && chatSelectedImages.length > 0) {
       const confirmed = window.confirm("当前待发列表中包含图片，目标模型不支持识图，切换将移除已选图片，是否继续？");
       if (!confirmed) {
@@ -1329,25 +933,11 @@ export default function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        setActiveModel(data.active_model);
-        fetchModels();
-        fetchStatus();
-      fetchMemoryStatus();
-
-        if (switchedObj) {
-          setSelectedConfigId(switchedObj.id);
-          setTempBaseUrl(switchedObj.base_url);
-          setTempApiKey(switchedObj.api_key || '');
-          setTempMaxContextTokens(switchedObj.max_context_tokens || '');
-          setTempSelectedSubModel(switchedObj.selected_model_id || '');
-          setTempSupportsVision(switchedObj.supports_vision !== 0);
-          setTempSupportsVideo(switchedObj.supports_video === 1);
-        }
-
-        setMessages(prev => [
-          ...prev,
-          { role: 'system_info', content: `已成功切换配置源至: ${data.active_model}` }
-        ]);
+        await handleModelsMutated({
+          activeModel: data.active_model,
+          refreshStatus: true,
+          systemMessage: `已成功切换配置源至: ${data.active_model}`
+        });
       }
     } catch (e) {
       console.error('Failed to switch model:', e);
@@ -1835,22 +1425,6 @@ export default function App() {
 
   };
 
-  const selectTheme = (nextTheme) => {
-    const safeTheme = ['light', 'paper', 'dark'].includes(nextTheme) ? nextTheme : 'light';
-    setTheme(safeTheme);
-    localStorage.setItem('mei_theme', safeTheme);
-  };
-
-  const toggleTheme = () => {
-    const order = ['light', 'paper', 'dark'];
-    const idx = order.indexOf(theme);
-    const nextTheme = order[(idx + 1) % order.length];
-    selectTheme(nextTheme);
-  };
-
-  const selectedConfig = models.find(m => m.id === selectedConfigId);
-  const selectedConfigIsActive = selectedConfig ? selectedConfig.is_active === 1 : false;
-
   const handleTurnFeedback = async (turnId, action) => {
     if (!turnId) return;
     try {
@@ -1960,14 +1534,7 @@ export default function App() {
       )}
       <div
         className={`app-container ${isVsCode ? 'vscode-env' : 'web-env'} theme-${theme} font-preset-${fontPreset} ${!enableBlur ? 'disable-blur' : ''}`}
-        style={{
-          '--chat-font-size': `${fontSize}px`,
-          '--ui-font-size': `${uiFontSize}px`,
-          '--avatar-size': `${avatarSize}px`,
-          '--avatar-radius': avatarShape === 'circle' ? '50%' : (avatarShape === 'square' ? '4px' : '24%'),
-          '--name-font-size': `${nameFontSize}px`,
-          backgroundImage: bgImage ? `url(${bgImage})` : undefined
-        }}
+        style={containerStyle}
       >
         {/* UI 2.0 Phase 1 & 2 (ISSUE-78 / ISSUE-79) + UI 2.1 移动端/VS Code 抽屉适配 (ISSUE-82 / ISSUE-83) */}
         <main className={`main-layout three-col-shell ${draggingSide ? 'is-resizing' : ''} ${workbenchFullscreen ? 'workbench-fullscreen' : ''} ${isCompactViewport ? 'compact-viewport' : ''}`}>
@@ -2226,6 +1793,8 @@ export default function App() {
                 activeModel={activeModel}
                 initialCourseId={isInLesson ? (activeCourseId || 'default') : 'default'}
                 isDrafting={Boolean(mission?.is_drafting)}
+                curatorAvatar={curatorAvatar}
+                onChangeCuratorAvatar={() => { setCropTarget('curator'); fileInputRef.current?.click(); }}
                 onWorkspaceMutated={() => fetchStatus()}
                 onOpenChanges={({ courseId: cid, commitHash, filePath }) => {
                   setChangesTarget({
@@ -2285,487 +1854,25 @@ export default function App() {
             )}
 
             {currentTab === 'ui' && (
-              <section className="ide-panel right-panel settings-workbench-panel" aria-label="外观与主题设置">
-                <div className="right-content settings-workbench-body">
-                  {/* 区块 1: 界面主题风格 */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">界面主题</div>
-                    <div className="theme-picker-grid" role="radiogroup" aria-label="界面主题风格">
-                      {[
-                        { id: 'light', label: '冷白极简', swatchBg: '#f8fafc', swatchAccent: '#4b6cb7' },
-                        { id: 'paper', label: '暖米纸书卷', swatchBg: '#faf7f2', swatchAccent: '#a84a3a' },
-                        { id: 'dark', label: '深石板暗色', swatchBg: '#181b21', swatchAccent: '#7ca7e8' },
-                      ].map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={theme === t.id}
-                          className={`theme-picker-card${theme === t.id ? ' active' : ''}`}
-                          onClick={() => selectTheme(t.id)}
-                        >
-                          <span className="theme-swatch" style={{ background: t.swatchBg }}>
-                            <span className="theme-swatch-dot" style={{ background: t.swatchAccent }} />
-                          </span>
-                          <span className="theme-picker-label">{t.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* 区块 2: 字体风格与字号排版 (ISSUE-84) */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">字体与排版</div>
-                    <div className="font-preset-grid" role="radiogroup" aria-label="阅读字体风格">
-                      {[
-                        { id: 'modern', label: '现代无衬线', sample: 'Aa 清晰利落' },
-                        { id: 'editorial', label: '书卷雅宋', sample: 'Aa 报刊书韵' },
-                        { id: 'kaiti', label: '清雅楷体', sample: 'Aa 温润笔意' },
-                      ].map((fp) => (
-                        <button
-                          key={fp.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={fontPreset === fp.id}
-                          className={`font-preset-card font-sample-${fp.id}${fontPreset === fp.id ? ' active' : ''}`}
-                          onClick={() => handleFontPresetChange(fp.id)}
-                        >
-                          <span className="font-preset-sample">{fp.sample}</span>
-                          <span className="font-preset-label">{fp.label}</span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="settings-slider-group">
-                      <div className="settings-slider-row">
-                        <label htmlFor="ui-font-size">正文字号</label>
-                        <span className="settings-slider-val">{fontSize}px</span>
-                      </div>
-                      <input
-                        id="ui-font-size"
-                        type="range"
-                        min="12"
-                        max="24"
-                        value={fontSize}
-                        onChange={handleFontSizeChange}
-                        className="settings-range"
-                      />
-                    </div>
-
-                    <div className="settings-slider-group">
-                      <div className="settings-slider-row">
-                        <label htmlFor="ui-sidebar-font-size">界面字号（左侧栏）</label>
-                        <span className="settings-slider-val">{uiFontSize}px</span>
-                      </div>
-                      <input
-                        id="ui-sidebar-font-size"
-                        type="range"
-                        min="11"
-                        max="16"
-                        value={uiFontSize}
-                        onChange={handleUiFontSizeChange}
-                        className="settings-range"
-                      />
-                    </div>
-                  </div>
-
-                  {/* 区块 3: 个性化称呼与头像 (ISSUE-84 & ISSUE-87) */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">称呼与头像</div>
-                    <div className="settings-two-col">
-                      <div className="settings-field">
-                        <label htmlFor="ui-user-name">我的显示名称</label>
-                        <input
-                          id="ui-user-name"
-                          type="text"
-                          className="settings-input"
-                          placeholder="默认：你"
-                          value={userDisplayName}
-                          onChange={(e) => handleUserDisplayNameChange(e.target.value)}
-                          maxLength={20}
-                        />
-                      </div>
-                      <div className="settings-field">
-                        <label htmlFor="ui-tutor-name">导师显示名称</label>
-                        <input
-                          id="ui-tutor-name"
-                          type="text"
-                          className="settings-input"
-                          placeholder="默认：媚吻锋"
-                          value={tutorDisplayName}
-                          onChange={(e) => handleTutorDisplayNameChange(e.target.value)}
-                          maxLength={20}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="settings-slider-group">
-                      <div className="settings-slider-row">
-                        <label htmlFor="ui-name-size">人物名称字号</label>
-                        <span className="settings-slider-val">{nameFontSize}px</span>
-                      </div>
-                      <input
-                        id="ui-name-size"
-                        type="range"
-                        min="10"
-                        max="20"
-                        value={nameFontSize}
-                        onChange={handleNameFontSizeChange}
-                        className="settings-range"
-                      />
-                    </div>
-
-                    <div className="settings-slider-group">
-                      <div className="settings-slider-row">
-                        <label htmlFor="ui-avatar-size">头像尺寸</label>
-                        <span className="settings-slider-val">{avatarSize}px</span>
-                      </div>
-                      <input
-                        id="ui-avatar-size"
-                        type="range"
-                        min="24"
-                        max="64"
-                        value={avatarSize}
-                        onChange={(e) => {
-                          const size = parseInt(e.target.value);
-                          setAvatarSize(size);
-                          localStorage.setItem('avatar_size', size.toString());
-                        }}
-                        className="settings-range"
-                      />
-                    </div>
-
-                    <div className="settings-field">
-                      <label>头像框形状</label>
-                      <div className="avatar-shape-grid" role="radiogroup" aria-label="头像框形状">
-                        {[
-                          { id: 'circle', label: '圆形', radius: '50%' },
-                          { id: 'rounded', label: '圆角方', radius: '4px' },
-                          { id: 'square', label: '方正', radius: '1px' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={avatarShape === opt.id}
-                            className={`avatar-shape-card${avatarShape === opt.id ? ' active' : ''}`}
-                            onClick={() => handleAvatarShapeChange(opt.id)}
-                          >
-                            <span
-                              className="avatar-shape-preview"
-                              style={{ borderRadius: opt.radius }}
-                              aria-hidden="true"
-                            />
-                            <span className="avatar-shape-label">{opt.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="settings-btn-row">
-                      <button
-                        type="button"
-                        className="settings-btn"
-                        onClick={() => { setCropTarget('user'); fileInputRef.current.click(); }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <circle cx="12" cy="8" r="4" />
-                          <path d="M4 20c1.6-3.8 5-6 8-6s6.4 2.2 8 6" />
-                        </svg>
-                        <span>更换我的头像</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="settings-btn"
-                        onClick={() => { setCropTarget('assistant'); fileInputRef.current.click(); }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-                          <path d="M6 12v5c3 3 9 3 12 0v-5" />
-                        </svg>
-                        <span>更换导师头像</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 区块 4: 背景与毛玻璃 */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">背景与质感</div>
-                    <div className="settings-btn-row">
-                      <button
-                        type="button"
-                        className="settings-btn"
-                        onClick={() => bgFileInputRef.current.click()}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                          <circle cx="8.5" cy="8.5" r="1.5" />
-                          <polyline points="21 15 16 10 5 21" />
-                        </svg>
-                        <span>更换背景图</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="settings-btn"
-                        onClick={handleResetBg}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <polyline points="1 4 1 10 7 10" />
-                          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-                        </svg>
-                        <span>恢复默认</span>
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className={`settings-toggle-row ${enableBlur ? 'active' : ''}`}
-                      onClick={toggleBlur}
-                      aria-pressed={enableBlur}
-                    >
-                      <span>毛玻璃背景特效</span>
-                      <span className={`settings-switch-pill ${enableBlur ? 'on' : ''}`}>
-                        <span className="settings-switch-thumb" />
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </section>
+              <AppearanceTabPanel
+                appearance={appearance}
+                onPickUserAvatar={() => { setCropTarget('user'); fileInputRef.current?.click(); }}
+                onPickTutorAvatar={() => { setCropTarget('assistant'); fileInputRef.current?.click(); }}
+                onPickCuratorAvatar={() => { setCropTarget('curator'); fileInputRef.current?.click(); }}
+                onPickBgImage={() => bgFileInputRef.current?.click()}
+              />
             )}
 
             {currentTab === 'api' && (
-              <section className="ide-panel right-panel settings-workbench-panel" aria-label="模型与 API 配置">
-                <div className="right-content settings-workbench-body">
-                  {/* 区块 1: 当前活动模型 */}
-                  <div className="settings-card">
-                    <div className="settings-card-title">当前活动模型</div>
-                    <div className="settings-field">
-                      <select
-                        className="settings-select settings-select-primary"
-                        value={models.find(m => m.name === activeModel)?.id || ''}
-                        onChange={(e) => handleModelChange(e.target.value)}
-                      >
-                        {models.map(m => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} ({(m.protocol || 'openai').toUpperCase()})
-                          </option>
-                        ))}
-                      </select>
-                      {activeSubModel && (
-                        <div className="settings-hint-row">
-                          <span>活动子模型</span>
-                          <code className="settings-code-badge">{activeSubModel}</code>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 区块 2: 配置源编辑 */}
-                  <div className="settings-card">
-                    <div className="settings-card-header-row">
-                      <span className="settings-card-title" style={{ margin: 0 }}>API 配置源</span>
-                      <div className="settings-icon-actions">
-                        <button
-                          type="button"
-                          className="settings-icon-btn"
-                          onClick={() => setShowCreateModal(true)}
-                          title="新增配置"
-                          aria-label="新增配置"
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <line x1="12" y1="5" x2="12" y2="19" />
-                            <line x1="5" y1="12" x2="19" y2="12" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="settings-icon-btn"
-                          onClick={() => {
-                            if (selectedConfigIsActive) return;
-                            setRenameConfigName(selectedConfig ? selectedConfig.name : '');
-                            setShowRenameModal(true);
-                          }}
-                          title={selectedConfigIsActive ? '当前激活的配置不能重命名' : '重命名配置'}
-                          aria-label="重命名配置"
-                          disabled={selectedConfigIsActive}
-                        >
-                          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M12 20h9" />
-                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="settings-icon-btn danger"
-                          onClick={handleDeleteModel}
-                          title={
-                            selectedConfigIsActive
-                              ? '当前激活的配置不能删除'
-                              : models.length <= 1
-                                ? '不能删除最后一个配置'
-                                : '删除配置'
-                          }
-                          aria-label="删除配置"
-                          disabled={selectedConfigIsActive || models.length <= 1}
-                        >
-                          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <polyline points="3 6 5 6 21 6" />
-                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                            <path d="M10 11v6M14 11v6" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="settings-field">
-                      <select
-                        className="settings-select"
-                        value={selectedConfigId}
-                        onChange={handleConfigSelection}
-                      >
-                        {models.map(m => (
-                          <option key={m.id} value={m.id}>{m.name}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="settings-field">
-                      <label htmlFor="api-base-url">API 代理地址 (Base URL)</label>
-                      <input
-                        id="api-base-url"
-                        type="text"
-                        className="settings-input"
-                        value={tempBaseUrl}
-                        onChange={(e) => setTempBaseUrl(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="settings-field">
-                      <label htmlFor="api-key-input">API 密钥 (API Key)</label>
-                      <input
-                        id="api-key-input"
-                        type="password"
-                        className="settings-input"
-                        value={tempApiKey}
-                        onChange={(e) => setTempApiKey(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="settings-field">
-                      <div className="settings-field-label-row">
-                        <label htmlFor="api-sub-model">可用子模型</label>
-                        <button
-                          type="button"
-                          className="settings-inline-link"
-                          onClick={refreshAvailableModels}
-                          disabled={loadingModels}
-                        >
-                          <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <polyline points="23 4 23 10 17 10" />
-                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                          </svg>
-                          <span>{loadingModels ? '探测中...' : '刷新列表'}</span>
-                        </button>
-                      </div>
-                      <input
-                        id="api-sub-model"
-                        list="available-models"
-                        className="settings-input"
-                        placeholder="请选择或手动输入模型名 (如 gpt-4o)"
-                        value={tempSelectedSubModel}
-                        onChange={(e) => setTempSelectedSubModel(e.target.value)}
-                      />
-                      <datalist id="available-models">
-                        {availableModels.map(m => (
-                          <option key={m} value={m} />
-                        ))}
-                      </datalist>
-                    </div>
-
-                    <div className="settings-two-col">
-                      <div className="settings-field">
-                        <label htmlFor="api-max-ctx">最大上下文 Tokens</label>
-                        <input
-                          id="api-max-ctx"
-                          type="number"
-                          className="settings-input"
-                          placeholder="留空自动探测"
-                          value={tempMaxContextTokens}
-                          onChange={(e) => setTempMaxContextTokens(e.target.value)}
-                        />
-                      </div>
-                      <div className="settings-field">
-                        <label htmlFor="api-max-out">最大返回 Tokens</label>
-                        <input
-                          id="api-max-out"
-                          type="number"
-                          className="settings-input"
-                          placeholder="推荐 8192"
-                          value={maxTokens}
-                          onChange={handleMaxTokensChange}
-                        />
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      className={`settings-toggle-row ${tempSupportsVision ? 'active' : ''}`}
-                      onClick={() => setTempSupportsVision((v) => !v)}
-                      aria-pressed={tempSupportsVision}
-                    >
-                      <span className="settings-toggle-label">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                          <circle cx="8.5" cy="8.5" r="1.5" />
-                          <polyline points="21 15 16 10 5 21" />
-                        </svg>
-                        <span>支持多模态图片输入</span>
-                      </span>
-                      <span className={`settings-switch-pill ${tempSupportsVision ? 'on' : ''}`}>
-                        <span className="settings-switch-thumb" />
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`settings-toggle-row ${tempSupportsVideo ? 'active' : ''}`}
-                      onClick={() => setTempSupportsVideo((v) => !v)}
-                      aria-pressed={tempSupportsVideo}
-                    >
-                      <span className="settings-toggle-label">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="2" y="5" width="14" height="14" rx="2" ry="2" />
-                          <polygon points="22 7 16 12 22 17 22 7" />
-                        </svg>
-                        <span>支持原生视频输入（如 Qwen4 / Gemini）</span>
-                      </span>
-                      <span className={`settings-switch-pill ${tempSupportsVideo ? 'on' : ''}`}>
-                        <span className="settings-switch-thumb" />
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="settings-btn-primary"
-                      onClick={saveSelectedModel}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                        <polyline points="17 21 17 13 7 13 7 21" />
-                        <polyline points="7 3 7 8 15 8" />
-                      </svg>
-                      <span>保存并应用配置</span>
-                    </button>
-                  </div>
-
-                  {/* 区块 3: 本地向量引擎说明 */}
-                  <div className="settings-card settings-card-muted">
-                    <div className="settings-card-title">知识库向量引擎</div>
-                    <p className="settings-card-desc">
-                      已内置本地 <strong>ChromaDB</strong> 向量库（免外部服务），长期记忆与各课程讲义物理隔离存储于 <code>backend/rag_index/</code>。
-                    </p>
-                  </div>
-                </div>
-              </section>
+              <ModelConfigTabPanel
+                models={models}
+                activeModel={activeModel}
+                activeSubModel={activeSubModel}
+                maxTokens={maxTokens}
+                onMaxTokensChange={handleMaxTokensChange}
+                onSelectModel={handleModelChange}
+                onModelsMutated={handleModelsMutated}
+              />
             )}
                 </>
               )}
@@ -2812,159 +1919,6 @@ export default function App() {
           </React.Suspense>
         )}
 
-        {/* 新增 API 配置模态弹窗 */}
-        {showCreateModal && (
-          <div className="crop-modal-overlay" style={{ zIndex: 1010 }}>
-            <div className="crop-modal-content" style={{ width: '450px', background: 'var(--bg-panel)', color: 'var(--text-primary)' }}>
-              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                <span>新增 API 配置源</span>
-              </h3>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>配置名称</label>
-                  <input
-                    type="text"
-                    value={newConfigName}
-                    onChange={(e) => setNewConfigName(e.target.value)}
-                    placeholder="例如：My Custom API"
-                    style={{ padding: '8px', fontSize: '13px', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', outline: 'none' }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>协议类型</label>
-                  <select
-                    value={newConfigProtocol}
-                    onChange={(e) => setNewConfigProtocol(e.target.value)}
-                    style={{ padding: '8px', fontSize: '13px', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', outline: 'none' }}
-                  >
-                    <option value="openai">OpenAI (推荐)</option>
-                    <option value="gemini">Gemini</option>
-                    <option value="claude">Claude</option>
-                  </select>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>代理地址 (Base URL)</label>
-                  <input
-                    type="text"
-                    value={newConfigBaseUrl}
-                    onChange={(e) => setNewConfigBaseUrl(e.target.value)}
-                    placeholder="https://api.openai.com/v1"
-                    style={{ padding: '8px', fontSize: '13px', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', outline: 'none' }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>API 密钥 (API Key)</label>
-                  <input
-                    type="password"
-                    value={newConfigApiKey}
-                    onChange={(e) => setNewConfigApiKey(e.target.value)}
-                    placeholder="sk-..."
-                    style={{ padding: '8px', fontSize: '13px', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', outline: 'none' }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>最大上下文 Tokens (可选)</label>
-                  <input
-                    type="number"
-                    value={newConfigMaxContextTokens}
-                    onChange={(e) => setNewConfigMaxContextTokens(e.target.value)}
-                    placeholder="留空自动探测。填入将永久锁定该限界 (如 131072)"
-                    style={{ padding: '8px', fontSize: '13px', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', outline: 'none' }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', cursor: 'pointer', userSelect: 'none', color: 'var(--text-primary)' }}>
-                    <input
-                      type="checkbox"
-                      checked={newConfigSupportsVision}
-                      onChange={(e) => setNewConfigSupportsVision(e.target.checked)}
-                      style={{ cursor: 'pointer' }}
-                    />
-                    <span>支持图片输入 (Vision)</span>
-                  </label>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '16px' }}>
-                <button
-                  onClick={() => {
-                    setShowCreateModal(false);
-                    setNewConfigName('');
-                    setNewConfigBaseUrl('');
-                    setNewConfigApiKey('');
-                    setNewConfigProtocol('openai');
-                    setNewConfigMaxContextTokens('');
-                  }}
-                  style={{ padding: '8px 16px', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-                >
-                  取消
-                </button>
-                <button
-                  onClick={handleCreateModel}
-                  style={{ padding: '8px 16px', background: 'var(--accent-pink)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
-                >
-                  确认创建
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 重命名 API 配置模态弹窗 */}
-        {showRenameModal && (
-          <div className="crop-modal-overlay" style={{ zIndex: 1010 }}>
-            <div className="crop-modal-content" style={{ width: '400px', background: 'var(--bg-panel)', color: 'var(--text-primary)' }}>
-              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent-pink)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                </svg>
-                <span>重命名 API 配置源</span>
-              </h3>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>新名称</label>
-                  <input
-                    type="text"
-                    value={renameConfigName}
-                    onChange={(e) => setRenameConfigName(e.target.value)}
-                    placeholder="输入新配置名称"
-                    style={{ padding: '8px', fontSize: '13px', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', outline: 'none' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '16px' }}>
-                <button
-                  onClick={() => {
-                    setShowRenameModal(false);
-                    setRenameConfigName('');
-                  }}
-                  style={{ padding: '8px 16px', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-                >
-                  取消
-                </button>
-                <button
-                  onClick={handleRenameModel}
-                  style={{ padding: '8px 16px', background: 'var(--accent-pink)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
-                >
-                  保存修改
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       <PreviewEditModal

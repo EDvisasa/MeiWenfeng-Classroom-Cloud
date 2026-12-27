@@ -2297,3 +2297,60 @@ domain: project-planning
   - [x] 后端与前端单测、Vite 构建全绿。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_backup_router.py -q; if ($LASTEXITCODE -eq 0) { npm --prefix frontend test -- --run src/components/workbench/BackupTabPanel.test.jsx }`
+
+### <a id="issue-108"></a>[ISSUE-108] 统一富文本渲染深模块 `RichMarkdown`（收口 4 处 Markdown / KaTeX / Mermaid / 主题自适应代码高亮）
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为在聊天流、知识档案库、文档预览弹窗与教务助手（白提子）间切换阅读的学习者，我希望四处 Markdown 渲染行为完全一致（三套主题自适应代码高亮、Mermaid 零重挂载闪动、白提子也能看 Mermaid 与代码高亮），且未来调整渲染只需改一个深模块。
+- **Affected Files**:
+  - [`frontend/src/components/RichMarkdown.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/RichMarkdown.jsx) *(新建 `RichMarkdown` 深模块：小接口 `content` / `variant: 'chat' | 'user' | 'document'` / `theme`，内部稳定 memo 化 `components`、按 `variant` 切换 `remarkPlugins` 与 `.action-text`，自动适配三套主题代码高亮与 `MermaidBlock`)*
+  - [`frontend/src/components/RichMarkdown.test.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/RichMarkdown.test.jsx) *(新增纯内存接口行为单测)*
+  - [`frontend/src/components/ChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) *(改用 `RichMarkdown`，移除内联 `MarkdownComponents`)*
+  - [`frontend/src/components/chat/MessageBlocks.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/chat/MessageBlocks.jsx) *(在 `ExplainerBlock` 与 `LessonSummaryDraftBlock` 中直接复用 `RichMarkdown`)*
+  - [`frontend/src/components/KnowledgeLibraryModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/KnowledgeLibraryModal.jsx) *(文档预览与内嵌渲染改用 `RichMarkdown`)*
+  - [`frontend/src/components/PreviewEditModal.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/PreviewEditModal.jsx) *(预览区改用 `RichMarkdown`)*
+  - [`frontend/src/components/workbench/CuratorChatPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CuratorChatPanel.jsx) *(白提子消息流改用 `RichMarkdown`，自动获得 Mermaid 与代码高亮)*
+- **Acceptance Criteria**:
+  - [x] 四处调用方全部切换至 `RichMarkdown`，零重复 `SyntaxHighlighter` / `MermaidBlock` 胶水代码；
+  - [x] `light` / `paper` 主题使用清雅浅底代码高亮，`dark` 使用深底高亮；
+  - [x] `variant='chat'` 保留 `.action-text` 与术语高亮，`variant='user'` 不改写用户输入，`variant='document'` 保持正常文档斜体；
+  - [x] 前端全量单测与 `vite build` 全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run src/components/RichMarkdown.test.jsx src/components/ChatPanel.test.jsx src/components/KnowledgeLibraryModal.test.jsx src/components/PreviewEditModal.test.jsx`
+
+### <a id="issue-109"></a>[ISSUE-109] 工作台单一注册表 `WorkbenchRegistry` 与 `AppearancePreferences` / `ModelConfigTabPanel` 深模块抽离
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为维护与演进个人伴学工作台的开发者，我希望新增或调整右侧工作台标签页只需改一处声明式注册表，同时把 `App.jsx` 中约 700 行内联的「外观与主题」与「模型与 API」配置抽离为独立深模块（100% 沿用既有 `localStorage` 键名零丢失）。
+- **Affected Files**:
+  - [`frontend/src/components/workbench/workbenchRegistry.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/workbenchRegistry.jsx) *(单一工作台标签注册表：集中声明标签 ID、名称、分组、描述、图标与白名单集合)*
+  - [`frontend/src/components/workbench/RightWorkbench.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/RightWorkbench.jsx) *(消费 `workbenchRegistry`)*
+  - [`frontend/src/components/workbench/LauncherGrid.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/LauncherGrid.jsx) *(消费 `workbenchRegistry`)*
+  - [`frontend/src/hooks/useAppearancePreferences.js`](file:///d:/MeiWenfeng-Classroom/frontend/src/hooks/useAppearancePreferences.js) *(收敛外观偏好状态、既有 `localStorage` 键名与根容器 CSS 变量映射)*
+  - [`frontend/src/components/workbench/AppearanceTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/AppearanceTabPanel.jsx) *(独立「外观与主题」面板模块)*
+  - [`frontend/src/components/workbench/ModelConfigTabPanel.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/ModelConfigTabPanel.jsx) *(独立「模型与 API」面板及新建/重命名配置弹窗模块)*
+  - [`frontend/src/App.jsx`](file:///d:/MeiWenfeng-Classroom/frontend/src/App.jsx) *(接入注册表与两大深模块，移除 ~700 行内联配置代码与 ~30 个分散状态)*
+- **Acceptance Criteria**:
+  - [x] 新增工作台标签只需编辑 `workbenchRegistry.jsx` 一处；
+  - [x] 所有既有外观 `localStorage` 键名 100% 保持原样，已有用户配置零重置；
+  - [x] `ModelConfigTabPanel` 内部自洽管理表单、测试与弹窗状态，对外仅通过极窄回调通知主壳刷新模型列表；
+  - [x] 前端全量单测与 `vite build` 全绿。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `npm --prefix frontend test -- --run; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`
+
+### <a id="issue-110"></a>[ISSUE-110] 后端权威协议标签净化深模块 `ProtocolTagSanitizer`（`protocol_tags.py`）
+- **Status**: `DONE` (已完成 - 2026-12-27)
+- **User Story**: 作为维护上下文管线与长期记忆一致性的开发者，我希望后端 6 处分散且漂移的内部协议 XML 标签与工具清单收口到一个纯内存深模块 `protocol_tags.py`，新增协议标签或工具时只改一处、全链路同步生效。
+- **Affected Files**:
+  - [`backend/services/protocol_tags.py`](file:///d:/MeiWenfeng-Classroom/backend/services/protocol_tags.py) *(新建权威协议标签与工具名注册表 + 按意图区分的纯函数接口：`strip_for_memory`、`strip_for_diary`、`strip_tool_calls`、`strip_for_title`、`CANONICAL_TOOL_NAMES`)*
+  - [`backend/tests/test_protocol_tags.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_protocol_tags.py) *(新增纯内存接口单测)*
+  - [`backend/services/stream_parser.py`](file:///d:/MeiWenfeng-Classroom/backend/services/stream_parser.py) *(复用 `CANONICAL_TOOL_NAMES`)*
+  - [`backend/services/memory_search_engine.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_search_engine.py) *(委托 `protocol_tags`)*
+  - [`backend/services/memory_decay.py`](file:///d:/MeiWenfeng-Classroom/backend/services/memory_decay.py) *(委托 `strip_for_diary`)*
+  - [`backend/services/response_pipeline.py`](file:///d:/MeiWenfeng-Classroom/backend/services/response_pipeline.py) *(委托 `strip_for_memory`)*
+  - [`backend/services/session_store.py`](file:///d:/MeiWenfeng-Classroom/backend/services/session_store.py) *(委托 `strip_for_title`)*
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py) *(改为从 `protocol_tags` 导入 `strip_tool_calls`)*
+- **Acceptance Criteria**:
+  - [x] 6 个后端模块全部通过 `protocol_tags.py` 消费协议标签与工具清单，消除重复正则与跨模块杂乱导入；
+  - [x] `protocol_tags.py` 零外部 I/O 依赖，纯内存单测全绿；
+  - [x] 既有后端记忆、流式解析、上下文与会话测试零回归。
+- **Blocked by**: None - can start immediately
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_protocol_tags.py backend/tests/test_stream_parser_and_memory_isolation.py backend/tests/test_memory_decay_local_and_sanitize.py backend/tests/test_memory_recompact.py backend/tests/test_context_manager.py -q`

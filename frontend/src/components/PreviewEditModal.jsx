@@ -1,10 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import ReactMarkdown from 'react-markdown';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import React, { useState, useEffect, useMemo } from 'react';
 import { API_BASE } from '../config';
-import { remarkPlugins, rehypePlugins } from '../utils/markdownPlugins';
-import MermaidBlock from './chat/MermaidBlock';
+import RichMarkdown from './RichMarkdown';
 
 const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
   const [mode, setMode] = useState('preview');
@@ -76,7 +72,7 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
   };
 
   // 专为 Studio 级排版设计的定制化 Markdown 组件
-  const markdownComponents = {
+  const markdownComponents = useMemo(() => ({
     h1: ({ children, ...props }) => (
       <h1
         style={{
@@ -186,50 +182,7 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
         {children}
       </blockquote>
     ),
-    code({ node, inline, className, children, ...props }) {
-      const match = /language-(\w+)/.exec(className || '');
-      const rawCode = String(children).replace(/\n$/, '');
-      if (!inline && match && match[1].toLowerCase() === 'mermaid') {
-        return <MermaidBlock code={rawCode} />;
-      }
-      return !inline && match ? (
-        <div style={{ margin: '20px 0', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--modal-border, rgba(255,255,255,0.1))', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}>
-          <SyntaxHighlighter
-            style={vscDarkPlus}
-            language={match[1]}
-            PreTag="div"
-            customStyle={{ margin: 0, padding: '18px', background: '#181a20', fontSize: '13.5px', lineHeight: '1.6', fontFamily: "'Fira Code', 'JetBrains Mono', Consolas, monospace" }}
-            {...props}
-          >
-            {rawCode}
-          </SyntaxHighlighter>
-        </div>
-      ) : (
-        <code
-          className={className}
-          style={{
-            background: 'var(--modal-code-bg, #f1f5f9)',
-            border: '1px solid var(--modal-border, #e2e8f0)',
-            padding: '3px 7px',
-            borderRadius: '6px',
-            color: 'var(--modal-accent, #2563eb)',
-            fontFamily: "'Fira Code', 'JetBrains Mono', Consolas, monospace",
-            fontSize: '0.88em',
-            fontWeight: '500',
-            whiteSpace: 'pre-wrap'
-          }}
-          {...props}
-        >
-          {children}
-        </code>
-      );
-    },
-    table: ({ node, ...props }) => (
-      <div className="table-responsive-wrapper">
-        <table className="markdown-table" {...props} />
-      </div>
-    )
-  };
+  }), []);
 
   return (
     <div
@@ -431,7 +384,7 @@ const PreviewEditModal = ({ isOpen, onClose, fileData, onSaveSuccess }) => {
                 margin: '0 auto'
               }}
             >
-              <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>{editedContent}</ReactMarkdown>
+              <RichMarkdown content={editedContent} variant="document" extraComponents={markdownComponents} />
             </div>
           ) : (
             <textarea

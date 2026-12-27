@@ -296,9 +296,8 @@ class SessionStore:
         )
         snippet = f"用户：{raw_user[:300]}"
         if assistant_reply:
-            clean_reply = re.sub(r"<think>[\s\S]*?</think>", "", assistant_reply, flags=re.IGNORECASE)
-            clean_reply = re.sub(r"<[^>]+>", " ", clean_reply)
-            clean_reply = re.sub(r"\s+", " ", clean_reply).strip()
+            from backend.services.protocol_tags import strip_for_title
+            clean_reply = strip_for_title(assistant_reply)
             if clean_reply:
                 snippet += f"\n助手：{clean_reply[:240]}"
 
@@ -310,7 +309,8 @@ class SessionStore:
                 from backend.services.memory_decay import generate_summary
                 caller = generate_summary
             raw_out = caller(snippet, prompt) or ""
-            cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw_out, flags=re.IGNORECASE)
+            from backend.services.protocol_tags import strip_for_memory
+            cleaned = strip_for_memory(raw_out)
             cleaned = cleaned.strip().splitlines()[0] if cleaned.strip() else ""
             cleaned = re.sub(r"^(标题|会话标题|Title)\s*[:：]\s*", "", cleaned, flags=re.IGNORECASE)
             cleaned = cleaned.strip(" \"'“”‘’《》【】[]。，,.;；!！?？")

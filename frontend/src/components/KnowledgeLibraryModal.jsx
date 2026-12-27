@@ -1,11 +1,24 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import ReactMarkdown from 'react-markdown';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { API_BASE } from '../config';
-import { remarkPlugins, rehypePlugins } from '../utils/markdownPlugins';
-import MermaidBlock from './chat/MermaidBlock';
+import RichMarkdown from './RichMarkdown';
 import MarkmapViewer from './MarkmapViewer';
+
+const KL_DOC_EXTRA_COMPONENTS = {
+  h1: ({ children, ...props }) => <h1 className="kl-md-h1" {...props}>{children}</h1>,
+  h2: ({ children, ...props }) => <h2 className="kl-md-h2" {...props}>{children}</h2>,
+  h3: ({ children, ...props }) => <h3 className="kl-md-h3" {...props}>{children}</h3>,
+  p: ({ children, ...props }) => <p className="kl-md-p" {...props}>{children}</p>,
+  ul: ({ children, ...props }) => <ul className="kl-md-ul" {...props}>{children}</ul>,
+  ol: ({ children, ...props }) => <ol className="kl-md-ol" {...props}>{children}</ol>,
+  blockquote: ({ children, ...props }) => (
+    <blockquote className="kl-md-blockquote" {...props}>{children}</blockquote>
+  ),
+  table: ({ node, ...props }) => (
+    <div className="kl-table-wrapper">
+      <table className="kl-markdown-table" {...props} />
+    </div>
+  ),
+};
 
 // Pure SVG Icons (Strictly Zero Emoji)
 const Icons = {
@@ -1634,9 +1647,7 @@ const KnowledgeLibraryModal = ({
                           if (block.type === 'text') {
                             return (
                               <div key={`txt-${bIdx}`} className="kl-curator-trace-summary">
-                                <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
-                                  {block.text}
-                                </ReactMarkdown>
+                                <RichMarkdown content={block.text} variant="document" />
                               </div>
                             );
                           }
@@ -2163,61 +2174,15 @@ const KnowledgeLibraryModal = ({
                     />
                   ) : mode === 'preview' ? (
                     <article className="kl-markdown-preview">
-                      <ReactMarkdown
-                        remarkPlugins={remarkPlugins}
-                        rehypePlugins={rehypePlugins}
-                        components={{
-                          h1: ({ children, ...props }) => <h1 className="kl-md-h1" {...props}>{children}</h1>,
-                          h2: ({ children, ...props }) => <h2 className="kl-md-h2" {...props}>{children}</h2>,
-                          h3: ({ children, ...props }) => <h3 className="kl-md-h3" {...props}>{children}</h3>,
-                          p: ({ children, ...props }) => <p className="kl-md-p" {...props}>{children}</p>,
-                          ul: ({ children, ...props }) => <ul className="kl-md-ul" {...props}>{children}</ul>,
-                          ol: ({ children, ...props }) => <ol className="kl-md-ol" {...props}>{children}</ol>,
-                          blockquote: ({ children, ...props }) => (
-                            <blockquote className="kl-md-blockquote" {...props}>{children}</blockquote>
-                          ),
-                          code({ node, inline, className, children, ...props }) {
-                            const match = /language-(\w+)/.exec(className || '');
-                            const rawCode = String(children).replace(/\n$/, '');
-                            if (!inline && match && match[1].toLowerCase() === 'mermaid') {
-                              return <MermaidBlock code={rawCode} />;
-                            }
-                            return !inline && match ? (
-                              <div className="kl-code-block-wrapper">
-                                <SyntaxHighlighter
-                                  style={vscDarkPlus}
-                                  language={match[1]}
-                                  PreTag="div"
-                                  customStyle={{
-                                    margin: 0,
-                                    padding: '16px',
-                                    background: '#15171e',
-                                    fontSize: '13px',
-                                    lineHeight: '1.6',
-                                    fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, monospace"
-                                  }}
-                                  {...props}
-                                >
-                                  {rawCode}
-                                </SyntaxHighlighter>
-                              </div>
-                            ) : (
-                              <code className="kl-inline-code" {...props}>
-                                {children}
-                              </code>
-                            );
-                          },
-                          table: ({ node, ...props }) => (
-                            <div className="kl-table-wrapper">
-                              <table className="kl-markdown-table" {...props} />
-                            </div>
-                          )
-                        }}
-                      >
-                        {editedContent
-                          ? (previewCodeLang ? `\`\`\`${previewCodeLang}\n${editedContent}\n\`\`\`` : editedContent)
-                          : '*(该文档暂无内容)*'}
-                      </ReactMarkdown>
+                      <RichMarkdown
+                        variant="document"
+                        extraComponents={KL_DOC_EXTRA_COMPONENTS}
+                        content={
+                          editedContent
+                            ? (previewCodeLang ? `\`\`\`${previewCodeLang}\n${editedContent}\n\`\`\`` : editedContent)
+                            : '*(该文档暂无内容)*'
+                        }
+                      />
                     </article>
                   ) : (
                     <div className="kl-editor-wrapper">

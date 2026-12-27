@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
 import { API_BASE } from '../../config';
-import { remarkPlugins, rehypePlugins } from '../../utils/markdownPlugins';
+import RichMarkdown from '../RichMarkdown';
+import DefaultSealAvatar from '../DefaultSealAvatar';
 import {
   ATTACHMENT_ACCEPT,
   isImageFile,
@@ -47,6 +47,8 @@ export default function CuratorChatPanel({
   activeModel = '',
   initialCourseId = 'default',
   isDrafting = false,
+  curatorAvatar = 'default_curator',
+  onChangeCuratorAvatar,
   onOpenChanges,
   onOpenKnowledge,
   onWorkspaceMutated,
@@ -606,11 +608,27 @@ export default function CuratorChatPanel({
 
             return (
               <div key={msg.id} className="curator-msg-row assistant">
-                <div className="curator-assistant-label">白提子</div>
+                <div className="curator-assistant-label">
+                  <div
+                    className="avatar curator-assistant-avatar"
+                    onClick={onChangeCuratorAvatar}
+                    title="点击更换白提子头像"
+                    style={{ cursor: onChangeCuratorAvatar ? 'pointer' : 'default' }}
+                  >
+                    {curatorAvatar && curatorAvatar !== 'default_curator' ? (
+                      <img
+                        src={curatorAvatar}
+                        alt="白提子头像"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'var(--avatar-radius, 24%)' }}
+                      />
+                    ) : (
+                      <DefaultSealAvatar role="curator" />
+                    )}
+                  </div>
+                  <span className="curator-assistant-name">白提子</span>
+                </div>
                 <div className="curator-assistant-body">
-                  <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
-                    {msg.content || '整理完成。'}
-                  </ReactMarkdown>
+                  <RichMarkdown content={msg.content || '整理完成。'} variant="document" />
                 </div>
                 {(files.length > 0 || commitSha) && (
                   <div className="curator-change-summary-card">
@@ -658,8 +676,25 @@ export default function CuratorChatPanel({
         {busy && (
           <div className="curator-msg-row assistant streaming">
             <div className="curator-assistant-label">
+              <div
+                className="avatar curator-assistant-avatar"
+                onClick={onChangeCuratorAvatar}
+                title="点击更换白提子头像"
+                style={{ cursor: onChangeCuratorAvatar ? 'pointer' : 'default' }}
+              >
+                {curatorAvatar && curatorAvatar !== 'default_curator' ? (
+                  <img
+                    src={curatorAvatar}
+                    alt="白提子头像"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'var(--avatar-radius, 24%)' }}
+                  />
+                ) : (
+                  <DefaultSealAvatar role="curator" />
+                )}
+              </div>
+              <span className="curator-assistant-name">白提子</span>
               <span className="curator-live-dot" />
-              <span>白提子正在整理...</span>
+              <span className="curator-live-status">正在整理...</span>
             </div>
             <div className="curator-live-trace">
               {groupedTrace.map((block, idx) => {
@@ -712,9 +747,7 @@ export default function CuratorChatPanel({
                 if (block.type === 'text') {
                   return (
                     <div key={`txt-${idx}`} className="curator-assistant-body">
-                      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
-                        {block.text}
-                      </ReactMarkdown>
+                      <RichMarkdown content={block.text} variant="document" />
                     </div>
                   );
                 }

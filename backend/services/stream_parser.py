@@ -2,15 +2,12 @@ import json
 import uuid
 import re
 from typing import Dict, Any, List, Optional
+from backend.services.protocol_tags import CANONICAL_TOOL_NAMES
 
 
 class StreamParser:
     """Parses LLM stream chunks, yielding standard text and accumulating tool calls."""
-    KNOWN_TOOL_NAMES = {
-        "read_file", "grep_search", "execute_bash", "replace_file_content",
-        "create_file", "web_search", "read_url_content", "call_openclaw_agent",
-        "search_memory", "get_memory_timeline", "get_memory_calendar", "expand_memory",
-    }
+    KNOWN_TOOL_NAMES = set(CANONICAL_TOOL_NAMES)
     _DIRECT_TOOL_REGEX = (
         r"<(call_openclaw_agent|read_file|grep_search|execute_bash|"
         r"replace_file_content|create_file|web_search|read_url_content|"

@@ -3063,6 +3063,7 @@ body.floating-scroll-dragging {
 .settings-card .theme-picker-grid,
 .settings-card .font-preset-grid,
 .settings-card .avatar-shape-grid,
+.settings-card .avatar-manage-list,
 .settings-card .settings-two-col,
 .settings-card .settings-btn-row {
   width: 100%;
@@ -3350,6 +3351,86 @@ body.floating-scroll-dragging {
 .avatar-shape-card:hover {
   color: var(--text-primary);
   border-color: color-mix(in srgb, var(--accent-pink) 36%, var(--border-color));
+}
+
+/* 外观与主题：三角色头像极简横条（纯线框 SVG 上传 + 恢复默认） */
+.avatar-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.avatar-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.avatar-manage-row:hover {
+  border-color: color-mix(in srgb, var(--accent-pink) 32%, var(--border-color));
+}
+
+.avatar-manage-row-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.avatar-manage-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.avatar-manage-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.avatar-manage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.avatar-manage-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.avatar-manage-icon-btn:hover:not(:disabled) {
+  color: var(--accent-pink);
+  border-color: color-mix(in srgb, var(--accent-pink) 36%, var(--border-color));
+  background: var(--bg-panel);
+}
+
+.avatar-manage-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 .avatar-shape-card.active {

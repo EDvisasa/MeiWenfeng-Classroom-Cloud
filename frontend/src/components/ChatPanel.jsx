@@ -18,7 +18,7 @@ import { X, Image as ImageIcon } from 'lucide-react';
 import MissionProposalCard from './MissionProposalCard';
 import QuizBlock from './QuizBlock';
 import BashApprovalCard from './chat/BashApprovalCard';
-import MermaidBlock from './chat/MermaidBlock';
+import RichMarkdown from './RichMarkdown';
 import {
   groupConsecutiveMemoryTools,
   ToolBlock,
@@ -30,9 +30,6 @@ import {
   RetryBlock,
 } from './chat/MessageBlocks';
 import SessionListPopover, { useStickyChatScroll } from './chat/SessionListPopover';
-import ReactMarkdown from 'react-markdown';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus, prism } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { COMMANDS } from '../constants/commands';
 
 export default function ChatPanel(rawProps) {
@@ -708,44 +705,8 @@ export default function ChatPanel(rawProps) {
     el.style.overflowY = scrollHeight > maxH ? 'auto' : 'hidden';
   }, [inputText, inputRef]);
 
-  // 自定义 Markdown 渲染组件（必须 useMemo 稳定引用，避免打字/流式吐字时卸载重挂载 MermaidBlock 导致闪动）
-  const MarkdownComponents = React.useMemo(() => ({
-    // 覆盖斜体渲染，保持粉色动作文本效果
-    em: ({ node, ...props }) => <span className="action-text" {...props} />,
-    // 覆盖代码块渲染，支持语法高亮与 Mermaid 知识框图
-    code({ node, inline, className, children, ...props }) {
-      const match = /language-(\w+)/.exec(className || '');
-      const rawCode = String(children).replace(/\n$/, '');
-      if (!inline && match && match[1].toLowerCase() === 'mermaid') {
-        return <MermaidBlock code={rawCode} />;
-      }
-      const syntaxStyle = theme === 'light' ? prism : vscDarkPlus;
-      return !inline && match ? (
-        <SyntaxHighlighter
-          style={syntaxStyle}
-          language={match[1]}
-          PreTag="div"
-          customStyle={{ borderRadius: '6px', margin: '1em 0', maxWidth: '100%', overflowX: 'auto' }}
-          {...props}
-        >
-          {rawCode}
-        </SyntaxHighlighter>
-      ) : (
-        <code className={className} style={{ background: 'var(--bg-tertiary)', padding: '2px 6px', borderRadius: '4px', color: 'var(--text-primary)', fontFamily: 'Consolas, Monaco, monospace', fontSize: '0.9em', wordBreak: 'break-word', overflowWrap: 'break-word' }} {...props}>
-          {children}
-        </code>
-      );
-    },
-    // 覆盖表格渲染，增加自适应横向平滑滚动容器与雅致表格样式
-    table: ({ node, ...props }) => (
-      <div className="table-responsive-wrapper">
-        <table className="markdown-table" {...props} />
-      </div>
-    )
-  }), [theme]);
-
   const renderNormalizedBlocks = (blocks, { isUser = false } = {}) => {
-    const activeRemarkPlugins = isUser ? userRemarkPlugins : remarkPlugins;
+    const mdVariant = isUser ? 'user' : 'chat';
     return groupConsecutiveMemoryTools(blocks).map((block, idx) => {
       if (block.type === 'thinking') {
         return <ThinkingBlock key={`thought_${idx}`} block={block} idx={idx} />;
@@ -754,7 +715,7 @@ export default function ChatPanel(rawProps) {
       } else if (block.type === 'retry') {
         return <RetryBlock key={`retry_${idx}`} block={block} idx={idx} />;
       } else if (block.type === 'text') {
-        return <div key={`text_${idx}`} className="text-block"><ReactMarkdown remarkPlugins={activeRemarkPlugins} rehypePlugins={rehypePlugins} components={MarkdownComponents}>{block.text}</ReactMarkdown></div>;
+        return <div key={`text_${idx}`} className="text-block"><RichMarkdown content={block.text} variant={mdVariant} theme={theme} /></div>;
       } else if (block.type === 'quiz') {
         return <QuizBlock
           key={`quiz_${idx}`}
@@ -769,11 +730,11 @@ export default function ChatPanel(rawProps) {
           }}
         />;
       } else if (block.type === 'explainer') {
-        return <ExplainerBlock key={`exp_${idx}`} block={block} idx={idx} markdownComponents={MarkdownComponents} />;
+        return <ExplainerBlock key={`exp_${idx}`} block={block} idx={idx} theme={theme} />;
       } else if (block.type === 'glossary') {
         return <GlossaryBlock key={`glos_${idx}`} block={block} idx={idx} />;
       } else if (block.type === 'lesson_summary_draft') {
-        return <LessonSummaryDraftBlock key={`sumdraft_${idx}`} block={block} markdownComponents={MarkdownComponents} />;
+        return <LessonSummaryDraftBlock key={`sumdraft_${idx}`} block={block} theme={theme} />;
       } else if (block.type === 'finalize_mission') {
         return <MissionFinalizedCard key={`fin_${idx}`} data={block.data} />;
       }

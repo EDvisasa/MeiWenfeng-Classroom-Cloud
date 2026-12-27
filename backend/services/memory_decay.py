@@ -4,7 +4,10 @@ import re
 import sqlite3
 from typing import List, Dict, Any, Optional, Tuple
 from backend.database import get_db_connection
-from backend.services.memory_search_engine import strip_tool_xml_tags
+from backend.services.protocol_tags import (
+    TOOL_CN_LABELS as _TOOL_CN_LABELS,
+    strip_for_diary as sanitize_diary_source_text,
+)
 from backend.services.model_router import get_active_model
 from backend.services.rag_factory import get_rag_client
 from openai import OpenAI
@@ -13,53 +16,6 @@ import os
 import threading
 
 logger = logging.getLogger(__name__)
-
-# ISSUE-98: 工具调用英文名 -> 简洁中文纪要映射（用于过滤日记本中的英文工具长串）
-_TOOL_CN_LABELS = {
-    "read_file": "查阅工作区文档",
-    "replace_file_content": "修改沙盒代码",
-    "write_file": "写入沙盒文件",
-    "list_dir": "查看目录结构",
-    "grep_search": "检索代码内容",
-    "execute_bash": "执行终端命令",
-    "web_search": "联网检索资料",
-    "read_url_content": "阅读网页内容",
-    "get_memory_calendar": "查阅记忆日程",
-    "get_memory_timeline": "回溯记忆时间线",
-    "search_memory": "检索历史记忆",
-    "expand_memory": "展开历史记忆详情",
-    "call_openclaw_agent": "联络教务助手",
-}
-
-_CALL_TOOL_BLOCK_RE = re.compile(
-    r'<call_tool\b[^>]*\bname=["\']([^"\']+)["\'][^>]*>[\s\S]*?</call_tool>',
-    re.IGNORECASE,
-)
-_TOOL_OUTPUT_BLOCK_RE = re.compile(
-    r'<(?:tool_output|tool_result|tool_batch)\b[^>]*>[\s\S]*?</(?:tool_output|tool_result|tool_batch)>',
-    re.IGNORECASE,
-)
-_INLINE_TOOL_NAME_RE = re.compile(
-    r'\b(' + '|'.join(re.escape(k) for k in _TOOL_CN_LABELS.keys()) + r')\b'
-)
-
-
-def sanitize_diary_source_text(text: str) -> str:
-    """过滤聊天记录中的英文工具调用标签与长串，保留简洁中文行为梗概供日记浓缩使用。"""
-    if not text:
-        return ""
-    cleaned = _CALL_TOOL_BLOCK_RE.sub(
-        lambda m: f"（{_TOOL_CN_LABELS.get(m.group(1).strip(), '调用辅助工具')}）",
-        text,
-    )
-    cleaned = _TOOL_OUTPUT_BLOCK_RE.sub("", cleaned)
-    cleaned = strip_tool_xml_tags(cleaned)
-    cleaned = _INLINE_TOOL_NAME_RE.sub(
-        lambda m: _TOOL_CN_LABELS.get(m.group(1), m.group(1)),
-        cleaned,
-    )
-    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
-    return cleaned.strip()
 
 # Global lock to prevent concurrent decay processes
 _decay_lock = threading.Lock()

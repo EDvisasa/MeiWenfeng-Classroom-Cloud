@@ -1,7 +1,6 @@
 import React from 'react';
-import ReactMarkdown from 'react-markdown';
 import { API_BASE } from '../../config';
-import { remarkPlugins, rehypePlugins } from '../../utils/markdownPlugins';
+import RichMarkdown from '../RichMarkdown';
 
 export const MEMORY_TOOL_NAMES = new Set([
   'get_memory_calendar',
@@ -167,7 +166,7 @@ export const ToolBlock = ({ block, idx }) => {
   );
 };
 
-export const LessonSummaryDraftBlock = ({ block, markdownComponents }) => {
+export const LessonSummaryDraftBlock = ({ block, theme }) => {
   const [viewMode, setViewMode] = React.useState('preview'); // 'preview' | 'split' | 'edit'
   const [draftText, setDraftText] = React.useState(block.text || '');
   const [isDirty, setIsDirty] = React.useState(false);
@@ -278,9 +277,7 @@ export const LessonSummaryDraftBlock = ({ block, markdownComponents }) => {
         )}
         {(viewMode === 'preview' || viewMode === 'split') && (
           <div className="lesson-summary-draft-preview-pane">
-            <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>
-              {draftText}
-            </ReactMarkdown>
+            <RichMarkdown content={draftText} variant="document" theme={theme} />
           </div>
         )}
       </div>
@@ -333,7 +330,7 @@ export const ThinkingBlock = ({ block, idx }) => {
   );
 };
 
-export const ExplainerBlock = ({ block, idx, markdownComponents }) => {
+export const ExplainerBlock = ({ block, idx, theme }) => {
   const [isExpanded, setIsExpanded] = React.useState(true);
   const cleanTitle = (block.title || '').replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{2300}-\u{23FF}]/gu, '').trim();
 
@@ -359,7 +356,7 @@ export const ExplainerBlock = ({ block, idx, markdownComponents }) => {
       </div>
       {isExpanded && (
         <div style={{ padding: '16px', background: 'var(--bg-panel)', fontSize: '14px', lineHeight: '1.7', color: 'var(--text-primary)', maxWidth: '100%', overflowX: 'auto', minWidth: 0 }}>
-          <div className="text-block explainer-content-wrapper"><ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>{block.text}</ReactMarkdown></div>
+          <div className="text-block explainer-content-wrapper"><RichMarkdown content={block.text} variant="document" theme={theme} /></div>
         </div>
       )}
     </div>

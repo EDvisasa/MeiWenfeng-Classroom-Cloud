@@ -18,9 +18,9 @@ def clean_memory_text(text: str) -> str:
     """清理长程记忆：剔除所有心理活动、思考标签与工具封装空壳，节约上下文Token"""
     if not text:
         return text
-    from backend.services.memory_search_engine import strip_internal_tags
+    from backend.services.protocol_tags import strip_for_memory
 
-    return strip_internal_tags(text)
+    return strip_for_memory(text)
 
 class TagStreamInterceptor:
     """

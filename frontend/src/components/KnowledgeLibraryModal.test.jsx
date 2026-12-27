@@ -9,7 +9,8 @@ vi.mock('react-syntax-highlighter', () => ({
   Prism: ({ children }) => <pre data-testid="code-block">{children}</pre>
 }));
 vi.mock('react-syntax-highlighter/dist/esm/styles/prism', () => ({
-  vscDarkPlus: {}
+  vscDarkPlus: {},
+  prism: {},
 }));
 
 describe('KnowledgeLibraryModal Component (TDD - Zero Emoji & Course Isolation)', () => {
