@@ -30,6 +30,7 @@ class ContextBundle:
     recalled_items: List[Dict[str, Any]] = field(default_factory=list)
     session_stable_context: str = ""
     reasoning_effort: str = "auto"
+    base_url: str = ""
 
     def __str__(self) -> str:
         prefix = self.static_system_prompt
@@ -182,6 +183,7 @@ class ContextSnapshot:
     selected_text: str = ""
     extra_system_injection: str = ""
     reasoning_effort: str = "auto"
+    base_url: str = ""
 
 
 def _format_reunion_injection(reunion_info: Optional[Dict[str, Any]]) -> str:
@@ -403,6 +405,7 @@ def build_context_bundle(snapshot: ContextSnapshot) -> ContextBundle:
         recalled_items=list(snapshot.recalled_items),
         session_stable_context="\n\n".join([p for p in session_stable_parts if p]),
         reasoning_effort=snapshot.reasoning_effort,
+        base_url=snapshot.base_url,
     )
 
 
@@ -762,11 +765,15 @@ def gather_context_snapshot(
         logger.debug(f"Failed to inject active lesson context: {e}")
 
     active_reasoning_effort = "auto"
+    active_base_url = ""
     try:
         from backend.services.model_router import get_active_model
-        active_reasoning_effort = (get_active_model().get("reasoning_effort") or "auto").strip().lower()
+        active_model_info = get_active_model() or {}
+        active_reasoning_effort = (active_model_info.get("reasoning_effort") or "auto").strip().lower()
+        active_base_url = (active_model_info.get("base_url") or "").strip()
     except Exception:
         active_reasoning_effort = "auto"
+        active_base_url = ""
 
     return ContextSnapshot(
         static_prompt=static_prompt,
@@ -798,6 +805,7 @@ def gather_context_snapshot(
         selected_text=selected_text,
         extra_system_injection=extra_system_injection,
         reasoning_effort=active_reasoning_effort,
+        base_url=active_base_url,
     )
 
 
@@ -880,7 +888,55 @@ def _build_tail_wrapped_text(raw_text: str, session_history_end: str, tail_injec
     )
 
 
-def assemble_messages(messages: List[Dict[str, Any]], system_prompt: Union[str, ContextBundle]) -> List[Dict[str, Any]]:
+def should_preserve_thinking_history(base_url: str = "") -> bool:
+    """
+    Preserve historical `<think>` as structured `assistant.reasoning_content` for local/LAN inference
+    endpoints (Strata / llama.cpp / vLLM: zero per-token cost, preserves local KV prefix cache
+    regardless of model name). Cloud APIs (DeepSeek, OpenAI, relays) strip cross-turn thinking
+    to avoid input-token bloat, preserve cloud prefix caching, and prevent strict-schema 400s.
+    """
+    from backend.services.http_client import is_local_or_private_host
+    return is_local_or_private_host(base_url)
+
+
+def _extract_think_blocks(text: str) -> Tuple[str, str]:
+    """Extract all `<think>...</think>` blocks from text and return (reasoning_text, cleaned_text)."""
+    if not text or "<think>" not in text:
+        return "", text
+    parts = [match.strip() for match in re.findall(r"<think>([\s\S]*?)</think>", text) if match.strip()]
+    cleaned = re.sub(r"<think>[\s\S]*?</think>\s*", "", text)
+    return "\n\n".join(parts), cleaned
+
+
+def _extract_think_from_content(content: Any) -> Tuple[List[str], Any]:
+    """Extract `<think>...</think>` from either string or multimodal list content."""
+    extracted: List[str] = []
+    if isinstance(content, str):
+        rc, cleaned = _extract_think_blocks(content)
+        if rc:
+            extracted.append(rc)
+        return extracted, cleaned
+    if isinstance(content, list):
+        cleaned_list = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                rc, cleaned_t = _extract_think_blocks(item.get("text", ""))
+                if rc:
+                    extracted.append(rc)
+                item_copy = dict(item)
+                item_copy["text"] = cleaned_t
+                cleaned_list.append(item_copy)
+            else:
+                cleaned_list.append(item)
+        return extracted, cleaned_list
+    return extracted, content
+
+
+def assemble_messages(
+    messages: List[Dict[str, Any]],
+    system_prompt: Union[str, ContextBundle],
+    preserve_thinking: Optional[bool] = None,
+) -> List[Dict[str, Any]]:
     """
     统一组装最终发送给大模型 API 的报文数组（标准化三步管线）：
     1. 洗净与时序（Sanitize & Timestamp）：建立合法角色白名单，深拷贝并前置精简时间戳，支持多模态图文内容。
@@ -933,7 +989,10 @@ def assemble_messages(messages: List[Dict[str, Any]], system_prompt: Union[str, 
                             item["text"] = f"[{clean_ts}] {t_val}"
                         break
 
-        adjusted_messages.append({"role": role, "content": content, "timestamp": ts})
+        adjusted_msg: Dict[str, Any] = {"role": role, "content": content, "timestamp": ts}
+        if role == "assistant" and isinstance(m.get("reasoning_content"), str) and m["reasoning_content"].strip():
+            adjusted_msg["reasoning_content"] = m["reasoning_content"]
+        adjusted_messages.append(adjusted_msg)
 
     # [Step 2: Dynamic One-Shot - 动态示教管线与首轮白名单保护]
     from backend.services.prompts import get_one_shot_demonstration
@@ -944,37 +1003,48 @@ def assemble_messages(messages: List[Dict[str, Any]], system_prompt: Union[str, 
             c = msg.get("content", "")
             if isinstance(c, str):
                 if "<monologue>" not in c:
-                    adjusted_messages[i] = {
+                    updated_first = {
                         "role": msg["role"],
                         "content": get_one_shot_demonstration(actual_content=c),
                         "timestamp": msg.get("timestamp")
                     }
+                    if msg.get("reasoning_content"):
+                        updated_first["reasoning_content"] = msg["reasoning_content"]
+                    adjusted_messages[i] = updated_first
             break
 
-    # [Step 2.5: Historical Assistant CoT Stripping - 历史多轮真实思维链动态剥离 (ISSUE-36)]
-    # 首轮动态示教 (first_asst_idx) 完整保留标准化 <think> 示教模板；
-    # 针对首轮之后由模型正式生成的所有后续历史 assistant 消息，动态剥离 <think>...</think>，
-    # 避免大段推演过程（如八字排盘、长篇 CoT）进入 <current_session_history> 导致 Tiel 等 35B-A3B MoE 小模型思维严重劣化 (Attention Hijacking & Reasoning Collapse)。
-    if first_asst_idx is not None:
-        for i in range(first_asst_idx + 1, len(adjusted_messages)):
-            msg = adjusted_messages[i]
-            if msg["role"] == "assistant":
-                c = msg.get("content", "")
-                if isinstance(c, str):
-                    cleaned_c = re.sub(r'<think>[\s\S]*?</think>\s*', '', c)
-                    adjusted_messages[i]["content"] = cleaned_c
-                elif isinstance(c, list):
-                    cleaned_list = []
-                    for item in c:
-                        if isinstance(item, dict) and item.get("type") == "text":
-                            t_val = item.get("text", "")
-                            cleaned_t = re.sub(r'<think>[\s\S]*?</think>\s*', '', t_val)
-                            item_copy = dict(item)
-                            item_copy["text"] = cleaned_t
-                            cleaned_list.append(item_copy)
-                        else:
-                            cleaned_list.append(item)
-                    adjusted_messages[i]["content"] = cleaned_list
+    # [Step 2.5: Historical Assistant CoT Handling]
+    # - preserve_thinking=True: 将历史 assistant 消息中的 `<think>...</think>` 提取到独立的
+    #   `reasoning_content` 字段并从 `content` 剥离，既保留完整思考链与 KV 前缀命中，又不污染正文。
+    # - preserve_thinking=False: 首轮动态示教 (first_asst_idx) 保留标准化 `<think>` 示教模板；
+    #   后续历史 assistant 消息动态剥离 `<think>...</think>`，避免旧款 MoE 模型注意力劫持。
+    if preserve_thinking is None:
+        bundle_base_url = getattr(system_prompt, "base_url", "") if isinstance(system_prompt, ContextBundle) else ""
+        effective_preserve_thinking = should_preserve_thinking_history(bundle_base_url)
+    else:
+        effective_preserve_thinking = bool(preserve_thinking)
+
+    if effective_preserve_thinking:
+        for i, msg in enumerate(adjusted_messages):
+            if msg["role"] != "assistant":
+                continue
+            existing_rc = (msg.get("reasoning_content") or "").strip()
+            extracted_parts: List[str] = [existing_rc] if existing_rc else []
+            new_parts, cleaned_content = _extract_think_from_content(msg.get("content", ""))
+            extracted_parts.extend(new_parts)
+            adjusted_messages[i]["content"] = cleaned_content
+            combined_rc = "\n\n".join(p for p in extracted_parts if p)
+            if combined_rc:
+                adjusted_messages[i]["reasoning_content"] = combined_rc
+    else:
+        for i, msg in enumerate(adjusted_messages):
+            if msg["role"] != "assistant":
+                continue
+            # Cloud / non-preserve mode: never leak pre-existing reasoning_content across turns
+            adjusted_messages[i].pop("reasoning_content", None)
+            if first_asst_idx is not None and i > first_asst_idx:
+                _, cleaned_content = _extract_think_from_content(msg.get("content", ""))
+                adjusted_messages[i]["content"] = cleaned_content
 
     # [Step 3: Four-Layer Prefix + Tail Injection - 四层动静分离与尾部三明治注入管线 (Bug #74)]
     session_stable = ""
@@ -1008,10 +1078,17 @@ def assemble_messages(messages: List[Dict[str, Any]], system_prompt: Union[str, 
     formatted_messages = [{"role": "system", "content": f"{system_prefix}{session_history_start}"}]
     for msg in adjusted_messages:
         msg_content = _order_images_first(msg["content"]) if isinstance(msg["content"], list) else msg["content"]
+        msg_rc = msg.get("reasoning_content") if msg["role"] == "assistant" else None
         if len(formatted_messages) > 0 and formatted_messages[-1]["role"] == msg["role"]:
             formatted_messages[-1]["content"] = _merge_message_contents(formatted_messages[-1]["content"], msg_content)
+            if msg_rc:
+                prev_rc = formatted_messages[-1].get("reasoning_content") or ""
+                formatted_messages[-1]["reasoning_content"] = f"{prev_rc}\n\n{msg_rc}".strip() if prev_rc else msg_rc
         else:
-            formatted_messages.append({"role": msg["role"], "content": msg_content})
+            entry: Dict[str, Any] = {"role": msg["role"], "content": msg_content}
+            if msg_rc:
+                entry["reasoning_content"] = msg_rc
+            formatted_messages.append(entry)
 
     time_str = datetime.now().strftime('%Y-%m-%d %H:%M')
 

@@ -78,10 +78,15 @@ def get_system_context(payload: ChatRequest):
     
     formatted_messages = [{"role": m.role, "content": m.content, "timestamp": m.timestamp, "images": m.images} for m in payload.messages]
     assembled = assemble_messages(formatted_messages, system_prompt)
-    full_preview_prompt = "\n\n--- [Message Boundary] ---\n\n".join([
-        f"[{m['role'].upper()}]\n{m['content'] if isinstance(m['content'], str) else json.dumps(m['content'], ensure_ascii=False)}"
-        for m in assembled
-    ])
+    preview_parts = []
+    for m in assembled:
+        body = m['content'] if isinstance(m['content'], str) else json.dumps(m['content'], ensure_ascii=False)
+        rc = m.get("reasoning_content")
+        if rc:
+            preview_parts.append(f"[{m['role'].upper()}]\n<reasoning_content>\n{rc}\n</reasoning_content>\n{body}")
+        else:
+            preview_parts.append(f"[{m['role'].upper()}]\n{body}")
+    full_preview_prompt = "\n\n--- [Message Boundary] ---\n\n".join(preview_parts)
     
     try:
         encoding = tiktoken.get_encoding("cl100k_base")

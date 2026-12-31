@@ -42,4 +42,5 @@
 1. **是否认清任务归属？** -> 翻阅 `docs/planning/01_sprint_tasks.md` 锁准具体目标卡片；
 2. **是否掌握词汇标准？** -> 遇核心类/数据表名，校验 `docs/GLOSSARY.md`；
 3. **是否跑通安全测试？** -> 提交代码前，执行 `pytest` 确保无任何安全与接口回归；
-4. **是否恪守数据防污染与回滚铁律？** -> 严禁编写任何无隔离脚本直连生产端点，严格执行 [`docs/01_dev_and_test_guide.md`](file:///d:/MeiWenfeng-Classroom/docs/01_dev_and_test_guide.md) 中的全域红线与端到端探针范式。
+4. **是否恪守数据防污染与回滚铁律？** -> 严禁编写任何无隔离脚本直连生产端点，严格执行 [`docs/01_dev_and_test_guide.md`](file:///d:/MeiWenfeng-Classroom/docs/01_dev_and_test_guide.md) 中的全域红线与端到端探针范式；
+5. **是否保持源码注释无工单号污染？** -> 严禁在新增或修改的源码注释、docstring 与测试命名中写入 `ISSUE-XXX`、`Bug #XX` 等工单追踪编号；代码注释只写业务意图与技术原因（Why），工单号与排查记录统一归档至 `docs/planning/01_sprint_tasks.md`、`docs/planning/bug-tracker.md` 或 commit message。

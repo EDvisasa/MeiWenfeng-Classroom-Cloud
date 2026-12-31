@@ -15,6 +15,8 @@ def test_stream_parser_excludes_thinking_from_full_content():
     assert "Let me inspect" not in parser.get_full_content()
     assert "Let me inspect" not in parser.get_clean_content()
     assert parser.get_clean_content() == "我来帮你查一下。"
+    # Reasoning is tracked separately for tool-loop assistant_msg.reasoning_content
+    assert parser.get_full_reasoning() == "Let me inspect the workspace with dir."
 
 
 def test_response_pipeline_isolates_pre_tool_text_from_memory_logs(tmp_path):

@@ -83,6 +83,9 @@ def test_agent_executor_with_tool_call():
         last_request_msgs = mock_llm.received_messages[-1]
         assert last_request_msgs[-2]["role"] == "assistant"
         assert last_request_msgs[-2].get("tool_calls")
+        # Preserve reasoning_content independently across tool hops without polluting content
+        assert last_request_msgs[-2].get("reasoning_content") == "I should run a command."
+        assert "I should run a command." not in last_request_msgs[-2]["content"]
         # OpenAI Chat Completions contract: function.arguments must stay a JSON string without top-level arguments
         tc_payload = last_request_msgs[-2]["tool_calls"][0]
         assert "arguments" not in tc_payload

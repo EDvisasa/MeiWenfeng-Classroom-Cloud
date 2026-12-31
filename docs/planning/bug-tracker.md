@@ -21,7 +21,7 @@ domain: project-planning
 > - **2026-12-10 Phase 5 完成**：`#64`、`#65`（[`ISSUE-74`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-74)）已通过 `/grill-me` 对齐与 5 切片垂直 TDD 落地闭环并归档至下方。
 > - **2026-12-10 Phase 6 完成**：[`ISSUE-75`](file:///d:/MeiWenfeng-Classroom/docs/planning/01_sprint_tasks.md#issue-75)（消息级 👍/👎 可逆单轮副作用撤回、召回气泡溯源与数据库多维筛选，提交 `01c86fd`）已全量落地，`PLAN-05` 六期收官。
 
-> *(当前无待处理活跃缺陷，所有已登记 Bug 均已闭环归档)*
+> *(当前无待处理活跃缺陷，所有已登记 Bug 与 `ISSUE-114` 均已闭环归档)*
 
 ## 🟢 已闭环归档：Bug 与架构重构成果 (Resolved Archive)
 
@@ -802,3 +802,10 @@ domain: project-planning
 - **解决路线（方案 A / TDD 闭环）**：
   1. 移除 [ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) 与 [CuratorChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CuratorChatPanel.jsx) 中附件 `<input type="file">` 的 `accept={ATTACHMENT_ACCEPT}` 限制，使 Android 可同时拉起「相册 + 文件管理器」、iOS 弹出原生「照片图库 / 拍照 / 选取文件」菜单；格式校验继续由前端 `isImageFile`/`isVideoFile` 与后端 `/api/chat/attachments/upload` 白名单兜底；
   2. 保留 [attachments.js](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/attachments.js) 中 `ATTACHMENT_ACCEPT` 导出并加注移动端兼容说明，同步更新 [ChatPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx) `TDD 12` 回归断言；验证单测与 Vite 生产构建全绿。
+
+### 79. [已解决 / `ISSUE-114` Qwen4 思考链保留与采样对齐] 工具调用循环与 Qwen4 多轮历史独立保留 `reasoning_content`，对齐 Strata 采样与 `chat_template_kwargs`
+- **现象描述**：本地 `Qwen4-35B-A3B` + `strata-kvmem-poly` 下，主对话与教研助手工具循环丢弃 `reasoning_content`，多轮历史按旧 `ISSUE-36` 剥离 `<think>`，且 `agent_executor.py` 硬编码 `temperature=1.0` 与顶层 `enable_thinking`，导致多步推理断层、KV 前缀反复击穿及 `off` 档温度被覆盖。
+- **解决路线（TDD 闭环）**：
+  1. [stream_parser.py](file:///d:/MeiWenfeng-Classroom/backend/services/stream_parser.py)、[agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) 与 [curator/agent.py](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) 在工具调用循环中独立累计并回传 `assistant_msg["reasoning_content"]`（不混入 `content` 与 L0 记忆，严守 `ISSUE-106`）；
+  2. [context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)、[model_router.py](file:///d:/MeiWenfeng-Classroom/backend/services/model_router.py) 与 [routers/chat.py](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py) 按「本地 vs 云端」部署边界分流（不硬编码模型名）：本地端点通用将历史 `<think>` 提取为结构化 `assistant.reasoning_content` 透传，云端端点跨轮保持剥离以保护 DeepSeek/云端前缀计费，并在 [agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) 内置 400 自动剥离重试与端点记忆；
+  3. [agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) 移除硬编码 `temperature=1.0`（保留显式调用方覆写），[curator/agent.py](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) 对本地端点省略硬编码 `temperature=0.2` 并共享 400 自动降级重试；本地端点 `reasoning_effort="off"` 改传 `chat_template_kwargs: {"enable_thinking": false}`；实测 Strata 实机 HTTP 200 生效，定向与宪法门禁 `pytest` 全绿。

@@ -324,3 +324,103 @@ def test_curator_agent_mid_run_error_keeps_partial_changes_and_sse_endpoint(mock
     assert stop_resp.status_code == 200
     assert stop_resp.json()["status"] == "success"
 
+
+def test_curator_agent_preserves_reasoning_content_across_tool_hops(mock_db_path, tmp_path, monkeypatch):
+    """Curator multi-hop tool loop preserves reasoning_content on assistant_msg without polluting content."""
+    from backend.curator.agent import CuratorAgentRunner
+
+    monkeypatch.setattr(MaterialsManager, "_get_base_materials_dir", classmethod(lambda cls: str(tmp_path)))
+    cid = "course_curator_rc_test"
+    MaterialsManager.create_course(cid, "滴天髓研读")
+    create_course(cid, "滴天髓研读")
+
+    captured_calls = []
+
+    def two_hop_stream(messages, tools, stop_event):
+        captured_calls.append(json.loads(json.dumps(messages, ensure_ascii=False)))
+        if len(captured_calls) == 1:
+            yield {"type": "thinking", "text": "先列出课程文件目录，确认结构。"}
+            yield {
+                "type": "tool_calls_chunk",
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "call_rc_1",
+                        "function": {"name": "list_course_files", "arguments": "{}"},
+                    }
+                ],
+            }
+        else:
+            yield {"type": "text", "text": "目录已核查完毕。"}
+
+    events = list(
+        CuratorAgentRunner.run_stream(
+            course_id=cid,
+            mode="custom",
+            instruction="检查目录",
+            stream_caller=two_hop_stream,
+        )
+    )
+    assert events[-1]["type"] == "run_done"
+    assert len(captured_calls) == 2
+    hop2_asst = [m for m in captured_calls[1] if m["role"] == "assistant"][-1]
+    assert hop2_asst.get("reasoning_content") == "先列出课程文件目录，确认结构。"
+    assert "先列出课程文件目录" not in hop2_asst["content"]
+
+
+def test_curator_default_stream_caller_sampling_and_400_fallback(monkeypatch):
+    """Verify Curator _default_stream_caller omits local temperature, uses chat_template_kwargs, and retries 400."""
+    import threading
+    import httpx
+    import openai
+    from unittest.mock import MagicMock
+    from backend.curator.agent import _default_stream_caller
+    from backend.services.agent_executor import _STRIP_REASONING_ENDPOINTS
+
+    fake_delta = MagicMock(reasoning_content=None, reasoning=None, content="整理完成", tool_calls=None)
+    fake_chunk = MagicMock(choices=[MagicMock(delta=fake_delta)])
+    seen_calls = []
+
+    fake_client = MagicMock()
+
+    def _fake_create(**kwargs):
+        seen_calls.append(dict(kwargs))
+        if any("reasoning_content" in m for m in kwargs.get("messages", [])):
+            req = httpx.Request("POST", "http://127.0.0.1:18200/v1/chat/completions")
+            resp = httpx.Response(400, request=req, json={"error": {"message": "Unknown field: reasoning_content"}})
+            raise openai.BadRequestError("Unknown field: reasoning_content", response=resp, body=None)
+        return iter([fake_chunk])
+
+    fake_client.chat.completions.create = _fake_create
+
+    saved_endpoints = set(_STRIP_REASONING_ENDPOINTS)
+    try:
+        _STRIP_REASONING_ENDPOINTS.clear()
+        monkeypatch.setattr(
+            "backend.curator.agent._resolve_curator_model_info",
+            lambda _id=None: {
+                "base_url": "http://127.0.0.1:18200/v1",
+                "api_key": "sk-local",
+                "selected_model_id": "Qwen4-35B-A3B-UD-IQ4_XS",
+                "reasoning_effort": "off",
+            },
+        )
+        monkeypatch.setattr("backend.services.http_client.create_openai_client", lambda **kw: fake_client)
+
+        msgs = [
+            {"role": "user", "content": "整理"},
+            {"role": "assistant", "content": "", "reasoning_content": "step 1", "tool_calls": []},
+        ]
+        out = list(_default_stream_caller(msgs, [], threading.Event()))
+        assert any(c.get("type") == "text" and "整理完成" in c.get("text", "") for c in out)
+        # Stage 1 strips extra_body, Stage 2 strips reasoning_content -> 3 calls total
+        assert len(seen_calls) == 3
+        assert "temperature" not in seen_calls[0]
+        assert seen_calls[0].get("extra_body") == {"chat_template_kwargs": {"enable_thinking": False}}
+        assert "extra_body" not in seen_calls[1]
+        assert "reasoning_content" not in seen_calls[2]["messages"][1]
+    finally:
+        _STRIP_REASONING_ENDPOINTS.clear()
+        _STRIP_REASONING_ENDPOINTS.update(saved_endpoints)
+
+

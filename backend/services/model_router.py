@@ -74,14 +74,19 @@ def stream_chat(
         # 降级：给个安全的默认值
         model_id_api = "deepseek-chat" if "deepseek" in model_name.lower() else "gpt-4o-mini"
 
-    from backend.services.context_manager import assemble_messages
-    formatted_messages = assemble_messages(messages, system_prompt)
+    # Avoid IPv6 connection issues on Windows with httpx by mapping localhost to 127.0.0.1
+    safe_base_url = base_url.replace("://localhost:", "://127.0.0.1:")
+
+    from backend.services.context_manager import assemble_messages, should_preserve_thinking_history
+    formatted_messages = assemble_messages(
+        messages,
+        system_prompt,
+        preserve_thinking=should_preserve_thinking_history(safe_base_url),
+    )
 
     logger.info(f"Routing chat directly via OpenAI-compatible client for: {model_name} (URL: {base_url}, ID: {model_id_api})")
 
     try:
-        # Avoid IPv6 connection issues on Windows with httpx by mapping localhost to 127.0.0.1
-        safe_base_url = base_url.replace("://localhost:", "://127.0.0.1:")
 
         reasoning_effort = (model_info.get("reasoning_effort") or "auto").strip().lower()
         llm_client = OpenAILLMClient(

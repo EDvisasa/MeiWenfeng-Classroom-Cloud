@@ -7,9 +7,65 @@ import httpx
 import copy
 
 from backend.services.agent_tools import TOOL_REGISTRY
-from backend.services.http_client import create_openai_client
+from backend.services.http_client import create_openai_client, is_local_or_private_host
 from backend.services.stream_parser import StreamParser
 from backend.services.tool_engine import ToolExecutionEngine
+
+# In-process memory of endpoints that rejected `reasoning_content` with HTTP 400
+_STRIP_REASONING_ENDPOINTS: set = set()
+
+
+def _make_endpoint_key(base_url: str, model_id: str) -> tuple:
+    return ((base_url or "").strip().rstrip("/").lower(), (model_id or "").strip().lower())
+
+
+def _strip_reasoning_from_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    cleaned = []
+    for m in messages:
+        if isinstance(m, dict) and "reasoning_content" in m:
+            m_copy = dict(m)
+            m_copy.pop("reasoning_content", None)
+            cleaned.append(m_copy)
+        else:
+            cleaned.append(m)
+    return cleaned
+
+
+def create_completion_with_reasoning_fallback(
+    client: Any,
+    call_kwargs: Dict[str, Any],
+    *,
+    base_url: str = "",
+    model_id: str = "",
+) -> Any:
+    """
+    Executes `client.chat.completions.create(**call_kwargs)` with two-stage HTTP 400 fallback:
+    1. Strip `reasoning_effort` / `extra_body` if rejected by upstream.
+    2. Strip `reasoning_content` from `messages` if rejected; only record the endpoint in
+       `_STRIP_REASONING_ENDPOINTS` after the stripped retry succeeds, so unrelated 400 errors
+       (e.g. context_length_exceeded) never poison the endpoint cache.
+    """
+    endpoint_key = _make_endpoint_key(base_url, model_id)
+    if endpoint_key in _STRIP_REASONING_ENDPOINTS and "messages" in call_kwargs:
+        call_kwargs["messages"] = _strip_reasoning_from_messages(call_kwargs["messages"])
+
+    stripped_reasoning_in_retry = False
+    while True:
+        try:
+            response = client.chat.completions.create(**call_kwargs)
+            if stripped_reasoning_in_retry:
+                _STRIP_REASONING_ENDPOINTS.add(endpoint_key)
+            return response
+        except openai.BadRequestError:
+            if "reasoning_effort" in call_kwargs or "extra_body" in call_kwargs:
+                call_kwargs.pop("reasoning_effort", None)
+                call_kwargs.pop("extra_body", None)
+                continue
+            if any(isinstance(m, dict) and "reasoning_content" in m for m in call_kwargs.get("messages", [])):
+                call_kwargs["messages"] = _strip_reasoning_from_messages(call_kwargs["messages"])
+                stripped_reasoning_in_retry = True
+                continue
+            raise
 
 class LLMClientProtocol(Protocol):
     def stream_completion(self, messages: List[Dict[str, str]], **kwargs) -> Generator[Dict[str, Any], None, None]:
@@ -20,7 +76,8 @@ def build_reasoning_request_params(reasoning_effort: str, base_url: str = "", mo
     将统一的思考强度档位映射为上游兼容的 OpenAI / 本地推理参数：
     - auto: 不传额外参数，遵循上游默认
     - low / medium / high / xhigh: 传标准 reasoning_effort
-    - off: 本地/Qwen 端点传 extra_body={"enable_thinking": False}，云端非 Qwen 传 reasoning_effort="none"
+    - off: 本地/局域网端点传 extra_body={"chat_template_kwargs": {"enable_thinking": False}}，
+           云端 Qwen 传 extra_body={"enable_thinking": False}，其余云端传 reasoning_effort="none"
     """
     effort = (reasoning_effort or "auto").strip().lower()
     if effort == "auto" or effort not in ("off", "low", "medium", "high", "xhigh"):
@@ -29,11 +86,13 @@ def build_reasoning_request_params(reasoning_effort: str, base_url: str = "", mo
         return {"reasoning_effort": effort}
 
     # effort == "off"
-    url_lower = (base_url or "").lower()
     model_lower = (model_id or "").lower()
-    is_local = any(h in url_lower for h in ("127.0.0.1", "localhost", "0.0.0.0"))
+    is_local = is_local_or_private_host(base_url)
     is_qwen = "qwen" in model_lower
-    if is_local or is_qwen:
+    if is_local:
+        # Local OpenAI-compatible servers (Strata / llama.cpp / vLLM) read chat_template_kwargs.enable_thinking
+        return {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+    if is_qwen:
         return {"extra_body": {"enable_thinking": False}}
     return {"reasoning_effort": "none"}
 
@@ -55,9 +114,12 @@ class OpenAILLMClient:
             "model": self.model_id,
             "messages": messages,
             "stream": True,
-            "temperature": 1.0,
             "stop": ["[System"]
         }
+        # Omit hardcoded temperature so server-side sampling profiles (e.g. Strata MODEL_CARD_SAMPLING)
+        # can adjust temperature automatically by reasoning_effort; honor explicit caller overrides.
+        if kwargs.get("temperature") is not None:
+            call_kwargs["temperature"] = kwargs["temperature"]
         if "max_tokens" in kwargs and kwargs["max_tokens"] > 0:
             call_kwargs["max_tokens"] = kwargs["max_tokens"]
         if "tools" in kwargs and kwargs["tools"]:
@@ -81,7 +143,12 @@ class OpenAILLMClient:
 
             response = None
             try:
-                response = self.client.chat.completions.create(**call_kwargs)
+                response = create_completion_with_reasoning_fallback(
+                    self.client,
+                    call_kwargs,
+                    base_url=self.base_url,
+                    model_id=self.model_id,
+                )
                 if controller:
                     controller.set_stream(response)
                     if controller.is_aborted:
@@ -116,13 +183,6 @@ class OpenAILLMClient:
                                 yield {"type": "tool_calls_chunk", "tool_calls": calls_list}
                 
                 return
-
-            except openai.BadRequestError as e:
-                if "reasoning_effort" in call_kwargs or "extra_body" in call_kwargs:
-                    call_kwargs.pop("reasoning_effort", None)
-                    call_kwargs.pop("extra_body", None)
-                    continue
-                raise e
 
             except (
                 openai.APIConnectionError, 
@@ -211,10 +271,14 @@ class AgentExecutor:
 
             parsed_tools = parser.get_parsed_tool_calls()
             full_content = parser.get_clean_content()
+            full_reasoning = parser.get_full_reasoning()
 
             # Prepare assistant message with native OpenAI tool calls (function.arguments must be a JSON string)
             assistant_msg = {"role": "assistant"}
             assistant_msg["content"] = full_content if full_content.strip() else ""
+            # Preserve reasoning_content independently across tool-calling hops (never mixed into content)
+            if full_reasoning and full_reasoning.strip():
+                assistant_msg["reasoning_content"] = full_reasoning
             
             cleaned_tool_calls = []
             for tc in parsed_tools:

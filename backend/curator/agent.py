@@ -148,12 +148,17 @@ def _default_stream_caller(
 ) -> Generator[Dict[str, Any], None, None]:
     """Streams one turn from the bound curator model (or active model) via create_openai_client."""
     from openai import OpenAI
-    from backend.services.http_client import create_openai_client
+    from backend.services.http_client import create_openai_client, is_local_or_private_host
+    from backend.services.agent_executor import (
+        build_reasoning_request_params,
+        create_completion_with_reasoning_fallback,
+    )
 
     model_info = _resolve_curator_model_info(model_config_id)
     base_url = model_info.get("base_url")
     api_key = model_info.get("api_key") or "sk-local-gateway"
     model_id = model_info.get("selected_model_id") or "deepseek-chat"
+    reasoning_effort = (model_info.get("reasoning_effort") or "auto").strip().lower()
     if not base_url:
         raise RuntimeError("未找到可用的激活模型配置（base_url 为空）")
 
@@ -164,12 +169,25 @@ def _default_stream_caller(
         openai_cls=OpenAI,
     )
 
-    response = client.chat.completions.create(
-        model=model_id,
-        messages=messages,
-        tools=tools,
-        stream=True,
-        temperature=0.2,
+    call_kwargs: Dict[str, Any] = {
+        "model": model_id,
+        "messages": messages,
+        "tools": tools,
+        "stream": True,
+    }
+    # Let local servers (e.g. Strata MODEL_CARD_SAMPLING) manage official temperature;
+    # keep low temperature=0.2 for cloud models where no card sampling applies.
+    if not is_local_or_private_host(base_url):
+        call_kwargs["temperature"] = 0.2
+    call_kwargs.update(
+        build_reasoning_request_params(reasoning_effort, base_url=base_url, model_id=model_id)
+    )
+
+    response = create_completion_with_reasoning_fallback(
+        client,
+        call_kwargs,
+        base_url=base_url,
+        model_id=model_id,
     )
     think_state: Dict[str, Any] = {"in_think": False, "pending": ""}
     try:
@@ -374,6 +392,7 @@ class CuratorAgentRunner:
                     break
 
                 turn_text = ""
+                turn_reasoning = ""
                 tc_acc: Dict[int, Dict[str, Any]] = {}
 
                 for chunk in caller(messages, tool_schemas, active_stop):
@@ -384,6 +403,7 @@ class CuratorAgentRunner:
                     if ctype == "thinking":
                         txt = chunk.get("text") or ""
                         if txt:
+                            turn_reasoning += txt
                             yield {"type": "thinking", "text": txt, "iteration": iteration}
                     elif ctype == "text":
                         txt = chunk.get("text") or ""
@@ -447,11 +467,14 @@ class CuratorAgentRunner:
                     break
 
                 # Append assistant message with tool_calls
-                assistant_msg = {
+                assistant_msg: Dict[str, Any] = {
                     "role": "assistant",
                     "content": turn_text.strip(),
                     "tool_calls": [copy.deepcopy(t["raw_payload"]) for t in parsed_tools],
                 }
+                # Preserve reasoning_content independently across curator tool hops
+                if turn_reasoning.strip():
+                    assistant_msg["reasoning_content"] = turn_reasoning
                 messages.append(assistant_msg)
 
                 # Execute each tool sequentially with live SSE visibility

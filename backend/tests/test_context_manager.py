@@ -1260,6 +1260,71 @@ def test_four_layer_kv_cache_prefix_and_cognitive_order_bug_74(mock_db_path, tmp
         exit_lesson_lock()
 
 
+def test_local_endpoint_preserves_historical_think_as_structured_reasoning_content():
+    """
+    - For local inference endpoints (regardless of model name), historical assistant `<think>...</think>`
+      is extracted into structured `assistant.reasoning_content` and stripped from `content`.
+    - For cloud endpoints (e.g. DeepSeek, OpenAI, relays), historical `<think>` is stripped without
+      attaching `reasoning_content` to protect cloud prefix caching and input-token billing.
+    """
+    from backend.services.context_manager import ContextBundle, assemble_messages
+
+    history = [
+        {"role": "user", "content": "第一问：天干有几个？"},
+        {
+            "role": "assistant",
+            "content": "<think>第一轮推演：十天干甲乙丙丁戊己庚辛壬癸。</think>\n\n十个天干。<monologue>基础扎实。</monologue>",
+        },
+        {"role": "user", "content": "第二问：地支呢？"},
+        {
+            "role": "assistant",
+            "content": "<think>第二轮推演：十二地支子丑寅卯辰巳午未申酉戌亥。</think>\n\n十二个地支。<monologue>继续推进。</monologue>",
+        },
+        {"role": "user", "content": "第三问：两者怎么配对？"},
+    ]
+
+    local_bundle = ContextBundle(
+        static_system_prompt="You are a mentor.",
+        dynamic_tail="",
+        base_url="http://127.0.0.1:18200/v1",
+    )
+    assembled_local = assemble_messages(history, local_bundle)
+    asst_msgs_local = [m for m in assembled_local if m["role"] == "assistant"]
+    assert len(asst_msgs_local) == 2
+
+    # Both historical assistant turns carry structured reasoning_content and clean content
+    assert asst_msgs_local[0].get("reasoning_content") == "第一轮推演：十天干甲乙丙丁戊己庚辛壬癸。"
+    assert "<think>" not in asst_msgs_local[0]["content"]
+    assert "十个天干。" in asst_msgs_local[0]["content"]
+
+    assert asst_msgs_local[1].get("reasoning_content") == "第二轮推演：十二地支子丑寅卯辰巳午未申酉戌亥。"
+    assert "<think>" not in asst_msgs_local[1]["content"]
+    assert "十二个地支。" in asst_msgs_local[1]["content"]
+
+    # Cloud endpoint keeps inline <think> on first one-shot assistant and strips subsequent ones without reasoning_content
+    # Also verify pre-existing reasoning_content on input messages is stripped for cloud endpoints
+    history_with_rc = list(history)
+    history_with_rc[1] = dict(history_with_rc[1], reasoning_content="pre-existing thought")
+    cloud_bundle = ContextBundle(
+        static_system_prompt="You are a mentor.",
+        dynamic_tail="",
+        base_url="https://api.deepseek.com/v1",
+    )
+    assembled_cloud = assemble_messages(history_with_rc, cloud_bundle)
+    asst_msgs_cloud = [m for m in assembled_cloud if m["role"] == "assistant"]
+    assert len(asst_msgs_cloud) == 2
+    assert "reasoning_content" not in asst_msgs_cloud[0]
+    assert "reasoning_content" not in asst_msgs_cloud[1]
+    assert "<think>" in asst_msgs_cloud[0]["content"]
+    assert "<think>" not in asst_msgs_cloud[1]["content"]
+
+    # Hostname parsing avoids substring false positives and supports IPv6 loopback
+    from backend.services.context_manager import should_preserve_thinking_history
+    assert should_preserve_thinking_history("https://localhost.example.com/v1") is False
+    assert should_preserve_thinking_history("http://[::1]:18200/v1") is True
+
+
+
 
 
 

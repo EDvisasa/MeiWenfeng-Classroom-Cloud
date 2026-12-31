@@ -17,6 +17,7 @@ class StreamParser:
     def __init__(self):
         self.tool_calls_accumulator: Dict[int, Dict[str, Any]] = {}
         self.full_content: str = ""
+        self.full_reasoning: str = ""
 
     def process_chunk(self, chunk: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Process a single stream chunk and return it if it should be yielded immediately"""
@@ -44,7 +45,9 @@ class StreamParser:
             return chunk
 
         if chunk_type == "thinking":
-            # ISSUE-106: forward thinking to UI SSE stream, but NEVER mix reasoning_content into assistant_msg content
+            # Forward thinking to UI SSE stream and track independently for tool-loop reasoning_content;
+            # never mix thinking into full_content.
+            self.full_reasoning += chunk.get("text", "")
             return chunk
             
         # Yield retry status or other internal chunks unmodified
@@ -52,6 +55,9 @@ class StreamParser:
         
     def get_full_content(self) -> str:
         return self.full_content
+
+    def get_full_reasoning(self) -> str:
+        return self.full_reasoning
 
     def _get_xml_tool_calls(self) -> List[Dict[str, Any]]:
         results = []

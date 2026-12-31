@@ -2407,3 +2407,29 @@ domain: project-planning
   - 不改变对话正文、代码块、KaTeX 公式及 Mermaid/Markmap 画布内部的独立排版缩放逻辑。
   - 不引入后端数据库存储（保持纯本机浏览器偏好存储）。
 - **Verification Command**: `npm --prefix frontend test -- --run src/hooks/useAppearancePreferences.test.jsx; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`
+
+### <a id="issue-114"></a>[ISSUE-114] Qwen4 多轮思考历史（`preserve_thinking` / `reasoning_content`）保留与采样参数对齐调查
+- **Status**: `DONE` (已完成 / 2027-01-01 经 Strata 实机协议验证与 39 项定向单测闭环通过)
+- **Blocked by**: None
+- **Context & Evidence (2027-01-01 审计与落地)**:
+  - 当前 `backend/classroom.db` 激活配置为 `id=6837`（`strata-kvmem-poly`，`http://127.0.0.1:18200/v1`，`Qwen4-35B-A3B-UD-IQ4_XS`，`max_context_tokens=262144`，`reasoning_effort="high"`）。
+  - Unsloth Dynamic v3.5 及 Qwen4 官方说明明确建议保留历史思考（`preserve_thinking=true`），否则长链条多轮推理易断层出错，且会反复击穿 Strata/PolyStrata 的 KV 前缀缓存。
+  - **已修复 3 处隐患（严守 `ISSUE-106` 边界）**：
+    1. **工具调用循环独立保留 `reasoning_content`**：[stream_parser.py](file:///d:/MeiWenfeng-Classroom/backend/services/stream_parser.py) 新增 `full_reasoning` / `get_full_reasoning()`；[agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) 与 [curator/agent.py](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) 在构造工具调用下一跳 `assistant_msg` 时，非空即独立携带 `reasoning_content`，绝不混入 `content` 或 L0 `memory_logs`。
+    2. **按「本地 vs 云端」传输边界结构化提取多轮 `<think>` 为 `reasoning_content`（不硬编码模型名）**：[context_manager.py](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py) 为 `ContextSnapshot` / `ContextBundle` 补齐 `base_url` 并以 `should_preserve_thinking_history(base_url)` 按部署边界分流——本地端点（`127.0.0.1` / `localhost` / `0.0.0.0`，零按量计费）默认通用将历史 `<think>...</think>` 提取至独立 `assistant.reasoning_content` 并从 `content` 剥离（透传至 `formatted_messages` 及 [routers/chat.py](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py) `/system_context` 预览），云端端点（DeepSeek / OpenAI / 公益站等）跨轮保持剥离以保护云端前缀计费与兼容规范；[model_router.py](file:///d:/MeiWenfeng-Classroom/backend/services/model_router.py) 同步显式透传，[agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) 内置 `BadRequestError` 400 自动剥离 `reasoning_content` 重试与端点进程级记忆。
+    3. **采样温度交由服务端与 `chat_template_kwargs` 对齐**：[agent_executor.py](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py) 移除硬编码 `"temperature": 1.0`（保留显式调用方覆写能力），本地端点 `reasoning_effort="off"` 改传 `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`（云端 DashScope/Qwen 保持 `enable_thinking: False`）；[curator/agent.py](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py) `_default_stream_caller` 同步接入 `build_reasoning_request_params`（含 400 自动降级）且对本地端点省略硬编码温度。
+- **User Story**: 作为使用本地 `Qwen4-35B-A3B` 的学习者，我希望多步工具调用与多轮对话能独立保留上一跳/前轮的 `reasoning_content`（不混入正文与记忆库），并让服务端根据 `reasoning_effort` 正确接管官方采样参数，从而避免推导断层并保住 KV 前缀缓存命中率。
+- **Affected Files**:
+  - [`backend/services/stream_parser.py`](file:///d:/MeiWenfeng-Classroom/backend/services/stream_parser.py)
+  - [`backend/services/agent_executor.py`](file:///d:/MeiWenfeng-Classroom/backend/services/agent_executor.py)
+  - [`backend/curator/agent.py`](file:///d:/MeiWenfeng-Classroom/backend/curator/agent.py)
+  - [`backend/services/context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/services/context_manager.py)
+  - [`backend/services/model_router.py`](file:///d:/MeiWenfeng-Classroom/backend/services/model_router.py)
+  - [`backend/routers/chat.py`](file:///d:/MeiWenfeng-Classroom/backend/routers/chat.py)
+  - [`backend/tests/test_context_manager.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_context_manager.py), [`backend/tests/test_stream_parser_and_memory_isolation.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_stream_parser_and_memory_isolation.py), [`backend/tests/test_agent_executor.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_agent_executor.py), [`backend/tests/test_reasoning_effort.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_reasoning_effort.py), [`backend/tests/test_curator_agent.py`](file:///d:/MeiWenfeng-Classroom/backend/tests/test_curator_agent.py)
+- **Acceptance Criteria**:
+  - [x] 核实并确认主对话与 Curator 多步工具调用循环中，回传的 `assistant_msg` 在存在思考输出时独立携带 `reasoning_content`（且不污染 `content` 与 L0 记忆，`ISSUE-106` 不回归）；
+  - [x] 核实并决定 Qwen4 多轮历史消息的 `<think>` 处理策略：按模型/配置将历史 `<think>` 提取为结构化 `assistant.reasoning_content` 字段（同时保留旧模型 `ISSUE-36` 剥离行为）；
+  - [x] 核实 `agent_executor.py` 硬编码 `temperature=1.0` 与顶层 `enable_thinking` 已改为尊重服务端 `MODEL_CARD_SAMPLING` 及兼容 `chat_template_kwargs: {"enable_thinking": false}`（同步对齐 Curator）；
+  - [x] 补充针对工具循环回传 `reasoning_content` 与 Qwen4 多轮保留/旧模型剥离的单元测试，回归测试全绿（39/39 passed + Strata 实机 HTTP 200 验证）。
+- **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_context_manager.py backend/tests/test_stream_parser_and_memory_isolation.py backend/tests/test_agent_executor.py backend/tests/test_reasoning_effort.py backend/tests/test_curator_agent.py -q`
