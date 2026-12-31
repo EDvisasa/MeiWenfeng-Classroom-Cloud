@@ -2385,3 +2385,25 @@ domain: project-planning
   - [x] 后端相关单测全绿。
 - **Blocked by**: None - can start immediately
 - **Verification Command**: `.venv\Scripts\python.exe -m pytest backend/tests/test_context_snapshot_bundle.py backend/tests/test_context_manager.py backend/tests/test_protocol_tags.py -q`
+
+### <a id="issue-113"></a>[ISSUE-113] 全域系统文字字号与界面整体缩放控制（Global System Typography & UI Scale Spec）
+- **Status**: `TODO` (Spec 已落盘 - 2026-12-28，待下次会话排期实施)
+- **Problem Statement**: 当前「外观与主题」中的 `界面字号` 仅作用于左侧历史边栏，右侧多标签工作台（导师状态、课程大纲、记忆中枢、知识档案库、教务助手、变更记录、数据库、配置面板）、顶部标签栏与输入工具栏仍使用硬编码像素字号与固定控件高度；在高分屏（2K/4K）或不同视距下，用户无法统一放大/缩小整套系统界面文字与交互控件尺寸。
+- **Solution**: 将系统字号与界面缩放升级为全域统一控制：扩展既有系统字号变量覆盖全部系统 UI 区域（与对话阅读正文字号解耦），并新增「界面缩放比例」控制，使系统文字、按钮/输入框高度、卡片内边距与线框图标尺寸按比例协调缩放，且严格遵守窄栏防挤压与单行截断铁律。
+- **User Stories**:
+  1. 作为高分屏或偏好大字阅读的学习者，我希望在「外观与主题」中调节「系统文字字号」时，左侧边栏、顶部工作台标签栏、所有右侧工作台面板、底部工具栏与下拉抽屉的系统文字同步缩放，而不干扰我独立设置的对话正文字号。
+  2. 作为希望一键调整整体界面疏密度的用户，我希望通过「界面缩放」滑块或档位（如 90%–120%）等比缩放按钮高度、表单控件、卡片间距与线框图标尺寸，让界面在不同屏幕分辨率下都保持精致比例。
+  3. 作为多端用户（桌面宽屏、窄分栏、VS Code 插件侧边栏），我希望放大界面后工具栏仍保持单行不换行、文本优雅省略截断，不出现横向滚动条、按钮被裁切或浮层错位。
+  4. 作为老用户，我希望既有的本地偏好键（正文字号、左侧栏字号、称呼字号、头像尺寸）平滑继承且新增缩放偏好自动持久化到本地存储，并支持一键恢复默认比例。
+- **Implementation Decisions**:
+  - **单一缩放源与职责分层**：在 `AppearancePreferences` 深模块中统一维护系统字号与界面缩放系数（含安全上下界钳制与既有本地存储键兼容），通过根容器 CSS 自定义属性向下广播，严禁在各子面板分散维护独立字号状态。
+  - **阅读流与系统壳层解耦**：对话正文与讲义预览继续由独立正文字号驱动，不受系统字号牵连；系统壳层（导航栏、标签栏、表单、按钮、抽屉、徽标与元信息）统一基于系统字号基准与缩放系数派生层级比例。
+  - **避免破坏性全局 `zoom`**：优先采用 CSS 自定义属性驱动字号、控件高度与间距派生（而非非标准 CSS `zoom`），防止破坏 `getBoundingClientRect()` 坐标计算、VS Code 轨道拖拽标签排序、Mermaid/Markmap SVG 坐标系与悬浮抽屉定位。
+  - **弹性边界与窄栏防护**：缩放生效时保持所有单行标题/下拉触发器的 `min-width: 0` 与省略截断、工具栏核心操作锚定边缘不被挤出，并确保三套主题下对比度与圆角比例不失真。
+- **Testing Decisions**:
+  - **核心测试接缝（单一高杠杆接缝）**：直接通过 `AppearancePreferences` 公开接口验证系统字号与缩放系数的默认值、边界钳制、本地存储持久化、一键复位以及根容器样式变量输出（纯内存无 DOM 耦合）。
+  - **集成与视觉回归**：在 `AppearanceTabPanel` 交互测试中验证滑块/复位联动，并在不同缩放极值（最小/默认/最大）与窄/宽容器下核验无横向溢出、拖拽排序与悬浮抽屉定位正常。
+- **Out of Scope**:
+  - 不改变对话正文、代码块、KaTeX 公式及 Mermaid/Markmap 画布内部的独立排版缩放逻辑。
+  - 不引入后端数据库存储（保持纯本机浏览器偏好存储）。
+- **Verification Command**: `npm --prefix frontend test -- --run src/hooks/useAppearancePreferences.test.jsx; if ($LASTEXITCODE -eq 0) { npm --prefix frontend run build }`

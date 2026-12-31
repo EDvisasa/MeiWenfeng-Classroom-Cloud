@@ -1,5 +1,9 @@
 import { API_BASE } from '../config';
 
+// Note: <input type="file"> intentionally omits `accept` because mobile browsers
+// (Android Chrome/ROMs & iOS Safari) treat mixed MIME + dot-extension lists as
+// media-only and lock the picker to Photo Gallery. Format validation is enforced
+// by isImageFile/isVideoFile and backend /api/chat/attachments/upload.
 export const ATTACHMENT_ACCEPT = [
   'image/png',
   'image/jpeg',

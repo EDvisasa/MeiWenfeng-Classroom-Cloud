@@ -3,7 +3,6 @@ import { encode } from 'gpt-tokenizer';
 import { API_BASE } from '../config';
 import DefaultSealAvatar from './DefaultSealAvatar';
 import {
-  ATTACHMENT_ACCEPT,
   isImageFile,
   isVideoFile,
   isVideoCapableModel,
@@ -1716,7 +1715,6 @@ export default function ChatPanel({
                   <input
                     type="file"
                     ref={chatFileInputRef}
-                    accept={ATTACHMENT_ACCEPT}
                     multiple
                     style={{ display: 'none' }}
                     onChange={handleImageSelect}

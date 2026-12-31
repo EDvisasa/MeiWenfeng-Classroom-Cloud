@@ -795,3 +795,10 @@ domain: project-planning
 - **解决路线（TDD 闭环）**：
   1. 在 [ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx#L1160-L1176) 的 `fetchSystemTokens` 请求体补全 `session_id: activeSessionId || null`；
   2. 在 [ChatPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx#L1643-L1671) 新增 `TDD 35` 断言校验 `session_id` 透传；实测前端 `11` 个测试文件 **`127 passed`**，Vite 生产构建通过（`1.37s`）。
+
+### 78. [已解决 / 移动端附件上传] 修复移动端点击回形针仅调起系统相册、无法选择 PDF/Word/Markdown 等文档文件的问题
+- **现象描述**：手机浏览器（Android Chrome/Edge/厂商 ROM 及 iOS Safari）点击主聊天或教研助手「白提子」输入框的回形针附件按钮时，系统仅弹出图片/相册选择器，无法选取 `.pdf`、`.docx`、`.md`、`.txt`、`.xlsx` 等文档附件。
+- **根因分析**：[`ATTACHMENT_ACCEPT`](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/attachments.js) 将 `image/*`、`video/*` MIME 类型与 `.pdf`、`.docx` 等点扩展名混写进 `<input type="file" accept={...}>`。移动端系统文件选择器遇到混写列表时会忽略点扩展名、仅识别媒体 MIME，从而强制拉起系统相册而隐藏文件管理器。
+- **解决路线（方案 A / TDD 闭环）**：
+  1. 移除 [ChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.jsx) 与 [CuratorChatPanel.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/workbench/CuratorChatPanel.jsx) 中附件 `<input type="file">` 的 `accept={ATTACHMENT_ACCEPT}` 限制，使 Android 可同时拉起「相册 + 文件管理器」、iOS 弹出原生「照片图库 / 拍照 / 选取文件」菜单；格式校验继续由前端 `isImageFile`/`isVideoFile` 与后端 `/api/chat/attachments/upload` 白名单兜底；
+  2. 保留 [attachments.js](file:///d:/MeiWenfeng-Classroom/frontend/src/utils/attachments.js) 中 `ATTACHMENT_ACCEPT` 导出并加注移动端兼容说明，同步更新 [ChatPanel.test.jsx](file:///d:/MeiWenfeng-Classroom/frontend/src/components/ChatPanel.test.jsx) `TDD 12` 回归断言；验证单测与 Vite 生产构建全绿。

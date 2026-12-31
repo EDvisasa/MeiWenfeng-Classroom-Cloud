@@ -517,9 +517,8 @@ describe('ChatPanel Editing Behavior Tests', () => {
 
     const fileInput = uploadBtn.querySelector('input[type="file"]');
     expect(fileInput).not.toBeDisabled();
-    expect(fileInput.getAttribute('accept')).toContain('.pdf');
-    expect(fileInput.getAttribute('accept')).toContain('.xlsx');
-    expect(fileInput.getAttribute('accept')).toContain('video/mp4');
+    // Bug #78: omit `accept` so mobile browsers expose both Gallery and File Manager
+    expect(fileInput.hasAttribute('accept')).toBe(false);
   });
 
   it('TDD 13 [ISSUE-31]: shows warning toast and intercepts paste when active model does not support vision', async () => {

@@ -4,7 +4,6 @@ import RichMarkdown from '../RichMarkdown';
 import DefaultSealAvatar from '../DefaultSealAvatar';
 import ComboSelect from '../common/ComboSelect';
 import {
-  ATTACHMENT_ACCEPT,
   isImageFile,
   isVideoFile,
   isVideoCapableModel,
@@ -828,7 +827,6 @@ export default function CuratorChatPanel({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept={ATTACHMENT_ACCEPT}
                     multiple
                     style={{ display: 'none' }}
                     disabled={busy || isDrafting || isUploadingAtt}
